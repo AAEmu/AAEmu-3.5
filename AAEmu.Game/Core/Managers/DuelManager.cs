@@ -26,7 +26,6 @@ public class DuelManager : Singleton<DuelManager>, IDuelManager
 {
     private static Logger Logger { get; } = LogManager.GetCurrentClassLogger();
 
-    private DoodadSpawner _combatFlag;
     private const double Delay = 1000; // 1 sec
     private const float DistanceForSurrender = 75; // square 75 meters
     private const double DuelDurationTime = 5;    // 5 min
@@ -67,44 +66,20 @@ public class DuelManager : Singleton<DuelManager>, IDuelManager
     public void DuelAccepted(Character challenged, uint challengerId)
     {
         ArgumentNullException.ThrowIfNull(challenged);
-        // приходит ID того, кто вызвал на дуэль
-        try
+
+        if (!_duels.TryGetValue(challengerId, out var duel) ||
+            duel.Challenger.Id != challengerId || duel.Challenged != challenged)
+            return;
+
+        lock (duel)
         {
-            var duel = _duels[challengerId];
+            if (duel.DuelStarted)
+                return;
 
-            if (duel.DuelStarted == false)
-            {
-                duel.DuelStarted = true;
-                duel.Challenger.IsInDuel = true;
-                duel.Challenged.IsInDuel = true;
-
-                // spawn flag
-                _combatFlag = new DoodadSpawner
-                {
-                    ParentWorld = challenged.ParentWorld, Id = 0, UnitId = 5014, // Combat Flag Id=5014;
-                    Position = duel.Challenger.Transform.CloneAsSpawnPosition()
-                };
-                _combatFlag.Position.X = duel.Challenger.Transform.World.Position.X - (duel.Challenger.Transform.World.Position.X - duel.Challenged.Transform.World.Position.X) / 2;
-                _combatFlag.Position.Y = duel.Challenger.Transform.World.Position.Y - (duel.Challenger.Transform.World.Position.Y - duel.Challenged.Transform.World.Position.Y) / 2;
-                _combatFlag.Position.Z = challenged.ParentWorld.Template.GeoData.GetHeight(_combatFlag.Position.AsPositionVector());
-
-                duel.DuelFlag = _combatFlag.Spawn(0); // set CombatFlag
-
-                // change the faction temporarily
-                SetFaction(duel.Challenger, FactionsEnum.RedTeam);
-                SetFaction(duel.Challenged, FactionsEnum.BlueTeam);
-
-                //Schedule duel start task.
-                duel.DuelStartTask = new DuelStartTask(duel.Challenger.Id);
-                TaskManager.Instance.Schedule(duel.DuelStartTask, TimeSpan.FromSeconds(3));
-            }
-            else
-                Logger.Warn($"DuelAccepted: Duel with challengerId = {challengerId} is already started");
-        }
-        catch (Exception e)
-        {
-            // id is missing in the database
-            Logger.Warn($"DuelAccepted: Id = {challengerId} not found in duels[], error code: {e}");
+            duel.DuelStarted = true;
+            duel.SendPacketsBoth(new SCDuelStartCountdownPacket());
+            duel.DuelStartTask = new DuelStartTask(challengerId);
+            TaskManager.Instance.Schedule(duel.DuelStartTask, TimeSpan.FromSeconds(3));
         }
     }
 
@@ -132,30 +107,59 @@ public class DuelManager : Singleton<DuelManager>, IDuelManager
 
     public void DuelStart(uint id)
     {
+        if (!_duels.TryGetValue(id, out var duel))
+            return;
+
         try
         {
-            var duel = _duels[id];
-            duel.SendPacketsBoth(new SCDuelStartedPacket(duel.Challenger.ObjId, duel.Challenged.ObjId));
-            duel.SendPacketsBoth(new SCAreaChatBubblePacket(true, duel.Challenger.ObjId, 543));
-            //duel.SendPacketChallenger(new SCAreaChatBubblePacket(true, duel.Challenged.ObjId, 543));
-            duel.SendPacketsBoth(new SCDuelStartCountdownPacket());
-            duel.SendPacketsBoth(new SCDuelStatePacket(duel.Challenger.ObjId, duel.DuelFlag.ObjId));
-            duel.SendPacketsBoth(new SCDuelStatePacket(duel.Challenged.ObjId, duel.DuelFlag.ObjId));
-            // make the flag flutter in the wind
-            duel.SendPacketChallenger(new SCDoodadPhaseChangedPacket(_combatFlag.Last));
-            // Player can be attacked
-            duel.SendPacketsBoth(new SCCombatEngagedPacket(duel.Challenger.ObjId));
-            duel.SendPacketsBoth(new SCCombatEngagedPacket(duel.Challenged.ObjId));
+            lock (duel)
+            {
+                if (duel.DuelStartTask == null)
+                    return;
 
-            // final operations after a duel
-            duel.DuelEndTimerTask = new DuelEndTimerTask(duel, duel.Challenger.Id);
-            TaskManager.Instance.Schedule(duel.DuelEndTimerTask, TimeSpan.FromMinutes(DuelDurationTime));
+                duel.DuelStartTask = null;
+                var world = duel.Challenger.ParentWorld;
+                if (world == null || duel.Challenged.ParentWorld != world)
+                {
+                    DuelCleanUp(id);
+                    return;
+                }
 
-            // запустим проверку на дистанцию
-            _ = DuelDistanceСheck(duel.Challenger.Id);
+                var challengerPosition = duel.Challenger.Transform.World.Position;
+                var challengedPosition = duel.Challenged.Transform.World.Position;
+                var flag = new DoodadSpawner
+                {
+                    ParentWorld = world, Id = 0, UnitId = 5014,
+                    Position = duel.Challenger.Transform.CloneAsSpawnPosition()
+                };
+                flag.Position.X = (challengerPosition.X + challengedPosition.X) / 2f;
+                flag.Position.Y = (challengerPosition.Y + challengedPosition.Y) / 2f;
+                flag.Position.Z = world.Template.GeoData.GetHeight(flag.Position.AsPositionVector());
+                duel.DuelFlag = flag.Spawn(0);
+                if (duel.DuelFlag == null)
+                {
+                    DuelCleanUp(id);
+                    return;
+                }
 
-            // запустим проверку на количество жизни
-            _ = DuelResultСheck(duel.Challenger.Id);
+                duel.Challenger.IsInDuel = true;
+                duel.Challenged.IsInDuel = true;
+                SetFaction(duel.Challenger, FactionsEnum.RedTeam);
+                SetFaction(duel.Challenged, FactionsEnum.BlueTeam);
+
+                duel.SendPacketsBoth(new SCDuelStatePacket(duel.Challenger.ObjId, duel.DuelFlag.ObjId));
+                duel.SendPacketsBoth(new SCDuelStatePacket(duel.Challenged.ObjId, duel.DuelFlag.ObjId));
+                duel.SendPacketsBoth(new SCDuelStartedPacket(duel.Challenger.ObjId, duel.Challenged.ObjId));
+                duel.SendPacketsBoth(new SCAreaChatBubblePacket(true, duel.Challenger.ObjId, 543));
+                duel.SendPacketChallenger(new SCDoodadPhaseChangedPacket(duel.DuelFlag));
+                duel.SendPacketsBoth(new SCCombatEngagedPacket(duel.Challenger.ObjId));
+                duel.SendPacketsBoth(new SCCombatEngagedPacket(duel.Challenged.ObjId));
+
+                duel.DuelEndTimerTask = new DuelEndTimerTask(duel, duel.Challenger.Id);
+                TaskManager.Instance.Schedule(duel.DuelEndTimerTask, TimeSpan.FromMinutes(DuelDurationTime));
+                _ = DuelDistanceСheck(duel.Challenger.Id);
+                _ = DuelResultСheck(duel.Challenger.Id);
+            }
         }
         catch (Exception e)
         {
@@ -220,6 +224,8 @@ public class DuelManager : Singleton<DuelManager>, IDuelManager
             Logger.Warn("DuelStop: Duel ended");
             var duel = _duels[id];
             duel.DuelAllowed = false;
+            duel.SendPacketsBoth(new SCDuelStatePacket(duel.Challenger.ObjId, 0));
+            duel.SendPacketsBoth(new SCDuelStatePacket(duel.Challenged.ObjId, 0));
             // Duel is over, det 00=lose, 01=win, 02=surrender (Fled beyond the flag action border), 03=draw
             if (det == DuelDetType.Draw)
             {
@@ -240,10 +246,6 @@ public class DuelManager : Singleton<DuelManager>, IDuelManager
                     Logger.Warn($"DuelStop: Challenger:{duel.Challenger.Name} Win, Challenged:{duel.Challenged.Name} Lose!");
                 }
             }
-            // Duel Status - Duel ended
-            duel.SendPacketsBoth(new SCDuelStatePacket(duel.Challenged.ObjId, 0));
-            duel.SendPacketsBoth(new SCDuelStatePacket(duel.Challenger.ObjId, 0));
-
             if (duel.DuelFlag != null)
             {
                 duel.DuelFlag.Delete(); //Remove Flag
