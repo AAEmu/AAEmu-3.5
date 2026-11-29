@@ -21,20 +21,19 @@ public class MateEquipmentContainer : EquipmentContainer
             return;
         }
 
-        var petItem = new ItemAndLocation
+        var inventoryItem = new ItemAndLocation
         {
             Item = item,
-            SlotType = lastContainer.ContainerType, // ContainerType,
+            SlotType = lastContainer.ContainerType,
             SlotNumber = previousSlot,
         };
-        var inventoryItem = new ItemAndLocation
+        var mateItem = new ItemAndLocation
         {
             Item = null,
             SlotType = ContainerType,
             SlotNumber = (byte)item.Slot,
         };
-        // Owner.SendMessage($"MateEquipmentContainer - {petItem} -> {inventoryItem}, MateTl: {mate.TlId}");
-        Owner.SendPacket(new SCMateEquipmentChangedPacket(petItem, inventoryItem, mate.TlId, Owner.Id, 0, false, true));
+        Owner.SendPacket(new SCMateEquipmentChangedPacket(inventoryItem, mateItem, mate.TlId, Owner.Id, mate.Id, false, true));
     }
 
     public override void OnLeaveContainer(Item item, ItemContainer newContainer, byte previousSlot)
@@ -47,19 +46,18 @@ public class MateEquipmentContainer : EquipmentContainer
             return;
         }
 
-        var petItem = new ItemAndLocation
+        var inventoryItem = new ItemAndLocation
         {
             Item = null,
-            SlotType = item.SlotType, // newContainer
+            SlotType = item.SlotType,
             SlotNumber = (byte)item.Slot,
         };
-        var inventoryItem = new ItemAndLocation
+        var mateItem = new ItemAndLocation
         {
             Item = item,
             SlotType = ContainerType,
             SlotNumber = previousSlot,
         };
-        // Owner.SendMessage($"MateEquipmentContainer - {petItem} -> {inventoryItem}, MateTl: {mate.TlId}");
-        Owner.SendPacket(new SCMateEquipmentChangedPacket(petItem, inventoryItem, mate.TlId, Owner.Id, 0, false, true));
+        Owner.SendPacket(new SCMateEquipmentChangedPacket(inventoryItem, mateItem, mate.TlId, Owner.Id, mate.Id, false, true));
     }
 }

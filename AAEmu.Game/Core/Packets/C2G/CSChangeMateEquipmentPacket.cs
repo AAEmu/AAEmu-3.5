@@ -14,15 +14,14 @@ public class CSChangeMateEquipmentPacket() : GamePacket(CSOffsets.CSChangeMateEq
         var owningPlayerId = stream.ReadUInt32();
         // Mate tl
         var mateTl = stream.ReadUInt16();
-        // Should be Passenger PlayerId, but still reports 0 even when the seat is taken
-        // Maybe this was planned to be used if somehow somebody else than the owner is equipping gear onto the mount
-        var passengerPlayerId = stream.ReadUInt32();
+        // AAC sends zero for the persistent mate ID in requests.
+        var requestedMateId = stream.ReadUInt32();
         // Seems to be always 0
         var bts = stream.ReadBoolean();
         // Always 1 for 1 item at a time
         var itemCount = stream.ReadByte();
 
-        Logger.Debug($"CSChangeMateEquipmentPacket - TlId: {mateTl}, Owner: {owningPlayerId}, Id2: {passengerPlayerId}, BTS: {bts}, Count: {itemCount}");
+        Logger.Debug($"CSChangeMateEquipmentPacket - TlId: {mateTl}, Owner: {owningPlayerId}, MateId: {requestedMateId}, BTS: {bts}, Count: {itemCount}");
 
         var mate = Connection.ActiveChar.ParentWorld.MateManager.GetActiveMateByTlId(mateTl);
         if (mate == null)
@@ -87,7 +86,7 @@ public class CSChangeMateEquipmentPacket() : GamePacket(CSOffsets.CSChangeMateEq
                         isEquip ? playerItem : mateItem,
                         isEquip ? mateItem : playerItem,
                         mateTl,
-                        owningPlayerId, passengerPlayerId,
+                        character.Id, mate.Id,
                         bts, res));
                 }
             }
