@@ -12,6 +12,14 @@ public class CharacterActability(Character owner)
 
     public Character Owner { get; set; } = owner;
 
+    internal int GetLaborCost(int baseCost, int actabilityId)
+    {
+        if (baseCost <= 0 || !Actabilities.TryGetValue((uint)actabilityId, out var actability))
+            return baseCost;
+
+        return Math.Max(1, (int)Math.Round(baseCost * actability.GetLaborCostMultiplier()));
+    }
+
     /// <summary>
     /// Adds points to a specific ActAbility (life skill)
     /// </summary>

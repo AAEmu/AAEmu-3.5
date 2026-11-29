@@ -1501,16 +1501,7 @@ public class Skill
 
         if (caster is Character character)
         {
-            var laborCost = Template.ConsumeLaborPower;
-            // Adjust labor cost if needed
-            if (character.Actability.Actabilities.TryGetValue((byte)Template.ActabilityGroupId, out var actAbility))
-            {
-                laborCost = (int)Math.Round(laborCost * actAbility.GetLaborCostMultiplier());
-            }
-
-            // Lower cap at 1
-            if (Template.ConsumeLaborPower > 0 && laborCost < 1)
-                laborCost = 1;
+            var laborCost = character.Actability.GetLaborCost(Template.ConsumeLaborPower, Template.ActabilityGroupId);
 
             if (laborCost > 0 && !Cancelled && character.LaborPower >= laborCost)
             {

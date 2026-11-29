@@ -110,7 +110,7 @@ public class CharacterCraft(Character owner)
         target.ObjId = doodadId;
 
         var skill = new Skill(SkillManager.Instance.GetSkillTemplate(craft.SkillId));
-        ConsumeLaborPower = skill.Template.ConsumeLaborPower;
+        ConsumeLaborPower = Owner.Actability.GetLaborCost(skill.Template.ConsumeLaborPower, skill.Template.ActabilityGroupId);
         var speedMultiplier = 1f;
         if (craft.AcId > 0)
         {

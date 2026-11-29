@@ -5,7 +5,9 @@ using AAEmu.Game.Models.Game;
 using AAEmu.Game.Models.Game.Char;
 using AAEmu.Game.Models.Game.Items;
 using AAEmu.Game.Models.Game.Items.Actions;
+using AAEmu.Game.Models.Game.Items.Templates;
 using AAEmu.Game.Models.Game.Mails;
+using AAEmu.Game.Models.Game.NPChar;
 using AAEmu.Game.Models.Game.Skills;
 using AAEmu.Game.Models.Game.Trading;
 using AAEmu.Game.Models.Tasks.Specialty;
@@ -22,6 +24,8 @@ namespace AAEmu.Game.Core.Managers.World;
 public class SpecialtyManager : Singleton<SpecialtyManager>, ISpecialtyManager
 {
     private static Logger Logger { get; } = LogManager.GetCurrentClassLogger();
+    private const int RegionalGoldSaleBaseLabor = 110;
+    private const int OtherSaleLabor = 60;
 
     private Dictionary<uint, Specialty> _specialties;
     private Dictionary<uint, Dictionary<uint, SpecialtyBundleItem>> _specialtyBundleItemsByBundle;
@@ -236,17 +240,24 @@ public class SpecialtyManager : Singleton<SpecialtyManager>, ISpecialtyManager
         return res;
     }
 
-    private int GetBasePriceForSpecialty(Character player, uint npcId)
+    internal static int GetSaleLaborCost(CharacterActability actability, NpcTemplate npc, ItemTemplate pack)
     {
-        // Sanity checks
-        var backpack = player.Inventory.Equipment.GetItemBySlot((int)EquipmentItemSlot.Backpack);
+        return npc is { Specialty: true, SpecialtyCoinId: 0 } && pack.SpecialtyZoneId > 0
+            ? actability.GetLaborCost(RegionalGoldSaleBaseLabor, (int)ActabilityType.Commerce)
+            : OtherSaleLabor;
+    }
+
+    private int GetBasePriceForSpecialty(Character player, uint npcId, out Item backpack, out Npc npc)
+    {
+        npc = null;
+        backpack = player.Inventory.Equipment.GetItemBySlot((int)EquipmentItemSlot.Backpack);
         if (backpack == null)
         {
             player.SendErrorMessage(ErrorMessageType.StoreBackpackNogoods);
             return 0;
         }
 
-        var npc = player.ParentWorld.GetNpc(npcId);
+        npc = player.ParentWorld.GetNpc(npcId);
         if (npc == null)
         {
             player.SendErrorMessage(ErrorMessageType.InvalidTarget);
@@ -262,7 +273,7 @@ public class SpecialtyManager : Singleton<SpecialtyManager>, ISpecialtyManager
         if (!_specialtyNpc.TryGetValue(npc.TemplateId, out var specialtyNpc))
         {
             player.SendErrorMessage(ErrorMessageType.StoreCantSellSameZone);
-            return 1;
+            return 0;
         }
 
         if (!_specialtyBundleItemsByBundle.TryGetValue(specialtyNpc.SpecialtyBundleId, out var bundle) ||
@@ -277,29 +288,31 @@ public class SpecialtyManager : Singleton<SpecialtyManager>, ISpecialtyManager
 
     public int SellSpecialty(Character player, uint npcObjId)
     {
-        if (player.LaborPower < 60)
+        lock (player.Inventory.Bag.InventoryMutationGate)
+            return SellSpecialtyCore(player, npcObjId);
+    }
+
+    private int SellSpecialtyCore(Character player, uint npcObjId)
+    {
+        if (player.LaborPower < OtherSaleLabor)
         {
             player.SendErrorMessage(ErrorMessageType.NotEnoughLaborPower);
             return 0;
         }
 
-        var basePrice = GetBasePriceForSpecialty(player, npcObjId);
+        var basePrice = GetBasePriceForSpecialty(player, npcObjId, out var backpack, out var npc);
 
         if (basePrice == 0) // We had an error, no need to keep going
             return basePrice;
 
-        var priceRatio = GetRatioForSpecialty(player);
-
-        var backpack = player.Inventory.Equipment.GetItemBySlot((int)EquipmentItemSlot.Backpack);
-        if (backpack == null)
+        var laborCost = GetSaleLaborCost(player.Actability, npc.Template, backpack.Template);
+        if (player.LaborPower < laborCost)
         {
-            player.SendErrorMessage(ErrorMessageType.StoreBackpackNogoods);
-            return basePrice;
+            player.SendErrorMessage(ErrorMessageType.NotEnoughLaborPower);
+            return 0;
         }
 
-        var npc = player.ParentWorld.GetNpc(npcObjId);
-        if (npc == null)
-            return basePrice;
+        var priceRatio = GetRatioForSpecialty(player);
 
         // Our backpack isn't null, we have the NPC, time to calculate the profits
 
@@ -369,7 +382,7 @@ public class SpecialtyManager : Singleton<SpecialtyManager>, ISpecialtyManager
         // Delete the backpack
         player.Inventory.Equipment.ConsumeItem(ItemTaskType.SellBackpack, backpack.TemplateId, 1, backpack);
         // TODO: Calculate proper labor by skill level
-        player.ChangeLabor(-60, (int)ActabilityType.Commerce);
+        player.ChangeLabor((short)-laborCost, (int)ActabilityType.Commerce);
 
         // Add one pack sold in this zone during this tick
         var zoneGroupId = ZoneManager.Instance.GetZoneByKey(player.Transform.ZoneId)?.GroupId ?? 0;

@@ -94,7 +94,8 @@ public class MailForSpeciality : BaseMail
 
         MailType = MailType.SysSellBackpack;
 
-        Body.RecvDate = DateTime.UtcNow.AddMinutes(AppConfiguration.Instance.Specialty.TradePackMailDelayInMinutes);
+        Body.SendDate = DateTime.UtcNow;
+        Body.RecvDate = Body.SendDate.AddMinutes(AppConfiguration.Instance.Specialty.TradePackMailDelayInMinutes);
     }
 
     /// <summary>
