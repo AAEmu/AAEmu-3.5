@@ -18,7 +18,13 @@ public class CSSwapItemsPacket() : GamePacket(CSOffsets.CSSwapItemsPacket, 5)
         var toSlotType = (SlotType)stream.ReadByte();
         var toSlot = stream.ReadByte();
 
-        if (!Connection.ActiveChar.Inventory.SplitOrMoveItem(Models.Game.Items.Actions.ItemTaskType.SwapItems, fromItemId, fromSlotType, fromSlot, toItemId, toSlotType, toSlot))
-            Connection.ActiveChar.SendErrorMessage(ErrorMessageType.InternalError, ErrorMessageType.NoErrorMessage, 0, false);
+        var character = Connection.ActiveChar;
+        if (character.Inventory.SplitOrMoveItem(Models.Game.Items.Actions.ItemTaskType.SwapItems, fromItemId, fromSlotType, fromSlot, toItemId, toSlotType, toSlot))
+            return;
+
+        if (fromSlotType == SlotType.Inventory && toSlotType == SlotType.Bank)
+            character.SendErrorMessage(ErrorMessageType.InternalError, ErrorMessageType.NoErrorMessage, 0, false);
+        else
+            character.SendErrorMessage(ErrorMessageType.InvalidSlot);
     }
 }

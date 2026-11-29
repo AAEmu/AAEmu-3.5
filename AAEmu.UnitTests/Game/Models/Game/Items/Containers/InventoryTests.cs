@@ -157,16 +157,19 @@ public class InventoryTests
     }
 
     [Test]
-    public async Task SwapItems_RejectedBankMoveSendsCapturedSilentError()
+    [Arguments(true, "FE00010000000000000000")]
+    [Arguments(false, "FE00CB00CB000000000001")]
+    public async Task SwapItems_RejectedMoveSendsErrorForTheDestination(bool toBank, string expectedResponse)
     {
         var source = new ItemContainer(111, SlotType.Inventory, false, null);
         var bank = new ItemContainer(111, SlotType.Bank, false, null);
+        var target = toBank ? bank : source;
         var character = new Character(null) { Inventory = CreateInventory(source, bank) };
         var template = SetTemplate(5001, 100);
         var item = new ItemMock(1, template) { Id = 235343563000001 };
         var fullStack = new ItemMock(1002, template, 100);
         PutItemInContainer(source, item, SlotType.Inventory, 12);
-        PutItemInContainer(bank, fullStack, SlotType.Bank, 3);
+        PutItemInContainer(target, fullStack, target.ContainerType, 3);
         ItemManager.Instance.AddItem(item);
         ItemManager.Instance.AddItem(fullStack);
         EncryptionManager.Instance.Load();
@@ -174,13 +177,15 @@ public class InventoryTests
         character.Connection = new GameConnection(session) { ActiveChar = character, AccountId = 1 };
         var request = new CSSwapItemsPacket { Connection = character.Connection };
 
-        request.Read(new PacketStream(Convert.FromHexString("C10879310BD600000000000000000000020C0303")));
+        var payload = Convert.FromHexString("C10879310BD600000000000000000000020C0303");
+        payload[18] = (byte)target.ContainerType;
+        request.Read(new PacketStream(payload));
 
         await Assert.That(source.GetItemBySlot(12)).IsSameReferenceAs(item);
-        await Assert.That(bank.GetItemBySlot(3)).IsSameReferenceAs(fullStack);
+        await Assert.That(target.GetItemBySlot(3)).IsSameReferenceAs(fullStack);
         await Assert.That(session.Response).IsNotNull();
         var response = EncryptionManager.Instance.StoCEncrypt(session.Response[4..]);
-        await Assert.That(Convert.ToHexString(response[2..])).IsEqualTo("FE00010000000000000000");
+        await Assert.That(Convert.ToHexString(response[2..])).IsEqualTo(expectedResponse);
     }
 
     private sealed class CapturingSession : ISession
