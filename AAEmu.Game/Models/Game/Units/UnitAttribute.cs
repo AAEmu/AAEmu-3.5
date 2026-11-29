@@ -142,11 +142,11 @@ public enum UnitAttribute : byte
     SpellDamageCriticalBonus = 152,
     RangedParry = 153,
     RangedParryMul = 154,
+    DeathDurabilityLossRatioMul = 155,
     PenaltyExpMul = 156,
     RecoverableExpMul = 157,
     //Fill in when we need?
     /*
-    DEATH_DURABILITY_LOSS_RATIO_MUL = 0x9B,
     ACTABILITY_LANG_NUIAN = 0x9E,
     ACTABILITY_LANG_ELF = 0x9F,
     ACTABILITY_LANG_HARIHARAN = 0xA0,

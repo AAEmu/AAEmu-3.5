@@ -55,7 +55,7 @@ public class DeathExperienceTests
     }
 
     [Test]
-    public async Task PveDeathRecordsBothPoolsAndPrayerThenScrollCannotRestoreTheSameXpTwice()
+    public async Task PrayerRestoresTheRecoverablePortionAndClearsBothPools()
     {
         var character = AtExperience(1100);
         character.ApplyDeathExperiencePenalty(new Npc(), KillReason.Damage);
@@ -66,12 +66,9 @@ public class DeathExperienceTests
 
         await Assert.That(character.TryRecoverExperience(false, false, fullPenalty: false)).IsTrue();
         await Assert.That(character.RecoverableExp).IsEqualTo(0);
-        await Assert.That(character.PenaltiedExp).IsEqualTo(10);
-        await Assert.That(character.Experience).IsEqualTo(1090);
-
-        await Assert.That(character.TryRecoverExperience(false, false, fullPenalty: true)).IsTrue();
+        await Assert.That(character.PenaltiedExp).IsEqualTo(0);
         await Assert.That(character.TryRecoverExperience(false, false, fullPenalty: true)).IsFalse();
-        await Assert.That(character.Experience).IsEqualTo(1100);
+        await Assert.That(character.Experience).IsEqualTo(1090);
     }
 
     [Test]

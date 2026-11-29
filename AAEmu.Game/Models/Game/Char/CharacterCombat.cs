@@ -7,7 +7,9 @@ using AAEmu.Game.Core.Packets.G2C;
 using AAEmu.Game.Models.Game.DoodadObj.Static;
 using AAEmu.Game.Models.Game.Faction;
 using AAEmu.Game.Models.Game.Items;
+using AAEmu.Game.Models.Game.Items.Actions;
 using AAEmu.Game.Models.Game.Items.Templates;
+using AAEmu.Game.Models.Game.NPChar;
 using AAEmu.Game.Models.Game.Skills;
 using AAEmu.Game.Models.Game.Skills.Effects;
 using AAEmu.Game.Models.Game.Team;
@@ -27,10 +29,9 @@ public partial class Character
     private const int WarZoneHonorLoss = 10;
 
     /// <summary>Escalating death respawn wait times in seconds. Resets after 5 min without dying.</summary>
-    private static readonly int[] DeathWaitTimesSeconds = [15, 30, 60, 90, 120, 150, 180, 210, 240];
-    private const int DeathCountResetMinutes = 5;
-    private int _consecutiveDeathCount;
-    private DateTime _lastDeathTime = DateTime.MinValue;
+    private static readonly int[] DeathWaitTimesSeconds = [0, 10, 20, 30, 45, 60, 90, 120, 150, 180, 210, 240];
+    private static readonly TimeSpan DeathCountResetInterval = TimeSpan.FromMinutes(5);
+    private const uint AutoResurrectionWaitMs = 300_000;
 
     public uint HostileFactionKills { get; set; }
     public uint HonorGainedInCombat { get; set; }
@@ -59,18 +60,49 @@ public partial class Character
 
     public override void DoDie(BaseUnit killer, KillReason killReason)
     {
-        ClearResurrectionOffer();
-        // Escalating respawn timer — runs BEFORE base.DoDie sends SCUnitDeathPacket
-        ComputeDeathWaitTime();
-        ApplyDeathExperiencePenalty(killer, killReason);
+        lock (_resurrectionLock)
+        {
+            _deathInProgress = true;
+            _resurrectionOffer = null;
+            ComputeDeathWaitTime(DateTime.UtcNow);
+        }
 
-        base.DoDie(killer, killReason);
+        try
+        {
+            HandleDeath(killer, killReason);
+        }
+        finally
+        {
+            lock (_resurrectionLock)
+                _deathInProgress = false;
+        }
+    }
+
+    private void HandleDeath(BaseUnit killer, KillReason killReason)
+    {
+        var lostExp = ApplyDeathExperiencePenalty(killer, killReason);
+        var isPvePenaltyDeath = IsPvePenaltyDeath(killer, killReason);
+        var durabilityRatio = isPvePenaltyDeath ? GetDeathDurabilityLossRatio() : (byte)0;
+        var reportedKiller = isPvePenaltyDeath && killer is Npc ? null : (Unit)killer;
+        DoDie(killer, new SCUnitDeathPacket(ObjId, killReason, reportedKiller,
+            (uint)RezWaitDuration, AutoResurrectionWaitMs, lostExp, durabilityRatio));
+        BroadcastPacket(new SCUnitPointsPacket(ObjId, 0, 0, HighAbilityRsc), true);
+        ApplyDeathDurabilityLoss(durabilityRatio);
 
         // Resolve the victim's zone-conflict state once for both PvP-honor award and War-zone honor-loss
         var victimZone = ZoneManager.Instance.GetZoneByKey(Transform.ZoneId);
-        var conflictData = victimZone != null
-            ? ZoneManager.Instance.GetConflicts().FirstOrDefault(c => c.ZoneGroupId == victimZone.GroupId)
-            : null;
+        ZoneConflict conflictData = null;
+        if (victimZone != null)
+        {
+            foreach (var conflict in ZoneManager.Instance.GetConflicts())
+            {
+                if (conflict.ZoneGroupId != victimZone.GroupId)
+                    continue;
+
+                conflictData = conflict;
+                break;
+            }
+        }
         var zoneState = conflictData?.CurrentZoneState ?? ZoneConflictType.Peace;
 
         var relationState = killer.GetRelationStateTo(this);
@@ -118,24 +150,51 @@ public partial class Character
     /// Computes the escalating death wait time and stores it in RezWaitDuration.
     /// After 5 minutes without dying, the counter resets.
     /// </summary>
-    private void ComputeDeathWaitTime()
+    private void ComputeDeathWaitTime(DateTime now)
     {
-        if (_lastDeathTime != DateTime.MinValue &&
-            (DateTime.UtcNow - _lastDeathTime).TotalMinutes >= DeathCountResetMinutes)
+        if (now - DeadTime >= DeathCountResetInterval)
+            DeadCount = 0;
+
+        var index = Math.Clamp(DeadCount, 0, DeathWaitTimesSeconds.Length - 1);
+        RezWaitDuration = DeathWaitTimesSeconds[index] * 1000;
+        DeadTime = now;
+        DeadCount = (short)Math.Min(index + 1, DeathWaitTimesSeconds.Length);
+    }
+
+    private byte GetDeathDurabilityLossRatio()
+    {
+        if (!ItemManager.TryGetInstance(out var items))
+            return 0;
+
+        var multiplier = CalculateWithBonuses(100d, UnitAttribute.DeathDurabilityLossRatioMul);
+        var ratio = items.DeathDurabilityLossRatio * multiplier / 100d;
+        return (byte)Math.Clamp(Math.Round(ratio), 0, 100);
+    }
+
+    private void ApplyDeathDurabilityLoss(byte ratio)
+    {
+        if (ratio == 0 || Inventory?.Equipment is not { } equipment)
+            return;
+
+        lock (Inventory.Bag?.InventoryMutationGate ?? equipment.InventoryMutationGate)
         {
-            _consecutiveDeathCount = 0;
+            List<ItemTask> tasks = [];
+            foreach (var item in equipment.Items)
+            {
+                if (item is not EquipItem { Durability: > 0 } equipped)
+                    continue;
+
+                var loss = (equipped.MaxDurability * ratio + 99) / 100;
+                if (loss == 0)
+                    continue;
+
+                equipped.Durability = (byte)Math.Max(0, equipped.Durability - loss);
+                tasks.Add(new ItemUpdate(equipped));
+            }
+
+            if (tasks.Count > 0)
+                SendPacket(new SCItemTaskSuccessPacket(ItemTaskType.DurabilityLoss, tasks, []));
         }
-
-        var index = Math.Min(_consecutiveDeathCount, DeathWaitTimesSeconds.Length - 1);
-        var waitSeconds = DeathWaitTimesSeconds[index];
-
-        RezWaitDuration = waitSeconds * 1000;
-        DeadTime = DateTime.UtcNow;
-
-        _consecutiveDeathCount++;
-        _lastDeathTime = DateTime.UtcNow;
-
-        Logger.Debug($"Death #{_consecutiveDeathCount} for {Name}: respawn wait = {waitSeconds}s");
     }
 
     /// <summary>

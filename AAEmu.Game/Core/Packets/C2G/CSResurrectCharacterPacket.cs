@@ -1,15 +1,17 @@
-﻿using AAEmu.Commons.Network;
+﻿using System.Numerics;
+
+using AAEmu.Commons.Network;
 using AAEmu.Game.Core.Managers;
 using AAEmu.Game.Core.Managers.World;
 using AAEmu.Game.Core.Network.Game;
 using AAEmu.Game.Core.Packets.G2C;
-using AAEmu.Game.Models.Game;
 using AAEmu.Game.Models.Game.Char;
 using AAEmu.Game.Models.Game.Skills;
-using AAEmu.Game.Models.Game.Skills.Static;
+using AAEmu.Game.Models.Game.Teleport;
 using AAEmu.Game.Models.Game.Units.Static;
 using AAEmu.Game.Models.Game.World.Zones;
 using AAEmu.Game.Models.StaticValues;
+using AAEmu.Game.Utils;
 
 namespace AAEmu.Game.Core.Packets.C2G;
 
@@ -28,29 +30,38 @@ public class CSResurrectCharacterPacket() : GamePacket(CSOffsets.CSResurrectChar
         var restoredVitals = false;
         try
         {
-            var portal = inPlace ? null : FindReturnPortal(character);
-            var hp = Math.Max(1, (int)(character.MaxHp * (recovery.Hp / 100d)));
-            var mp = Math.Max(0, (int)(character.MaxMp * (recovery.Mp / 100d)));
+            var returnPoint = inPlace ? null : FindReturnPoint(character);
+            if (returnPoint is { } landing)
+            {
+                character.ForceDismount();
+                character.DisabledSetPosition = true;
+                character.Transform.Local.SetPosition(landing.Position, new Vector3(0f, 0f, landing.Yaw));
+                character.SendPacket(new SCTeleportUnitPacket(TeleportReason.Resurrect, 0,
+                    landing.Position.X, landing.Position.Y, landing.Position.Z, landing.Yaw));
+            }
+
+            var (position, yaw) = returnPoint is { } point
+                ? (point.Position, point.Yaw)
+                : (character.Transform.World.Position, 0f);
+            character.BroadcastPacket(new SCCharacterResurrectedPacket(character.ObjId, position.X, position.Y, position.Z, yaw), true);
+            var weakened = ApplyRevivalBuffs(character, inPlace, returnPoint.HasValue);
+            var hpPercent = weakened ? 100 : recovery.Hp;
+            var mpPercent = weakened ? 100 : recovery.Mp;
+            var hp = Math.Max(1, (int)((long)character.MaxHp * hpPercent / 100));
+            var mp = Math.Max(0, (int)((long)character.MaxMp * mpPercent / 100));
             character.Hp = hp;
             character.Mp = mp;
             restoredVitals = true;
             character.PostUpdateCurrentHp(character, 0, hp, KillReason.Unknown);
 
-            if (portal is { X: not 0 })
+            if (returnPoint is { } arrived)
             {
-                character.BroadcastPacket(new SCCharacterResurrectedPacket(character.ObjId, portal.X,
-                    portal.Y, portal.Z, portal.ZRot), true);
-            }
-            else
-            {
-                var position = character.Transform.World.Position;
-                character.BroadcastPacket(new SCCharacterResurrectedPacket(character.ObjId, position.X,
-                    position.Y, position.Z, 0), true);
+                character.Transform.ZoneId = arrived.ZoneId;
+                WorldManager.Instance.AddVisibleObject(character);
             }
 
             character.BroadcastPacket(new SCUnitPointsPacket(character.ObjId, character.Hp,
                 character.Mp, character.HighAbilityRsc), true);
-            ApplyRevivalDebuffs(character, inPlace);
 
             character.IsUnderWater = false;
             character.Breath = character.LungCapacity;
@@ -61,7 +72,7 @@ public class CSResurrectCharacterPacket() : GamePacket(CSOffsets.CSResurrectChar
         }
     }
 
-    private static Portal FindReturnPortal(Character character)
+    private static (Vector3 Position, uint ZoneId, float Yaw)? FindReturnPoint(Character character)
     {
         if (character.Transform.InstanceId != WorldManager.DefaultInstanceId)
         {
@@ -71,16 +82,8 @@ public class CSResurrectCharacterPacket() : GamePacket(CSOffsets.CSResurrectChar
                     continue;
 
                 var location = npc.Transform.World;
-                return new Portal
-                {
-                    WorldId = character.Transform.WorldId,
-                    ZoneId = npc.Transform.ZoneId,
-                    X = location.Position.X + Random.Shared.Next(1, 3),
-                    Y = location.Position.Y + Random.Shared.Next(1, 3),
-                    Z = location.Position.Z,
-                    ZRot = location.Rotation.Z,
-                    Yaw = location.Rotation.Z
-                };
+                var position = location.Position + new Vector3(Random.Shared.Next(1, 3), Random.Shared.Next(1, 3), 0);
+                return (position, npc.Transform.ZoneId, location.Rotation.Z);
             }
 
             return null;
@@ -108,62 +111,46 @@ public class CSResurrectCharacterPacket() : GamePacket(CSOffsets.CSResurrectChar
             }
         }
 
-        var portal = usePortalId > 0 ? PortalManager.Instance.GetRespawnById(usePortalId) : null;
-        return portal ?? PortalManager.Instance.GetClosestReturnPortal(character);
+        var portal = (usePortalId > 0 ? PortalManager.Instance.GetRespawnById(usePortalId) : null)
+                     ?? PortalManager.Instance.GetClosestReturnPortal(character);
+        return portal is { Id: > 0 }
+            ? (new Vector3(portal.X, portal.Y, portal.Z), portal.ZoneId, portal.ZRot.DegToRad())
+            : null;
     }
 
-
-    /// <summary>
-    /// Apply post-revive debuffs based on the death context:
-    ///   inPlace (player-res) → no debuffs at all
-    ///   DiedInPvpWarZone     → Leech + 5 min Respawn-CD
-    ///   DiedInPvp            → 5 min Respawn-CD only (no Weakened Body)
-    ///   PvE death            → Weakened Body + 5 min Respawn-CD
-    /// </summary>
-    private static void ApplyRevivalDebuffs(Character character, bool inPlace)
+    private static bool ApplyRevivalBuffs(Character character, bool inPlace, bool arrivedAtTemple)
     {
+        var pvpWarDeath = character.DiedInPvpWarZone;
+        var pvpDeath = character.DiedInPvp;
+        character.DiedInPvpWarZone = false;
+        character.DiedInPvp = false;
         if (inPlace)
+            return false;
+
+        var caster = new SkillCasterUnit(character.ObjId);
+        if (pvpWarDeath)
+            ApplyBuff(character, caster, BuffConstants.WarZoneLeech);
+        else if (!pvpDeath)
+            ApplyBuff(character, caster, BuffConstants.WeakenedBody);
+
+        ApplyBuff(character, caster, BuffConstants.RespawnCooldown, RespawnCooldownDurationMs);
+        if (arrivedAtTemple && !pvpDeath && !pvpWarDeath)
         {
-            // Player-resurrected (e.g. by another player's resurrect skill): no debuffs.
-            character.DiedInPvpWarZone = false;
-            character.DiedInPvp = false;
-            return;
+            ApplyBuff(character, caster, BuffConstants.TempleRevival);
+            ApplyBuff(character, caster, BuffConstants.TeleportProtection);
         }
 
-        var casterObj = new SkillCasterUnit(character.ObjId);
-
-        if (character.DiedInPvpWarZone)
-        {
-            // PvP death in War zone → Leech + Respawn-CD
-            character.DiedInPvpWarZone = false;
-            character.DiedInPvp = false;
-            ApplyBuff(character, casterObj, (uint)BuffConstants.WarZoneLeech);
-            ApplyBuff(character, casterObj, (uint)BuffConstants.RespawnCooldown, RespawnCooldownDurationMs);
-        }
-        else if (character.DiedInPvp)
-        {
-            // PvP death outside War zone → Respawn-CD only (no Weakened Body)
-            character.DiedInPvp = false;
-            ApplyBuff(character, casterObj, (uint)BuffConstants.RespawnCooldown, RespawnCooldownDurationMs);
-        }
-        else
-        {
-            // PvE death → Weakened Body + Respawn-CD
-            ApplyBuff(character, casterObj, (uint)BuffConstants.WeakenedBody);
-            ApplyBuff(character, casterObj, (uint)BuffConstants.RespawnCooldown, RespawnCooldownDurationMs);
-        }
+        // The temple fills the reduced vitals while Weakened Body is active.
+        return !pvpDeath && !pvpWarDeath && character.Buffs.CheckBuff((uint)BuffConstants.WeakenedBody);
     }
 
-    private static void ApplyBuff(Character character, SkillCasterUnit casterObj, uint buffId, int forcedDurationMs = 0)
+    private static void ApplyBuff(Character character, SkillCasterUnit caster, BuffConstants buffId, int duration = 0)
     {
-        var template = SkillManager.Instance.GetBuffTemplate(buffId);
+        var template = SkillManager.Instance.GetBuffTemplate((uint)buffId);
         if (template == null)
             return;
 
-        var buff = new Buff(character, character, casterObj, template, null, DateTime.UtcNow);
-        if (forcedDurationMs > 0)
-            character.Buffs.AddBuff(buff, forcedDuration: forcedDurationMs);
-        else
-            character.Buffs.AddBuff(buff);
+        var buff = new Buff(character, character, caster, template, null, DateTime.UtcNow);
+        character.Buffs.AddBuff(buff, forcedDuration: duration);
     }
 }

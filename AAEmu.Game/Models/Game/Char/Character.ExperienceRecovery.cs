@@ -18,26 +18,29 @@ public partial class Character
             return (Level, Experience, HeirExp, RecoverableExp, Math.Max(PenaltiedExp, RecoverableExp));
     }
 
-    internal void ApplyDeathExperiencePenalty(BaseUnit killer, KillReason reason)
+    private bool IsPvePenaltyDeath(BaseUnit killer, KillReason reason) =>
+        reason is (KillReason.Damage or KillReason.Fall or KillReason.Collide or KillReason.Drowning) &&
+        !IsInDuel && (killer?.GetOwnerCharacter() is not { } player || ReferenceEquals(player, this));
+
+    internal int ApplyDeathExperiencePenalty(BaseUnit killer, KillReason reason)
     {
-        if (reason is not (KillReason.Damage or KillReason.Fall or KillReason.Collide or KillReason.Drowning) ||
-            IsInDuel || (killer?.GetOwnerCharacter() is { } player && !ReferenceEquals(player, this)) ||
+        if (!IsPvePenaltyDeath(killer, reason) ||
             Buffs.HasEffectsMatchingCondition(static buff => buff.InUse && !buff.IsEnded() && buff.Template.NoExpPenalty))
-            return;
+            return 0;
 
         lock (_experienceLock)
         {
             var floor = ExperienceManager.Instance.GetExpForLevel(Level);
             var progress = Math.Max(0, Experience - floor);
             if (progress == 0)
-                return;
+                return 0;
 
             var formulas = FormulaManager.Instance;
             var parameters = new Dictionary<string, double> { ["experience"] = progress };
             var lost = EvaluateDeathExperience(formulas.GetFormula((uint)FormulaKind.PenaltyExp), parameters,
                 CalculateWithBonuses(100d, UnitAttribute.PenaltyExpMul), progress);
             if (lost == 0)
-                return;
+                return 0;
 
             var recoverable = EvaluateDeathExperience(formulas.GetFormula((uint)FormulaKind.RecoverableExp), parameters,
                 CalculateWithBonuses(100d, UnitAttribute.RecoverableExpMul), lost);
@@ -46,6 +49,7 @@ public partial class Character
             Experience -= lost;
             SendPacket(new SCExpChangedPacket(ObjId, -lost, false));
             SendPacket(new SCRecoverableExpPacket(ObjId, RecoverableExp, PenaltiedExp, 0));
+            return lost;
         }
     }
 
@@ -92,10 +96,14 @@ public partial class Character
                 SendPacket(new SCCharacterLaborPowerChangedPacket((short)-labor, 0, 0, 0));
             }
 
-            PenaltiedExp = totalLost - experience;
-            RecoverableExp = Math.Max(0, RecoverableExp - experience);
+            PenaltiedExp = fullPenalty ? totalLost - experience : 0;
+            RecoverableExp = fullPenalty ? Math.Max(0, RecoverableExp - experience) : 0;
+            var recoveryPacket = new SCRecoverableExpPacket(ObjId, RecoverableExp, PenaltiedExp, fullPenalty ? 2 : 1);
+            if (!fullPenalty)
+                SendPacket(recoveryPacket);
             AddExpCore(experience, shouldAddAbilityExp: false, useExpRate: false);
-            SendPacket(new SCRecoverableExpPacket(ObjId, RecoverableExp, PenaltiedExp, fullPenalty ? 2 : 1));
+            if (fullPenalty)
+                SendPacket(recoveryPacket);
             return true;
         }
     }

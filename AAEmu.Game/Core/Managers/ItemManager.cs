@@ -211,6 +211,8 @@ public class ItemManager(ISkillManager skillManager, IItemIdManager itemIdManage
         return _itemCapScales.GetValueOrDefault(skillId);
     }
 
+    internal int DeathDurabilityLossRatio => _config.DeathDurabilityLossRatio;
+
     public float GetDurabilityRepairCostFactor()
     {
         return _config.DurabilityRepairCostFactor;

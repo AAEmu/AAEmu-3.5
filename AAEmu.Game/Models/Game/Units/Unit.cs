@@ -450,7 +450,8 @@ public class Unit : BaseUnit, IUnit
 
         try
         {
-            BroadcastPacket(new SCUnitPointsPacket(ObjId, newHp, newHp > 0 ? Mp : 0, HighAbilityRsc), true);
+            if (newHp > 0 || this is not Character)
+                BroadcastPacket(new SCUnitPointsPacket(ObjId, newHp, newHp > 0 ? Mp : 0, HighAbilityRsc), true);
             PostUpdateCurrentHp(attacker, oldHp, newHp, killReason);
         }
         finally
@@ -561,7 +562,10 @@ public class Unit : BaseUnit, IUnit
         BroadcastPacket(new SCUnitPointsPacket(ObjId, Hp, Mp, HighAbilityRsc), true);
     }
 
-    public virtual void DoDie(BaseUnit killer, KillReason killReason)
+    public virtual void DoDie(BaseUnit killer, KillReason killReason) =>
+        DoDie(killer, new SCUnitDeathPacket(ObjId, killReason, (Unit)killer));
+
+    protected void DoDie(BaseUnit killer, SCUnitDeathPacket deathPacket)
     {
         InterruptSkills();
 
@@ -572,9 +576,6 @@ public class Unit : BaseUnit, IUnit
         ((Unit)killer).Events.OnKill(this, new OnKillArgs { Killer = (Unit)killer, Victim = this });
 
         Buffs.RemoveEffectsOnDeath();
-        var deathPacket = this is Character dyingCharacter
-            ? new SCUnitDeathPacket(ObjId, killReason, (Unit)killer, (uint)dyingCharacter.RezWaitDuration, 300_000)
-            : new SCUnitDeathPacket(ObjId, killReason, (Unit)killer);
         killer.BroadcastPacket(deathPacket, true);
         if (killer == this)
         {
@@ -621,7 +622,6 @@ public class Unit : BaseUnit, IUnit
             {
                 StopAutoSkill(character2);
                 character2.IsInBattle = false; // we need the character to be "not in battle"
-                character2.DeadTime = DateTime.UtcNow;
                 DespawnMate(character2);
             }
 

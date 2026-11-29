@@ -1,8 +1,15 @@
+﻿using System.Buffers.Binary;
 using System.Collections.Concurrent;
+using System.Globalization;
+using System.Net;
+using System.Net.Sockets;
+using System.Numerics;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 
+using AAEmu.Commons.Cryptography;
 using AAEmu.Commons.Network;
+using AAEmu.Commons.Network.Core;
 using AAEmu.Commons.Utils;
 using AAEmu.Game.Core.Managers;
 using AAEmu.Game.Core.Managers.World;
@@ -10,17 +17,25 @@ using AAEmu.Game.Core.Network.Connections;
 using AAEmu.Game.Core.Network.Game;
 using AAEmu.Game.Core.Packets.C2G;
 using AAEmu.Game.Core.Packets.G2C;
+using AAEmu.Game.GameData;
+using AAEmu.Game.Models.Game;
 using AAEmu.Game.Models.Game.Char;
 using AAEmu.Game.Models.Game.Faction;
+using AAEmu.Game.Models.Game.Formulas;
+using AAEmu.Game.Models.Game.Items;
+using AAEmu.Game.Models.Game.Items.Templates;
 using AAEmu.Game.Models.Game.NPChar;
 using AAEmu.Game.Models.Game.Skills;
+using AAEmu.Game.Models.Game.Skills.Buffs;
 using AAEmu.Game.Models.Game.Skills.Effects;
 using AAEmu.Game.Models.Game.Skills.Templates;
+using AAEmu.Game.Models.Game.Teleport;
 using AAEmu.Game.Models.Game.Units;
 using AAEmu.Game.Models.Game.Units.Static;
 using AAEmu.Game.Models.Game.World;
 using AAEmu.Game.Models.Game.World.Zones;
 using AAEmu.Game.Models.StaticValues;
+using RespawnPortal = AAEmu.Game.Models.Game.Portal;
 
 namespace AAEmu.UnitTests.Game.Models.Game.Skills.Effects.SpecialEffects;
 
@@ -37,14 +52,24 @@ public class ResurrectionOfferTests
         var instanceId = WorldManager.DefaultInstanceId + 19;
         _world = new WorldInstance(new WorldTemplate(), 0, true, instanceId);
         _world.MateManager = new MateManager(_world);
+        _world.SlaveManager = new SlaveManager(_world);
         SetField(worlds, "_worlds", new ConcurrentDictionary<uint, WorldInstance> { [instanceId] = _world });
         Install(worlds);
+        Install(new SusManager(worlds));
         var zones = new ZoneManager(worlds);
         SetField(zones, "_zones", new Dictionary<uint, Zone>());
         Install(zones);
         var skills = new SkillManager(null, null);
         SetField(skills, "_buffs", new Dictionary<uint, BuffTemplate>());
+        SetField(skills, "_buffTags", new Dictionary<uint, List<uint>>());
+        SetField(skills, "_buffTriggers", new Dictionary<uint, List<BuffTriggerTemplate>>());
+        SetField(skills, "_skillModifiers", new Dictionary<uint, List<SkillModifier>>());
+        SetField(skills, "_combatBuffs", new Dictionary<uint, List<CombatBuffTemplate>>());
         Install(skills);
+        var buffData = new BuffGameData();
+        SetField(buffData, "_buffModifiers", new Dictionary<uint, List<BuffModifier>>());
+        Install(buffData);
+        Install(new EffectTaskManager(Mock.Of<ITaskManager>().Object));
     }
 
     [After(Test)]
@@ -93,21 +118,198 @@ public class ResurrectionOfferTests
     }
 
     [Test]
-    public async Task EachDeathSendsThePlayersComputedWaitBeforeTheFiveMinuteAutoTimer()
+    public async Task FiveConsecutiveDeathsSendTheCapturedWaitTimes()
     {
         var character = MakeCharacter();
         var killer = new PacketNpc { ObjId = 500, ParentWorld = _world };
-        character.DoDie(killer, KillReason.Unknown);
-        Reply(character, inPlace: false);
-        character.Hp = 0;
+
+        foreach (var wait in new[] { 0, 10_000, 20_000, 30_000, 45_000 })
+        {
+            character.Hp = 0;
+            character.DoDie(killer, KillReason.Unknown);
+
+            await Assert.That(character.RezWaitDuration).IsEqualTo(wait);
+            var death = ReadPayload(killer.Packets.OfType<SCUnitDeathPacket>().Last());
+            await Assert.That(death.ReadBc()).IsEqualTo(character.ObjId);
+            death.ReadByte();
+            await Assert.That(death.ReadUInt32()).IsEqualTo((uint)wait);
+            await Assert.That(death.ReadUInt32()).IsEqualTo(300_000u);
+        }
+    }
+
+    [Test]
+    public async Task ADeathAfterFiveMinutesResetsThePersistedDeathSeries()
+    {
+        var character = MakeCharacter();
+        character.DeadCount = 4;
+        character.DeadTime = DateTime.UtcNow - TimeSpan.FromMinutes(6);
+        var killer = new PacketNpc { ObjId = 500, ParentWorld = _world };
+
         character.DoDie(killer, KillReason.Unknown);
 
-        await Assert.That(character.RezWaitDuration).IsEqualTo(30000);
-        var death = ReadPayload(killer.Packets.OfType<SCUnitDeathPacket>().Last());
-        await Assert.That(death.ReadBc()).IsEqualTo(character.ObjId);
-        death.ReadByte();
-        await Assert.That(death.ReadUInt32()).IsEqualTo(30000u);
-        await Assert.That(death.ReadUInt32()).IsEqualTo(300000u);
+        await Assert.That(character.RezWaitDuration).IsEqualTo(0);
+        await Assert.That(character.DeadCount).IsEqualTo((short)1);
+    }
+
+    [Test]
+    public async Task TheTempleRequestWaitsUntilTheDeathTimerExpires()
+    {
+        var character = MakeCharacter();
+        character.DeadTime = DateTime.UtcNow;
+        character.RezWaitDuration = 10_000;
+
+        Reply(character, inPlace: false);
+
+        await Assert.That(character.IsDead).IsTrue();
+        await Assert.That(character.Packets.Count).IsEqualTo(0);
+
+        character.DeadTime -= TimeSpan.FromSeconds(11);
+        Reply(character, inPlace: false);
+
+        await Assert.That(character.IsDead).IsFalse();
+    }
+
+    [Test]
+    public async Task NpcDeathReportsExperienceLossAndWearAndUpdatesEquippedItems()
+    {
+        var experience = new ExperienceManager();
+        var levels = Mock.Of<IExperienceLevelTemplateLoader>();
+        levels.Load().Returns(new[]
+        {
+            new ExperienceLevelTemplate { Level = 1, TotalExp = 0 },
+            new ExperienceLevelTemplate { Level = 2, TotalExp = 100 },
+            new ExperienceLevelTemplate { Level = 3, TotalExp = 100_000 }
+        });
+        experience.Load(levels.Object, 3, 3);
+        Install(experience);
+
+        var formulas = new FormulaManager();
+        typeof(FormulaManager).GetProperty(nameof(FormulaManager.CalculationEngine))!.SetValue(formulas,
+            new Jace.CalculationEngine(new Jace.JaceOptions { CultureInfo = CultureInfo.InvariantCulture }));
+        Install(formulas);
+        SetField(formulas, "_formulas", new Dictionary<uint, Formula>
+        {
+            [(uint)FormulaKind.PenaltyExp] = new("experience / 20"),
+            [(uint)FormulaKind.RecoverableExp] = new("experience * 4 / 100")
+        });
+
+        var items = new ItemManager(null, null, null, null, null, null);
+        SetField(items, "_config", new ItemConfig { DeathDurabilityLossRatio = 2 });
+        Install(items);
+
+        var character = MakeCharacter(105850);
+        character.Level = 2;
+        character.Hp = 100;
+        character.Mp = 100;
+        typeof(Character).GetProperty(nameof(Character.Experience))!.SetValue(character, 13_100);
+        var weapon = new TestEquipment(15) { Slot = 15, SlotType = SlotType.Equipment, Durability = 130 };
+        var almostBroken = new TestEquipment(16) { Slot = 16, SlotType = SlotType.Equipment, Durability = 1 };
+        character.Equipment.Items.Add(weapon);
+        character.Equipment.Items.Add(almostBroken);
+        var session = Connect(character);
+        var killer = new PacketNpc { ObjId = 500, ParentWorld = _world, Observer = character };
+
+        character.ReduceCurrentHp(killer, 100, KillReason.Damage);
+
+        await Assert.That(character.Experience).IsEqualTo(12_450);
+        await Assert.That(character.RecoverableExp).IsEqualTo(520);
+        var death = session.Payload(SCOffsets.SCUnitDeathPacket);
+        var expectedDeathPayload = Convert.FromHexString("7A9D010100000000E09304008A02000002000000");
+        await Assert.That(death.GetBytes().AsSpan().SequenceEqual(expectedDeathPayload)).IsTrue();
+        await Assert.That(weapon.Durability).IsEqualTo((byte)127);
+        await Assert.That(almostBroken.Durability).IsEqualTo((byte)0);
+        var itemTask = session.Payload(SCOffsets.SCItemTaskSuccessPacket);
+        await Assert.That(itemTask.ReadByte()).IsEqualTo((byte)4);
+        await Assert.That(itemTask.ReadByte()).IsEqualTo((byte)2);
+        await Assert.That(session.IndexOf(SCOffsets.SCUnitDeathPacket)).IsLessThan(session.IndexOf(SCOffsets.SCUnitPointsPacket));
+        await Assert.That(session.IndexOf(SCOffsets.SCUnitPointsPacket)).IsLessThan(session.IndexOf(SCOffsets.SCItemTaskSuccessPacket));
+    }
+
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task TheTempleTeleportsBeforeRevivalAndReportsVitalsAfterThePveBuffs(bool mainWorld)
+    {
+        var character = MakeCharacter();
+        character.BaseMaxHp = 2344;
+        character.BaseMaxMp = 1844;
+        if (mainWorld)
+        {
+            var world = new WorldInstance(new WorldTemplate(), 0, true, WorldManager.DefaultInstanceId);
+            world.MateManager = new MateManager(world);
+            world.SlaveManager = new SlaveManager(world);
+            SetField(WorldManager.Instance, "_worlds", new ConcurrentDictionary<uint, WorldInstance>
+            {
+                [_world.Id] = _world,
+                [world.Id] = world
+            });
+            character.ParentWorld = world;
+            character.AccessLevel = 100;
+            var portals = new PortalManager(null, WorldManager.Instance, ZoneManager.Instance, null, null, null);
+            SetField(portals, "_respawns", new Dictionary<uint, RespawnPortal>
+            {
+                [121] = new() { Id = 121, X = 701, Y = 801, Z = 900, ZRot = -90 }
+            });
+            SetField(portals, "_districtReturnPoints", new Dictionary<uint, DistrictReturnPoints>());
+            Install(portals);
+        }
+        else
+        {
+            var priestess = new Npc { ObjId = 502, TemplateId = 502, ParentWorld = _world };
+            priestess.Transform.Local.SetPosition(700, 800, 900, 0, 0, -MathF.PI / 2);
+            _world.AddObject(priestess);
+        }
+
+        var buffs = new Dictionary<uint, BuffTemplate>
+        {
+            [1910] = new()
+            {
+                Id = 1910,
+                Duration = 30_000,
+                Bonuses =
+                {
+                    new() { Attribute = UnitAttribute.MaxHealth, ModifierType = UnitModifierType.Percent, Value = -70 },
+                    new() { Attribute = UnitAttribute.MaxMana, ModifierType = UnitModifierType.Percent, Value = -70 }
+                }
+            },
+            [2385] = new() { Id = 2385 },
+            [4620] = new() { Id = 4620, RemoveOnMove = true },
+            [6237] = new() { Id = 6237, Duration = 1_500 }
+        };
+        SetField(SkillManager.Instance, "_buffs", buffs);
+        var session = Connect(character);
+
+        Reply(character, inPlace: false);
+
+        await Assert.That(session.IndexOf(SCOffsets.SCUnitTeleportPacket)).IsGreaterThanOrEqualTo(0);
+        await Assert.That(session.IndexOf(SCOffsets.SCUnitTeleportPacket)).IsLessThan(session.IndexOf(SCOffsets.SCCharacterResurrectedPacket));
+        await Assert.That(session.IndexOf(SCOffsets.SCCharacterResurrectedPacket)).IsLessThan(session.IndexOf(SCOffsets.SCBuffCreatedPacket));
+        await Assert.That(session.IndexOf(SCOffsets.SCBuffCreatedPacket)).IsLessThan(session.IndexOf(SCOffsets.SCUnitPointsPacket));
+        await Assert.That(session.IndexOf(SCOffsets.SCLoadInstancePacket)).IsEqualTo(-1);
+
+        var teleport = session.Payload(SCOffsets.SCUnitTeleportPacket);
+        await Assert.That(teleport.ReadByte()).IsEqualTo((byte)TeleportReason.Resurrect);
+        await Assert.That(teleport.ReadInt16()).IsEqualTo((short)0);
+        var (x, y, z) = teleport.ReadPosition();
+        await Assert.That(Vector3.Distance(character.Transform.World.Position, new Vector3(x, y, z))).IsLessThan(0.01f);
+        await Assert.That(x).IsGreaterThan(700f);
+        await Assert.That(teleport.ReadSingle()).IsEqualTo(-MathF.PI / 2);
+        var revival = session.Payload(SCOffsets.SCCharacterResurrectedPacket);
+        await Assert.That(revival.ReadBc()).IsEqualTo(character.ObjId);
+        await Assert.That(revival.ReadPosition()).IsEqualTo((x, y, z));
+        await Assert.That(revival.ReadSingle()).IsEqualTo(-MathF.PI / 2);
+
+        foreach (var buffId in new uint[] { 1910, 2385, 4620, 6237 })
+            await Assert.That(character.Buffs.CheckBuff(buffId)).IsTrue();
+        await Assert.That(character.Hp).IsEqualTo(703);
+        await Assert.That(character.Mp).IsEqualTo(553);
+        var points = session.Payload(SCOffsets.SCUnitPointsPacket);
+        await Assert.That(points.ReadBc()).IsEqualTo(character.ObjId);
+        await Assert.That(points.ReadInt32()).IsEqualTo(70_300);
+        await Assert.That(points.ReadInt32()).IsEqualTo(55_300);
+        await Assert.That(character.DisabledSetPosition).IsTrue();
+        new CSSpawnCharacter2Packet { Connection = character.Connection }.Read(new PacketStream(new byte[45]));
+        await Assert.That(character.DisabledSetPosition).IsFalse();
     }
 
     [Test]
@@ -131,12 +333,15 @@ public class ResurrectionOfferTests
         var priestess = new Npc { ObjId = 502, TemplateId = 502, ParentWorld = _world };
         priestess.Transform.Local.SetPosition(700, 800, 900);
         _world.AddObject(priestess);
+        character.DeadTime = DateTime.UtcNow;
+        character.RezWaitDuration = 45_000;
         CastOffer(character, character, new SkillItem(character.ObjId, 0, 34018), 26647, 80);
 
         Reply(character, inPlace: true);
 
         await Assert.That(character.Hp).IsEqualTo(80);
         await Assert.That(character.Mp).IsEqualTo(160);
+        await Assert.That(character.DisabledSetPosition).IsFalse();
         var revival = ReadPayload(character.Packets.OfType<SCCharacterResurrectedPacket>().Single());
         await Assert.That(revival.ReadBc()).IsEqualTo(character.ObjId);
         var (x, y, z) = revival.ReadPosition();
@@ -179,7 +384,7 @@ public class ResurrectionOfferTests
     }
 
     private static void Reply(PacketCharacter character, bool inPlace) =>
-        new CSResurrectCharacterPacket { Connection = new GameConnection(null) { ActiveChar = character } }
+        new CSResurrectCharacterPacket { Connection = character.Connection ?? new GameConnection(null) { ActiveChar = character } }
             .Read(new PacketStream([inPlace ? (byte)1 : (byte)0]));
 
     private static void CastOffer(Character caster, Character target, SkillCaster source, uint skillId, int percent)
@@ -202,6 +407,14 @@ public class ResurrectionOfferTests
         return character;
     }
 
+    private static PacketSession Connect(PacketCharacter character)
+    {
+        EncryptionManager.Instance.Load();
+        var session = new PacketSession();
+        character.Connection = new GameConnection(session) { AccountId = 1, ActiveChar = character };
+        return session;
+    }
+
     private static PacketStream ReadPayload(GamePacket packet) => new(packet.Write(new PacketStream()).GetBytes());
 
     private void Install<T>(T instance) where T : class
@@ -216,15 +429,56 @@ public class ResurrectionOfferTests
 
     private sealed class PacketCharacter() : Character(new UnitCustomModelParams())
     {
-        public override int MaxHp => 100;
-        public override int MaxMp => 200;
+        public int BaseMaxHp { get; set; } = 100;
+        public int BaseMaxMp { get; set; } = 200;
+        public override int MaxHp => (int)CalculateWithBonuses(BaseMaxHp, UnitAttribute.MaxHealth);
+        public override int MaxMp => (int)CalculateWithBonuses(BaseMaxMp, UnitAttribute.MaxMana);
         public List<GamePacket> Packets { get; } = [];
-        public override void BroadcastPacket(GamePacket packet, bool self) => Packets.Add(packet);
+
+        public override void BroadcastPacket(GamePacket packet, bool self)
+        {
+            Packets.Add(packet);
+            if (self)
+                SendPacket(packet);
+        }
     }
 
     private sealed class PacketNpc : Npc
     {
         public List<GamePacket> Packets { get; } = [];
-        public override void BroadcastPacket(GamePacket packet, bool self) => Packets.Add(packet);
+        public Character Observer { get; init; }
+
+        public override void BroadcastPacket(GamePacket packet, bool self)
+        {
+            Packets.Add(packet);
+            Observer?.SendPacket(packet);
+        }
+    }
+
+    private sealed class TestEquipment(ulong id) : EquipItem(id, new EquipItemTemplate(), 1)
+    {
+        public override byte MaxDurability => 130;
+    }
+
+    private sealed class PacketSession : ISession
+    {
+        private readonly List<(ushort Opcode, byte[] Payload)> _packets = [];
+        public IPAddress Ip => IPAddress.Loopback;
+        public uint SessionId => 1;
+        public Socket Socket => throw new NotSupportedException();
+
+        public void SendPacket(byte[] packet)
+        {
+            var decoded = EncryptionManager.Instance.StoCEncrypt(packet[4..]);
+            var opcode = BinaryPrimitives.ReadUInt16LittleEndian(decoded.AsSpan(2));
+            _packets.Add((opcode, decoded[4..]));
+        }
+
+        internal int IndexOf(ushort opcode) => _packets.FindIndex(packet => packet.Opcode == opcode);
+        internal PacketStream Payload(ushort opcode) => new(_packets[IndexOf(opcode)].Payload);
+        public void AddAttribute(string name, object attribute) => throw new NotSupportedException();
+        public object GetAttribute(string name) => throw new NotSupportedException();
+        public void ClearAttribute(string name) => throw new NotSupportedException();
+        public void Close() => throw new NotSupportedException();
     }
 }
