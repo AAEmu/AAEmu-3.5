@@ -123,7 +123,7 @@ public class ClientOpcodeTests
     [Arguments(1, 0x01B, typeof(CSTakeAttachmentSequentially))]
     [Arguments(1, 0x1A7, typeof(CSRequestPermissionToPlayCinemaForDirectingMode))]
     [Arguments(5, 0x195, typeof(CSInstanceLoadedPacket))]
-    [Arguments(1, 0x088, typeof(CSExecuteCraft))]
+    [Arguments(5, 0x088, typeof(CSExecuteCraft))]
     [Arguments(5, 0x14B, typeof(CSRequestCommonFarmList))]
     [Arguments(5, 0x0AE, typeof(CSBeautyshopDataPacket))]
     [Arguments(5, 0x0B5, typeof(CSCreateExpeditionPacket))]

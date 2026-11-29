@@ -263,7 +263,7 @@ public class GameNetwork : Singleton<GameNetwork>
         RegisterPacket(CSOffsets.CSSaveTutorialPacket, 5, typeof(CSSaveTutorialPacket));
         RegisterPacket(CSOffsets.CSSetLogicDoodadPacket, 5, typeof(CSSetLogicDoodadPacket));
         RegisterPacket(CSOffsets.CSCleanupLogicLinkPacket, 5, typeof(CSCleanupLogicLinkPacket));
-        RegisterPacket(CSOffsets.CSExecuteCraft, 1, typeof(CSExecuteCraft));
+        RegisterPacket(CSOffsets.CSExecuteCraft, 5, typeof(CSExecuteCraft));
         RegisterPacket(CSOffsets.CSChangeAppellationPacket, 5, typeof(CSChangeAppellationPacket));
         RegisterPacket(CSOffsets.CSCreateShipyardPacket, 5, typeof(CSCreateShipyardPacket));
         RegisterPacket(CSOffsets.CSRestartMainQuestPacket, 5, typeof(CSRestartMainQuestPacket));

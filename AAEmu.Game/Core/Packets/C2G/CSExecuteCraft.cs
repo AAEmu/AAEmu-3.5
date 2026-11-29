@@ -4,7 +4,7 @@ using AAEmu.Game.Core.Network.Game;
 
 namespace AAEmu.Game.Core.Packets.C2G;
 
-public class CSExecuteCraft() : GamePacket(CSOffsets.CSExecuteCraft, 1)
+public class CSExecuteCraft() : GamePacket(CSOffsets.CSExecuteCraft, 5)
 {
     public override void Read(PacketStream stream)
     {
