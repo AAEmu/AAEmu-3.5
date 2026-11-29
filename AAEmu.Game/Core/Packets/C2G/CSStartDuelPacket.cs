@@ -16,7 +16,7 @@ public class CSStartDuelPacket() : GamePacket(CSOffsets.CSStartDuelPacket, 5)
 
         if (errorMessage != 0)
         {
-            DuelManager.Instance.DuelCancel(challengerId, (ErrorMessageType)errorMessage);
+            DuelManager.Instance.DuelCancel(Connection.ActiveChar, challengerId, (ErrorMessageType)errorMessage);
             return;
         }
 

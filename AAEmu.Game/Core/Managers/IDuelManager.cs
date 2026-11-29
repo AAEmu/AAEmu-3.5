@@ -1,4 +1,4 @@
-using AAEmu.Game.Models.Game;
+﻿using AAEmu.Game.Models.Game;
 using AAEmu.Game.Models.Game.Char;
 using AAEmu.Game.Models.Game.Duels;
 using AAEmu.Game.Models.StaticValues;
@@ -10,8 +10,8 @@ public interface IDuelManager : IInitializable
     Dictionary<uint, FactionsEnum> SaveFactions { get; set; }
     void DuelRequest(Character challenger, uint challengedId);
     void DuelAccepted(Character challenged, uint challengerId);
-    void DuelStart(uint id);
-    void DuelCancel(uint challengerId, ErrorMessageType errorMessage);
+    void DuelStart(Duel duel);
+    void DuelCancel(Character challenged, uint challengerId, ErrorMessageType errorMessage);
     void DuelStop(uint id, DuelDetType det, uint loseId = 0);
     bool DuelResultСheck(uint id);
     DuelDistance DuelDistanceСheck(uint id);

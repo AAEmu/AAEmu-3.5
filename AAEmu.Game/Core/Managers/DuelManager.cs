@@ -32,7 +32,18 @@ public class DuelManager : Singleton<DuelManager>, IDuelManager
 
     // there can be several duels at the same time
     private readonly ConcurrentDictionary<uint, Duel> _duels = new();
+    private readonly Func<Duel, Doodad> _spawnFlag;
+    private readonly Lock _factionLock = new();
     public Dictionary<uint, FactionsEnum> SaveFactions { get; set; } = [];
+
+    public DuelManager() : this(SpawnFlag)
+    {
+    }
+
+    internal DuelManager(Func<Duel, Doodad> spawnFlag)
+    {
+        _spawnFlag = spawnFlag;
+    }
 
     public void Initialize()
     {
@@ -73,71 +84,83 @@ public class DuelManager : Singleton<DuelManager>, IDuelManager
 
         lock (duel)
         {
-            if (duel.DuelStarted)
+            if (duel.DuelStarted || !_duels.TryGetValue(challengerId, out var currentDuel) || currentDuel != duel)
                 return;
 
             duel.DuelStarted = true;
-            duel.SendPacketsBoth(new SCDuelStartCountdownPacket());
-            duel.DuelStartTask = new DuelStartTask(challengerId);
-            TaskManager.Instance.Schedule(duel.DuelStartTask, TimeSpan.FromSeconds(3));
+            try
+            {
+                duel.SendPacketsBoth(new SCDuelStartCountdownPacket());
+                duel.DuelFlag = _spawnFlag(duel);
+                if (duel.DuelFlag != null)
+                {
+                    duel.DuelStartTask = new DuelStartTask(duel);
+                    if (TaskManager.Instance.Schedule(duel.DuelStartTask, TimeSpan.FromSeconds(3)))
+                        return;
+                }
+            }
+            catch (Exception e)
+            {
+                Logger.Warn(e, "Could not start the countdown for duel {0}", challengerId);
+            }
+
+            duel.DuelFlag?.Delete();
+            DuelCleanUp(challengerId);
         }
     }
 
-    private void SetFaction(Unit ower, FactionsEnum factionId)
+    private static Doodad SpawnFlag(Duel duel)
     {
-        // change the faction temporarily
-        if (SaveFactions.ContainsKey(ower.Id))
-        {
-            SaveFactions[ower.Id] = ower.Faction.Id;
-        }
-        else
-        {
-            SaveFactions.Add(ower.Id, ower.Faction.Id);
-        }
+        var world = duel.Challenger.ParentWorld;
+        if (world == null || duel.Challenged.ParentWorld != world)
+            return null;
 
-        ower.SetFaction(factionId);
+        var challengerPosition = duel.Challenger.Transform.World.Position;
+        var challengedPosition = duel.Challenged.Transform.World.Position;
+        var flag = new DoodadSpawner
+        {
+            ParentWorld = world, Id = 0, UnitId = 5014,
+            Position = duel.Challenger.Transform.CloneAsSpawnPosition()
+        };
+        flag.Position.X = (challengerPosition.X + challengedPosition.X) / 2f;
+        flag.Position.Y = (challengerPosition.Y + challengedPosition.Y) / 2f;
+        flag.Position.Z = world.Template.GeoData.GetHeight(flag.Position.AsPositionVector());
+        return flag.Spawn(0);
+    }
+
+    private void SetFaction(Unit unit, FactionsEnum factionId)
+    {
+        lock (_factionLock)
+            SaveFactions[unit.Id] = unit.Faction.Id;
+        unit.SetFaction(factionId);
     }
 
     private void RestoreFaction(Unit owner)
     {
-        // restore the fraction
-        owner.SetFaction(SaveFactions[owner.Id]);
-        SaveFactions.Remove(owner.Id);
+        FactionsEnum originalFaction;
+        lock (_factionLock)
+        {
+            if (!SaveFactions.Remove(owner.Id, out originalFaction))
+                return;
+        }
+        owner.SetFaction(originalFaction);
     }
 
-    public void DuelStart(uint id)
+    public void DuelStart(Duel duel)
     {
-        if (!_duels.TryGetValue(id, out var duel))
-            return;
-
+        var id = duel.Challenger.Id;
         try
         {
             lock (duel)
             {
-                if (duel.DuelStartTask == null)
+                if (duel.DuelStartTask == null || !_duels.TryGetValue(id, out var currentDuel) || currentDuel != duel)
                     return;
 
                 duel.DuelStartTask = null;
                 var world = duel.Challenger.ParentWorld;
-                if (world == null || duel.Challenged.ParentWorld != world)
+                if (world == null || duel.Challenged.ParentWorld != world || duel.DuelFlag.ParentWorld != world)
                 {
-                    DuelCleanUp(id);
-                    return;
-                }
-
-                var challengerPosition = duel.Challenger.Transform.World.Position;
-                var challengedPosition = duel.Challenged.Transform.World.Position;
-                var flag = new DoodadSpawner
-                {
-                    ParentWorld = world, Id = 0, UnitId = 5014,
-                    Position = duel.Challenger.Transform.CloneAsSpawnPosition()
-                };
-                flag.Position.X = (challengerPosition.X + challengedPosition.X) / 2f;
-                flag.Position.Y = (challengerPosition.Y + challengedPosition.Y) / 2f;
-                flag.Position.Z = world.Template.GeoData.GetHeight(flag.Position.AsPositionVector());
-                duel.DuelFlag = flag.Spawn(0);
-                if (duel.DuelFlag == null)
-                {
+                    duel.DuelFlag.Delete();
                     DuelCleanUp(id);
                     return;
                 }
@@ -151,7 +174,6 @@ public class DuelManager : Singleton<DuelManager>, IDuelManager
                 duel.SendPacketsBoth(new SCDuelStatePacket(duel.Challenged.ObjId, duel.DuelFlag.ObjId));
                 duel.SendPacketsBoth(new SCDuelStartedPacket(duel.Challenger.ObjId, duel.Challenged.ObjId));
                 duel.SendPacketsBoth(new SCAreaChatBubblePacket(true, duel.Challenger.ObjId, 543));
-                duel.SendPacketChallenger(new SCDoodadPhaseChangedPacket(duel.DuelFlag));
                 duel.SendPacketsBoth(new SCCombatEngagedPacket(duel.Challenger.ObjId));
                 duel.SendPacketsBoth(new SCCombatEngagedPacket(duel.Challenged.ObjId));
 
@@ -168,17 +190,25 @@ public class DuelManager : Singleton<DuelManager>, IDuelManager
         }
     }
 
-    public void DuelCancel(uint challengerId, ErrorMessageType errorMessage)
+    public void DuelCancel(Character challenged, uint challengerId, ErrorMessageType errorMessage)
     {
+        if (!_duels.TryGetValue(challengerId, out var duel) ||
+            duel.Challenger.Id != challengerId || duel.Challenged != challenged)
+            return;
+
         try
         {
-            var duel = _duels[challengerId];
-            duel.DuelAllowed = false;
-            if (errorMessage != 0)
-                duel.Challenger.SendErrorMessage(errorMessage);
+            lock (duel)
+            {
+                if (duel.DuelStarted || !_duels.TryGetValue(challengerId, out var currentDuel) || currentDuel != duel)
+                    return;
 
-            Logger.Warn($"DuelCancel: Duel with challengerId={challengerId} canceled, error={errorMessage}");
-            DuelCleanUp(challengerId);
+                duel.DuelAllowed = false;
+                if (errorMessage != 0)
+                    duel.Challenger.SendErrorMessage(errorMessage);
+                Logger.Warn($"DuelCancel: Duel with challengerId={challengerId} canceled, error={errorMessage}");
+                DuelCleanUp(challengerId);
+            }
         }
         catch (Exception e)
         {
