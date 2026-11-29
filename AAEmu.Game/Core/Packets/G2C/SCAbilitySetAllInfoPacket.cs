@@ -15,50 +15,29 @@ public class SCAbilitySetAllInfoPacket : GamePacket
 
     public override PacketStream Write(PacketStream stream)
     {
-        if (_character == null)
+        const int SlotCount = 3;
+        const int MaxTypesPerSlot = 36;
+        const int MaxExtraTypesPerSlot = 32;
+
+        var abilitySets = _character?.AbilitySets;
+        stream.Write(_character?.AbilitySetFreeActivationCount ?? (byte)0);
+
+        for (var i = 0; i < SlotCount; i++)
         {
-            stream.Write((byte)0);
-            stream.Write(0);
-            return stream;
-        }
-
-        var abilitySets = _character.AbilitySets;
-        var abilitySetCount = abilitySets?.Count ?? 0;
-
-        stream.Write(_character.AbilitySetFreeActivationCount);
-        stream.Write(abilitySetCount);
-
-        for (var i = 0; i < abilitySetCount; i++)
-        {
-            var abilitySet = abilitySets[i];
-
-            if (abilitySet == null)
-            {
-                for (var j = 0; j < 3; j++)
-                {
-                    stream.Write((byte)0);
-                    stream.Write((byte)0);
-                }
-                stream.Write(0);
-                stream.Write(0);
-                continue;
-            }
+            var abilitySet = abilitySets != null && i < abilitySets.Count ? abilitySets[i] : null;
+            var typeCount = Math.Min(abilitySet?.Types.Count ?? 0, MaxTypesPerSlot);
+            stream.Write(typeCount);
 
             for (var j = 0; j < 3; j++)
             {
-                stream.Write(abilitySet.SavedAbilitySets[j]);
-                stream.Write(abilitySet.SavedHighAbilitySets[j]);
+                stream.Write(abilitySet?.SavedAbilitySets[j] ?? (byte)0);
+                stream.Write(abilitySet?.SavedHighAbilitySets[j] ?? (byte)0);
             }
 
-            var typeCount = abilitySet.Types.Count;
-            if (typeCount > 36)
-                typeCount = 36;
-
-            stream.Write(typeCount);
             for (var j = 0; j < typeCount; j++)
                 stream.Write(abilitySet.Types[j]);
 
-            var extraTypeCount = abilitySet.ExtraTypes.Count;
+            var extraTypeCount = Math.Min(abilitySet?.ExtraTypes.Count ?? 0, MaxExtraTypesPerSlot);
             stream.Write(extraTypeCount);
             for (var j = 0; j < extraTypeCount; j++)
                 stream.Write(abilitySet.ExtraTypes[j]);

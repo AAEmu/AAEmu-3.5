@@ -26,6 +26,7 @@ public class CSSpawnCharacterPacket() : GamePacket(CSOffsets.CSSpawnCharacterPac
 
         Connection.SendPacket(new SCUnitStatePacket(Connection.ActiveChar));
         Connection.SendPacket(Connection.ActiveChar.Skills.BuildHeirSkillListPacket());
+        Connection.SendPacket(new SCAbilitySetAllInfoPacket(Connection.ActiveChar));
 
         Connection.ActiveChar.PushSubscriber(TimeManager.Instance.Subscribe(Connection, new TimeOfDayObserver(Connection.ActiveChar)));
 
