@@ -11,7 +11,7 @@ public class AuctionLot : PacketMarshaler
     public ulong Id { get; set; }
 
     [JsonProperty]
-    public AuctionDuration Duration { get; set; } // 0 is 6 hours, 1 is 12 hours, 2 is 24 hours, 3 is 48 hours
+    public AuctionDuration Duration { get; set; }
 
     [JsonProperty]
     public Item Item { get; set; }
@@ -43,8 +43,7 @@ public class AuctionLot : PacketMarshaler
     [JsonProperty]
     public DateTime PostDate { get; set; }
 
-    // [JsonProperty]
-    // public int ChargePercent { get; set; } // added in 3+
+    public int ChargePercent { get; private set; } = 1000;
 
     [JsonProperty]
     public byte BidWorldId { get; set; }
@@ -83,8 +82,8 @@ public class AuctionLot : PacketMarshaler
         ClientName = stream.ReadString();
         StartMoney = stream.ReadInt32();
         DirectMoney = stream.ReadInt32();
-        PostDate = DateTime.FromBinary(stream.ReadInt64());
-        //ChargePercent = stream.ReadInt32();
+        PostDate = stream.ReadDateTime();
+        ChargePercent = stream.ReadInt32();
         BidWorldId = stream.ReadByte();
         BidderId = stream.ReadUInt32();
         BidderName = stream.ReadString();
@@ -107,7 +106,7 @@ public class AuctionLot : PacketMarshaler
         stream.Write(StartMoney);
         stream.Write(DirectMoney);
         stream.Write(PostDate);
-        //stream.Write(ChargePercent);
+        stream.Write(ChargePercent);
         stream.Write(BidWorldId);
         stream.Write(BidderId);
         stream.Write(BidderName);

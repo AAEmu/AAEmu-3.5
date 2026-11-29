@@ -30,6 +30,13 @@ public class AuctionManager(IItemManager itemManager, INameManager nameManager, 
 
     private static readonly int MaxListingFee = 1000000; // 100g, 100 copper coins = 1 silver, 100 silver = 1 gold.
 
+    // The AAC client can send either duration group for the regular auction UI.
+    private static int GetDurationSlot(AuctionDuration duration) =>
+        (byte)duration is >= 8 and <= 11 ? (byte)duration - 8 : (byte)duration;
+
+    internal static int CalculateListingFee(AuctionLot lot) =>
+        (int)Math.Min(lot.DirectMoney * .01 * (GetDurationSlot(lot.Duration) + 1), MaxListingFee);
+
     private void RemoveAuctionLotSold(AuctionLot itemToRemove, string buyer, int soldAmount)
     {
         if (AuctionLots.ContainsKey(itemToRemove.Id))
@@ -48,17 +55,16 @@ public class AuctionManager(IItemManager itemManager, INameManager nameManager, 
                 moneyToSend[0] = (int)moneyAfterFee;
                 */
 
-                var recalculatedFee = itemToRemove.DirectMoney * .01 * ((int)itemToRemove.Duration + 1);
-                if (recalculatedFee > MaxListingFee) recalculatedFee = MaxListingFee;
+                var recalculatedFee = CalculateListingFee(itemToRemove);
 
                 if (itemToRemove.ClientName != "")
                 {
-                    var sellMail = new MailForAuction(newItem, itemToRemove.ClientId, soldAmount, (int)recalculatedFee);
+                    var sellMail = new MailForAuction(newItem, itemToRemove.ClientId, soldAmount, recalculatedFee);
                     sellMail.FinalizeForSaleSeller((int)moneyAfterFee, (int)(soldAmount - moneyAfterFee));
                     sellMail.Send();
                 }
 
-                var buyMail = new MailForAuction(newItem, itemToRemove.ClientId, soldAmount, (int)recalculatedFee);
+                var buyMail = new MailForAuction(newItem, itemToRemove.ClientId, soldAmount, recalculatedFee);
                 var buyerId = nameManager.GetCharacterId(buyer);
                 buyMail.FinalizeForSaleBuyer(buyerId);
                 buyMail.Send();
@@ -87,13 +93,12 @@ public class AuctionManager(IItemManager itemManager, INameManager nameManager, 
             // itemList[0] = newItem;
 
             // TODO: Read this from saved data
-            var recalculatedFee = itemToRemove.DirectMoney * .01 * ((int)itemToRemove.Duration + 1);
-            if (recalculatedFee > MaxListingFee) recalculatedFee = MaxListingFee;
+            var recalculatedFee = CalculateListingFee(itemToRemove);
 
             if (itemToRemove.ClientName != "")
             {
                 var failMail = new MailForAuction(newItem, itemToRemove.ClientId, itemToRemove.DirectMoney,
-                    (int)recalculatedFee);
+                    recalculatedFee);
                 failMail.FinalizeForFail();
                 failMail.Send();
             }
@@ -125,11 +130,10 @@ public class AuctionManager(IItemManager itemManager, INameManager nameManager, 
             // itemList[0] = newItem;
 
             // TODO: Read this from saved data
-            var recalculatedFee = auctionLot.DirectMoney * .01 * ((int)auctionLot.Duration + 1);
-            if (recalculatedFee > MaxListingFee) recalculatedFee = MaxListingFee;
+            var recalculatedFee = CalculateListingFee(auctionLot);
 
             var cancelMail = new MailForAuction(newItem, auctionLot.ClientId, auctionLot.DirectMoney,
-                (int)recalculatedFee);
+                recalculatedFee);
             cancelMail.FinalizeForCancel();
             cancelMail.Send();
         }
@@ -181,10 +185,9 @@ public class AuctionManager(IItemManager itemManager, INameManager nameManager, 
                 moneyArray[0] = auctionLot.BidMoney;
 
                 // TODO: Read this from saved data
-                var recalculatedFee = auctionLot.DirectMoney * .01 * ((int)auctionLot.Duration + 1);
-                if (recalculatedFee > MaxListingFee) recalculatedFee = MaxListingFee;
+                var recalculatedFee = CalculateListingFee(auctionLot);
 
-                var cancelMail = new MailForAuction(auctionLot.Item.TemplateId, auctionLot.ClientId, auctionLot.DirectMoney, (int)recalculatedFee);
+                var cancelMail = new MailForAuction(auctionLot.Item.TemplateId, auctionLot.ClientId, auctionLot.DirectMoney, recalculatedFee);
                 cancelMail.FinalizeForBidFail(auctionLot.BidderId, auctionLot.BidMoney);
                 cancelMail.Send();
             }
@@ -340,7 +343,7 @@ public class AuctionManager(IItemManager itemManager, INameManager nameManager, 
     public AuctionLot CreateAuctionLot(uint playerId, string playerName, Item itemToList, int startPrice, int buyoutPrice, AuctionDuration duration, int minStack = 1, int maxStack = 1)
     {
         ulong timeLeft;
-        switch (duration)
+        switch ((AuctionDuration)GetDurationSlot(duration))
         {
             case AuctionDuration.AuctionDuration6Hours:
                 timeLeft = 6; // 6 hours
@@ -359,16 +362,16 @@ public class AuctionManager(IItemManager itemManager, INameManager nameManager, 
                 break;
         }
 
+        var now = DateTime.UtcNow;
         var newAuctionLot = new AuctionLot
         {
-            Id = auctionIdManager.GetNextId(), Duration = duration, Item = itemToList, EndTime = DateTime.UtcNow.AddHours(timeLeft),
+            Id = auctionIdManager.GetNextId(), Duration = duration, Item = itemToList, EndTime = now.AddHours(timeLeft),
             WorldId = 1,
             ClientId = playerId,
             ClientName = playerName,
             StartMoney = startPrice,
             DirectMoney = buyoutPrice,
-            PostDate = DateTime.UtcNow,
-            //ChargePercent = 100, // added in 5+
+            PostDate = now,
             BidWorldId = 255,
             BidderId = 0,
             BidderName = "",
@@ -417,7 +420,7 @@ public class AuctionManager(IItemManager itemManager, INameManager nameManager, 
                             var auctionLot = new AuctionLot
                             {
                                 Id = reader.GetUInt64("id"),
-                                Duration = (AuctionDuration)reader.GetByte("duration"), // 8 is 6 hours, 9 is 12 hours, 10 is 24 hours, 11 is 48 hours
+                                Duration = (AuctionDuration)reader.GetByte("duration"),
                                 Item = itemManager.GetItemByItemId(reader.GetUInt32("item_id")),
                                 PostDate = reader.GetDateTime("post_date"),
                                 EndTime = reader.GetDateTime("end_time"),
@@ -426,7 +429,6 @@ public class AuctionManager(IItemManager itemManager, INameManager nameManager, 
                                 ClientName = reader.GetString("client_name"),
                                 StartMoney = reader.GetInt32("start_money"),
                                 DirectMoney = reader.GetInt32("direct_money"),
-                                //ChargePercent = reader.GetInt32("charge_percent"), // added in 5+
                                 BidWorldId = (byte)reader.GetInt32("bid_world_id"),
                                 BidderId = reader.GetUInt32("bidder_id"),
                                 BidderName = reader.GetString("bidder_name"),
@@ -546,7 +548,6 @@ public class AuctionManager(IItemManager itemManager, INameManager nameManager, 
         command.Parameters.AddWithValue("@client_name", lot.ClientName);
         command.Parameters.AddWithValue("@start_money", lot.StartMoney);
         command.Parameters.AddWithValue("@direct_money", lot.DirectMoney);
-        //command.Parameters.AddWithValue("@charge_percent", lot.ChargePercent); // added in 5+
         command.Parameters.AddWithValue("@bid_world_id", lot.BidWorldId);
         command.Parameters.AddWithValue("@bidder_id", lot.BidderId);
         command.Parameters.AddWithValue("@bidder_name", lot.BidderName);
@@ -709,15 +710,10 @@ public class AuctionManager(IItemManager itemManager, INameManager nameManager, 
             return;
         }
 
-        var auctionFee = lot.DirectMoney * .01 * ((int)duration + 1);
-
-        if (auctionFee > MaxListingFee)
-        {
-            auctionFee = MaxListingFee;
-        }
+        var auctionFee = CalculateListingFee(lot);
 
         // Deduct AH fee (but only if it's actually generated from an in-game player)
-        if (player != null && !player.ChangeMoney(SlotType.Inventory, -(int)auctionFee))
+        if (!player.ChangeMoney(SlotType.Inventory, -auctionFee))
         {
             player.SendErrorMessage(ErrorMessageType.CanNotPutupMoney);
             return;

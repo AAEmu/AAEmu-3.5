@@ -9,6 +9,7 @@ public static class Helpers
     private static Assembly _assembly;
     private static string _exePath;
     private static string _baseDirectory;
+    private static readonly long s_maxUnixSeconds = (DateTime.MaxValue.Ticks - DateTime.UnixEpoch.Ticks) / TimeSpan.TicksPerSecond;
 
     public static Assembly Assembly => _assembly ?? (_assembly = Assembly.GetEntryAssembly());
     public static string ExePath => _exePath ?? (_exePath = Assembly.Location);
@@ -52,10 +53,10 @@ public static class Helpers
 
     public static DateTime UnixTime(long time)
     {
-        if (time > DateTime.MaxValue.Second)
+        if (time > s_maxUnixSeconds)
             return DateTime.MaxValue;
 
-        if (time < DateTime.MinValue.Second)
+        if (time < 0)
             return DateTime.MinValue;
 
         return DateTime.UnixEpoch.AddSeconds(time);

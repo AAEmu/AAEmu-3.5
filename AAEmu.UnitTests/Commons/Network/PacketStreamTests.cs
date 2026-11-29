@@ -31,6 +31,16 @@ namespace AAEmu.UnitTests.Commons.Network
         }
 
         [Test]
+        public async Task ReadDateTime_DecodesUnixSecondsFromAnAuctionPacket()
+        {
+            var stream = new PacketStream(Convert.FromHexString("91AF9E5F00000000"));
+
+            var timestamp = stream.ReadDateTime();
+
+            await Assert.That(timestamp).IsEqualTo(new DateTime(2020, 11, 1, 12, 52, 33, DateTimeKind.Utc));
+        }
+
+        [Test]
         public async Task WriteAndReadString_ShouldReturnSameString()
         {
             var stream = new PacketStream();
