@@ -9,9 +9,17 @@ public class CSSpecialtyRatioPacket() : GamePacket(CSOffsets.CSSpecialtyRatioPac
 {
     public override void Read(PacketStream stream)
     {
-        var id = stream.ReadUInt32();
-
-        var ratio = SpecialtyManager.Instance.GetRatioForSpecialty(Connection.ActiveChar);
-        Connection.ActiveChar.SendPacket(new SCSpecialtyRatioPacket(ratio));
+        var bundleId = stream.ReadUInt16();
+        var npcTemplateId = stream.ReadUInt32();
+        var character = Connection.ActiveChar;
+        var offers = SpecialtyManager.Instance.GetSpecialtySaleOffers(character, npcTemplateId);
+        for (var offset = 0; ; offset += SCSpecialtyRatioPacket.MaxOffersPerPacket)
+        {
+            var count = Math.Min(SCSpecialtyRatioPacket.MaxOffersPerPacket, offers.Length - offset);
+            var isLast = offset + count == offers.Length;
+            character.SendPacket(new SCSpecialtyRatioPacket(bundleId, npcTemplateId, offers.AsMemory(offset, count), offset == 0, isLast));
+            if (isLast)
+                break;
+        }
     }
 }

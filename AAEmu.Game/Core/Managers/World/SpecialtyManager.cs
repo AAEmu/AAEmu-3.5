@@ -1,4 +1,5 @@
 ﻿using AAEmu.Commons.Utils;
+using AAEmu.Game.Core.Managers.UnitManagers;
 using AAEmu.Game.Models;
 using AAEmu.Game.Models.Game;
 using AAEmu.Game.Models.Game.Char;
@@ -23,11 +24,10 @@ public class SpecialtyManager : Singleton<SpecialtyManager>, ISpecialtyManager
     private static Logger Logger { get; } = LogManager.GetCurrentClassLogger();
 
     private Dictionary<uint, Specialty> _specialties;
-    private Dictionary<uint, SpecialtyBundleItem> _specialtyBundleItems;
+    private Dictionary<uint, Dictionary<uint, SpecialtyBundleItem>> _specialtyBundleItemsByBundle;
     private Dictionary<uint, SpecialtyNpc> _specialtyNpc;
 
-    //                 itemId           bundleId
-    private Dictionary<uint, Dictionary<uint, SpecialtyBundleItem>> _specialtyBundleItemsMapped;
+    private readonly Lock _ratioLock = new();
     //                 itemId           zoneGroupId
     private Dictionary<uint, Dictionary<uint, double>> _priceRatios;
     //                 itemId           zoneId
@@ -36,11 +36,10 @@ public class SpecialtyManager : Singleton<SpecialtyManager>, ISpecialtyManager
     public void Load()
     {
         _specialties = [];
-        _specialtyBundleItems = [];
+        _specialtyBundleItemsByBundle = [];
         _specialtyNpc = [];
         _soldPackAmountInTick = [];
 
-        _specialtyBundleItemsMapped = [];
         _priceRatios = [];
 
         Logger.Info("SpecialtyManager is loading...");
@@ -73,7 +72,7 @@ public class SpecialtyManager : Singleton<SpecialtyManager>, ISpecialtyManager
 
             using (var command = connection.CreateCommand())
             {
-                command.CommandText = "SELECT * FROM specialty_bundle_items";
+                command.CommandText = "SELECT * FROM specialty_bundle_items ORDER BY id";
                 command.Prepare();
                 using (var reader = new SQLiteWrapperReader(command.ExecuteReader()))
                 {
@@ -87,12 +86,12 @@ public class SpecialtyManager : Singleton<SpecialtyManager>, ISpecialtyManager
                             Profit = reader.GetUInt32("profit"),
                             Ratio = reader.GetUInt32("ratio")
                         };
-                        _specialtyBundleItems.Add(template.Id, template);
-
-                        if (!_specialtyBundleItemsMapped.ContainsKey(template.ItemId))
-                            _specialtyBundleItemsMapped.Add(template.ItemId, []);
-
-                        _specialtyBundleItemsMapped[template.ItemId].Add(template.SpecialtyBundleId, template);
+                        if (!_specialtyBundleItemsByBundle.TryGetValue(template.SpecialtyBundleId, out var bundle))
+                        {
+                            bundle = [];
+                            _specialtyBundleItemsByBundle.Add(template.SpecialtyBundleId, bundle);
+                        }
+                        bundle.Add(template.ItemId, template);
                     }
                 }
             }
@@ -135,10 +134,60 @@ public class SpecialtyManager : Singleton<SpecialtyManager>, ISpecialtyManager
 
     private void OnItemsLoaded(object sender, EventArgs e)
     {
-        foreach (var specialtyBundleItem in _specialtyBundleItems.Values)
+        foreach (var bundle in _specialtyBundleItemsByBundle.Values)
         {
-            specialtyBundleItem.Item = ItemManager.Instance.GetTemplate(specialtyBundleItem.ItemId);
+            foreach (var item in bundle.Values)
+                item.Item = ItemManager.Instance.GetTemplate(item.ItemId);
         }
+    }
+
+    public SpecialtySaleOffer[] GetSpecialtySaleOffers(Character player, uint npcTemplateId)
+    {
+        if (!_specialtyNpc.TryGetValue(npcTemplateId, out var trader) ||
+            !_specialtyBundleItemsByBundle.TryGetValue(trader.SpecialtyBundleId, out var bundle))
+            return [];
+
+        var equippedPack = player.Equipment.GetItemBySlot((int)EquipmentItemSlot.Backpack);
+        var equippedOffer = equippedPack != null ? bundle.GetValueOrDefault(equippedPack.TemplateId) : null;
+        var zoneGroupId = ZoneManager.Instance.GetZoneByKey(player.Transform.ZoneId)?.GroupId ?? 0;
+        var npc = NpcManager.Instance.GetTemplate(npcTemplateId);
+        var isRegionalGoldTrader = false;
+        if (npc is { Specialty: true, SpecialtyCoinId: 0 })
+        {
+            foreach (var offer in bundle.Values)
+            {
+                if (offer.Item?.SpecialtyZoneId > 0)
+                {
+                    isRegionalGoldTrader = true;
+                    break;
+                }
+            }
+        }
+
+        lock (_ratioLock)
+        {
+            if (!isRegionalGoldTrader)
+                return equippedOffer?.Item == null ? [] : [CreateSaleOffer(equippedOffer, zoneGroupId, false)];
+
+            var offers = new List<SpecialtySaleOffer>(bundle.Count);
+            if (equippedOffer?.Item != null)
+                offers.Add(CreateSaleOffer(equippedOffer, zoneGroupId, true));
+            foreach (var offer in bundle.Values)
+            {
+                if (offer != equippedOffer && offer.Item != null)
+                    offers.Add(CreateSaleOffer(offer, zoneGroupId, true));
+            }
+            return offers.ToArray();
+        }
+    }
+
+    private SpecialtySaleOffer CreateSaleOffer(SpecialtyBundleItem bundleItem, uint zoneGroupId, bool includeDemand)
+    {
+        InitRatioInZoneForPack(bundleItem.ItemId, zoneGroupId);
+        var ratio = (int)Math.Floor(_priceRatios[bundleItem.ItemId][zoneGroupId]);
+        var basePrice = bundleItem.Item.Refund + bundleItem.Profit * (bundleItem.Ratio / 1000d);
+        var price = includeDemand ? (int)Math.Round(basePrice * ratio / 100d) : (int)Math.Floor(basePrice);
+        return new SpecialtySaleOffer(bundleItem.ItemId, price, ratio);
     }
 
     /// <summary>
@@ -154,9 +203,11 @@ public class SpecialtyManager : Singleton<SpecialtyManager>, ISpecialtyManager
 
         var zoneGroupId = ZoneManager.Instance.GetZoneByKey(player.Transform.ZoneId)?.GroupId ?? 0;
 
-        InitRatioInZoneForPack(backpack.TemplateId, zoneGroupId);
-
-        return (int)Math.Floor(_priceRatios[backpack.TemplateId][zoneGroupId]);
+        lock (_ratioLock)
+        {
+            InitRatioInZoneForPack(backpack.TemplateId, zoneGroupId);
+            return (int)Math.Floor(_priceRatios[backpack.TemplateId][zoneGroupId]);
+        }
     }
 
     /// <summary>
@@ -169,12 +220,17 @@ public class SpecialtyManager : Singleton<SpecialtyManager>, ISpecialtyManager
     {
         var res = new List<(uint, uint)>();
 
-        // Get list of possible source packs
-        var sourcePacks = ItemManager.Instance.GetAllItems().Where(x => x.SpecialtyZoneId == fromZoneGroupId);
-        foreach (var item in sourcePacks)
+        var items = ItemManager.Instance.GetAllItems();
+        lock (_ratioLock)
         {
-            InitRatioInZoneForPack(item.Id, toZoneGroupId);
-            res.Add((item.Id, (uint)Math.Floor(_priceRatios[item.Id][toZoneGroupId])));
+            foreach (var item in items)
+            {
+                if (item.SpecialtyZoneId != fromZoneGroupId)
+                    continue;
+
+                InitRatioInZoneForPack(item.Id, toZoneGroupId);
+                res.Add((item.Id, (uint)Math.Floor(_priceRatios[item.Id][toZoneGroupId])));
+            }
         }
 
         return res;
@@ -209,21 +265,8 @@ public class SpecialtyManager : Singleton<SpecialtyManager>, ISpecialtyManager
             return 1;
         }
 
-        var bundleIdAtNpc = specialtyNpc.SpecialtyBundleId;
-
-        if (!_specialtyBundleItemsMapped.TryGetValue(backpack.TemplateId, out var bundleMapping))
-        {
-            player.SendErrorMessage(ErrorMessageType.Invalid);
-            return 0;
-        }
-
-        if (!bundleMapping.TryGetValue(bundleIdAtNpc, out var bundleItem))
-        {
-            player.SendErrorMessage(ErrorMessageType.Invalid);
-            return 0;
-        }
-
-        if (bundleItem == null)
+        if (!_specialtyBundleItemsByBundle.TryGetValue(specialtyNpc.SpecialtyBundleId, out var bundle) ||
+            !bundle.TryGetValue(backpack.TemplateId, out var bundleItem) || bundleItem.Item == null)
         {
             player.SendErrorMessage(ErrorMessageType.Invalid);
             return 0;
@@ -330,45 +373,55 @@ public class SpecialtyManager : Singleton<SpecialtyManager>, ISpecialtyManager
 
         // Add one pack sold in this zone during this tick
         var zoneGroupId = ZoneManager.Instance.GetZoneByKey(player.Transform.ZoneId)?.GroupId ?? 0;
-        if (!_soldPackAmountInTick.ContainsKey(backpack.TemplateId))
-            _soldPackAmountInTick.Add(backpack.TemplateId, []);
-
-        _soldPackAmountInTick[backpack.TemplateId].TryAdd(zoneGroupId, 0);
-        _soldPackAmountInTick[backpack.TemplateId][zoneGroupId] += 1;
+        lock (_ratioLock)
+        {
+            if (!_soldPackAmountInTick.TryGetValue(backpack.TemplateId, out var zoneCounts))
+            {
+                zoneCounts = [];
+                _soldPackAmountInTick.Add(backpack.TemplateId, zoneCounts);
+            }
+            zoneCounts[zoneGroupId] = zoneCounts.GetValueOrDefault(zoneGroupId) + 1;
+        }
 
         return basePrice;
     }
 
     public void ConsumeRatio()
     {
-        foreach (var (itemId, zoneInfo) in _soldPackAmountInTick)
+        lock (_ratioLock)
         {
-            foreach (var (zoneGroupId, count) in zoneInfo)
+            foreach (var (itemId, zoneInfo) in _soldPackAmountInTick)
             {
-                if (count <= 0)
-                    continue;
+                foreach (var (zoneGroupId, count) in zoneInfo)
+                {
+                    if (count <= 0)
+                        continue;
 
-                var ratioDecrease = (int)Math.Ceiling(count * AppConfiguration.Instance.Specialty.RatioDecreasePerPack);
-                InitRatioInZoneForPack(itemId, zoneGroupId);
-                _soldPackAmountInTick[itemId][zoneGroupId] = 0;
+                    var ratioDecrease = (int)Math.Ceiling(count * AppConfiguration.Instance.Specialty.RatioDecreasePerPack);
+                    InitRatioInZoneForPack(itemId, zoneGroupId);
+                    zoneInfo[zoneGroupId] = 0;
 
-                var initialRatio = _priceRatios[itemId][zoneGroupId];
-                _priceRatios[itemId][zoneGroupId] = Math.Max(AppConfiguration.Instance.Specialty.MinSpecialtyRatio, initialRatio - ratioDecrease);
+                    var initialRatio = _priceRatios[itemId][zoneGroupId];
+                    _priceRatios[itemId][zoneGroupId] = Math.Max(AppConfiguration.Instance.Specialty.MinSpecialtyRatio, initialRatio - ratioDecrease);
+                }
             }
         }
     }
 
     public void RegenRatio()
     {
-        foreach (var soldPackItems in _soldPackAmountInTick)
+        lock (_ratioLock)
         {
-            foreach (var soldPacksInZone in soldPackItems.Value)
+            foreach (var soldPackItems in _soldPackAmountInTick)
             {
-                InitRatioInZoneForPack(soldPackItems.Key, soldPacksInZone.Key);
-                var initialRatio = _priceRatios[soldPackItems.Key][soldPacksInZone.Key];
-                _priceRatios[soldPackItems.Key][soldPacksInZone.Key] = Math.Min(
-                    AppConfiguration.Instance.Specialty.MaxSpecialtyRatio,
-                    initialRatio + AppConfiguration.Instance.Specialty.RatioIncreasePerTick);
+                foreach (var soldPacksInZone in soldPackItems.Value)
+                {
+                    InitRatioInZoneForPack(soldPackItems.Key, soldPacksInZone.Key);
+                    var initialRatio = _priceRatios[soldPackItems.Key][soldPacksInZone.Key];
+                    _priceRatios[soldPackItems.Key][soldPacksInZone.Key] = Math.Min(
+                        AppConfiguration.Instance.Specialty.MaxSpecialtyRatio,
+                        initialRatio + AppConfiguration.Instance.Specialty.RatioIncreasePerTick);
+                }
             }
         }
     }
