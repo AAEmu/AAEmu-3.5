@@ -71,6 +71,19 @@ public class EquipItem : Item
         DyeItemId = ((EquipItemTemplate)Template).DefaultDyeItemId;
     }
 
+    internal bool HasActiveRandomAttributes(DateTime time)
+    {
+        if (Template is not EquipItemTemplate { ItemRndAttrCategoryId: > 0 } template)
+            return false;
+
+        if (template.RndAttrUnitModifierLifetime == 0)
+            return true;
+
+        var chargeStart = ChargeTime > DateTime.UnixEpoch ? ChargeTime : ChargeStartTime;
+        var elapsed = time - chargeStart;
+        return elapsed >= TimeSpan.Zero && elapsed.TotalMinutes < template.RndAttrUnitModifierLifetime;
+    }
+
     public override void ReadDetails(PacketStream stream)
     {
         if (stream.LeftBytes < DetailBytesLength)

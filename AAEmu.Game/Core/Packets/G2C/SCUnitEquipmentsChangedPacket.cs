@@ -1,7 +1,6 @@
 ﻿using AAEmu.Commons.Network;
 using AAEmu.Game.Core.Network.Game;
 using AAEmu.Game.Models.Game.Items;
-using AAEmu.Game.Models.Game.Items.Templates;
 
 namespace AAEmu.Game.Core.Packets.G2C;
 
@@ -27,6 +26,7 @@ public class SCUnitEquipmentsChangedPacket : GamePacket
         stream.WriteBc(_objectId);
         stream.Write((byte)_items.Length); // TODO max 28
         var flags = 0u;
+        var now = DateTime.UtcNow;
         for (var i = 0; i < _items.Length; i++)
         {
             var (slot, item) = _items[i];
@@ -36,7 +36,7 @@ public class SCUnitEquipmentsChangedPacket : GamePacket
             else
                 stream.Write(item);
 
-            if (item?.Template is EquipItemTemplate { ItemRndAttrCategoryId: > 0, RndAttrUnitModifierLifetime: 0 })
+            if (item is EquipItem equipment && equipment.HasActiveRandomAttributes(now))
                 flags |= 1u << i;
         }
 

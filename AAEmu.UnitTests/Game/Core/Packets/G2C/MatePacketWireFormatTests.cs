@@ -159,4 +159,23 @@ public class MatePacketWireFormatTests
 
         await Assert.That(Convert.ToHexString(payload.AsSpan(payload.Length - 4))).IsEqualTo("02000000");
     }
+
+    [Test]
+    [Arguments(-2, 1)]
+    [Arguments(-35, 0)]
+    [Arguments(0, 0)]
+    public async Task UnitEquipmentsChanged_UsesTheInstanceChargeForTimedRandomAttributes(int chargeDayOffset, int expectedFlags)
+    {
+        var item = new EquipItem
+        {
+            TemplateId = 8001096,
+            Template = new EquipItemTemplate { Id = 8001096, ItemRndAttrCategoryId = 8000003, RndAttrUnitModifierLifetime = 43200 },
+            ChargeTime = chargeDayOffset == 0 ? DateTime.MinValue : DateTime.UtcNow.AddDays(chargeDayOffset)
+        };
+        var packet = new SCUnitEquipmentsChangedPacket(39388, 3, item);
+        var payload = packet.Write(new PacketStream());
+        payload.Pos = payload.Count - sizeof(uint);
+
+        await Assert.That(payload.ReadUInt32()).IsEqualTo((uint)expectedFlags);
+    }
 }
