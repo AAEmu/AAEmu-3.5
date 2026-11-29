@@ -1,9 +1,16 @@
-﻿using System.Reflection;
+﻿using System.Net;
+using System.Net.Sockets;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 
+using AAEmu.Commons.Cryptography;
+using AAEmu.Commons.Network;
+using AAEmu.Commons.Network.Core;
 using AAEmu.Game.Core.Managers;
 using AAEmu.Game.Core.Managers.Id;
 using AAEmu.Game.Core.Managers.World;
+using AAEmu.Game.Core.Network.Connections;
+using AAEmu.Game.Core.Packets.C2G;
 using AAEmu.Game.Models.Game.Char;
 using AAEmu.Game.Models.Game.Items;
 using AAEmu.Game.Models.Game.Items.Actions;
@@ -147,6 +154,47 @@ public class InventoryTests
         await Assert.That(fromItem.Slot).IsEqualTo(6);
         await Assert.That(targetItem.SlotType).IsEqualTo(SlotType.Inventory);
         await Assert.That(targetItem.Slot).IsEqualTo(4);
+    }
+
+    [Test]
+    public async Task SwapItems_RejectedBankMoveSendsCapturedSilentError()
+    {
+        var source = new ItemContainer(111, SlotType.Inventory, false, null);
+        var bank = new ItemContainer(111, SlotType.Bank, false, null);
+        var character = new Character(null) { Inventory = CreateInventory(source, bank) };
+        var template = SetTemplate(5001, 100);
+        var item = new ItemMock(1, template) { Id = 235343563000001 };
+        var fullStack = new ItemMock(1002, template, 100);
+        PutItemInContainer(source, item, SlotType.Inventory, 12);
+        PutItemInContainer(bank, fullStack, SlotType.Bank, 3);
+        ItemManager.Instance.AddItem(item);
+        ItemManager.Instance.AddItem(fullStack);
+        EncryptionManager.Instance.Load();
+        var session = new CapturingSession();
+        character.Connection = new GameConnection(session) { ActiveChar = character, AccountId = 1 };
+        var request = new CSSwapItemsPacket { Connection = character.Connection };
+
+        request.Read(new PacketStream(Convert.FromHexString("C10879310BD600000000000000000000020C0303")));
+
+        await Assert.That(source.GetItemBySlot(12)).IsSameReferenceAs(item);
+        await Assert.That(bank.GetItemBySlot(3)).IsSameReferenceAs(fullStack);
+        await Assert.That(session.Response).IsNotNull();
+        var response = EncryptionManager.Instance.StoCEncrypt(session.Response[4..]);
+        await Assert.That(Convert.ToHexString(response[2..])).IsEqualTo("FE00010000000000000000");
+    }
+
+    private sealed class CapturingSession : ISession
+    {
+        public byte[] Response { get; private set; }
+        public uint SessionId => 1;
+        public IPAddress Ip => IPAddress.Loopback;
+        public Socket Socket => throw new NotSupportedException();
+
+        public void SendPacket(byte[] packet) => Response = packet;
+        public void AddAttribute(string name, object attribute) => throw new NotSupportedException();
+        public object GetAttribute(string name) => throw new NotSupportedException();
+        public void ClearAttribute(string name) => throw new NotSupportedException();
+        public void Close() => throw new NotSupportedException();
     }
 
     private static Inventory CreateInventory(params ItemContainer[] containers)
