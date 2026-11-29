@@ -12,22 +12,8 @@ public class SCInstantGameJoinedPacket(ZoneInstanceId zoneInstanceId, InstantCor
     public override PacketStream Write(PacketStream stream)
     {
         stream.Write(zoneInstanceId);
+        stream.Write(ruleSet.Id);
         stream.Write((byte)corps);
-
-        stream.Write(ruleSet.VictoryScore); // victoryScore
-        stream.Write((ushort)0); // victoryKillCount
-        stream.Write((uint)0); // victoryKillCorpsHead (npc template ID, it seems?)
-        stream.Write(ruleSet.TimeOpening * 60 * 1000); // opening time
-        stream.Write(ruleSet.TimePlaying * 60 * 1000); // playing time
-        stream.Write(ruleSet.TimeEnding * 60 * 1000); // ending time
-        stream.Write(ruleSet.Corps1FactionId); // corpsId[0]
-        stream.Write(ruleSet.Corps2FactionId); // corpsId[1]
-
-        for (var i = 0; i < 24; i++)
-        {
-            stream.Write((uint)0); // killstreak skill id
-        }
-
         return stream;
     }
 }

@@ -155,6 +155,7 @@ public partial class InstantGame
 
     public void Start()
     {
+        BroadcastPacket(new SCInstantGameReadyPacket(_zoneInstanceId));
         var now = (uint)(Environment.TickCount & int.MaxValue);
         var start = now + 20000;
         BroadcastPacket(new SCInstantGameStartPacket(_zoneInstanceId, start, now));

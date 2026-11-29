@@ -11,6 +11,7 @@ public class SCAppliedToInstantGamePacket(uint battlefieldId, InstantCorps corps
     {
         stream.Write(battlefieldId);
         stream.Write((byte)corps);
+        stream.Write((byte)0); // match
         stream.Write(errorMessageId);
         return stream;
     }

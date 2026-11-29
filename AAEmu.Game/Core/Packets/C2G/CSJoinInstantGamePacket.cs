@@ -5,16 +5,10 @@ namespace AAEmu.Game.Core.Packets.C2G;
 
 public class CSJoinInstantGamePacket() : GamePacket(CSOffsets.CSJoinInstantGamePacket, 5)
 {
-    private bool _join;
-    private ulong _qualifiedId;
-
     public override void Read(PacketStream stream)
     {
-        _join = stream.ReadBoolean();
-        _qualifiedId = stream.ReadUInt64();
-
-        Logger.Warn("JoinInstantGame, Join: {0}, QualifiedId: {1}", _join, _qualifiedId);
-
-        Connection.ActiveChar.CurrentInstantGame?.PlayerInviteResponse(Connection.ActiveChar, _join, _qualifiedId);
+        var qualifiedId = stream.ReadUInt64();
+        var character = Connection.ActiveChar;
+        character.CurrentInstantGame?.PlayerInviteResponse(character, true, qualifiedId);
     }
 }

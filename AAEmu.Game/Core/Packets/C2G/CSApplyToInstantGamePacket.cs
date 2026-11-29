@@ -7,14 +7,9 @@ namespace AAEmu.Game.Core.Packets.C2G;
 
 public class CSApplyToInstantGamePacket() : GamePacket(CSOffsets.CSApplyToInstantGamePacket, 5)
 {
-    private uint _instanceId;
-    private InstantCorps _corps;
-
     public override void Read(PacketStream stream)
     {
-        _instanceId = stream.ReadUInt32();
-        _corps = (InstantCorps)stream.ReadByte();
-
-        InstantGameManager.Instance.ApplyToBattlefield(_instanceId, _corps, Connection.ActiveChar);
+        var battlefieldId = stream.ReadUInt32();
+        InstantGameManager.Instance.ApplyToBattlefield(battlefieldId, InstantCorps.Any, Connection.ActiveChar);
     }
 }

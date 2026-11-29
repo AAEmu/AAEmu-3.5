@@ -12,6 +12,8 @@ public class SCInstantGameStartPacket(ZoneInstanceId zoneInstanceId, uint start,
         stream.Write(zoneInstanceId);
         stream.Write(now);
         stream.Write(start);
+        stream.Write(2000u); // delay in milliseconds
+        stream.Write(1); // first round
         return stream;
     }
 }
