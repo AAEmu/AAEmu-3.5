@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Concurrent;
 using System.Reflection;
 using System.Runtime.CompilerServices;
@@ -8,6 +9,7 @@ using AAEmu.Game.Core.Managers;
 using AAEmu.Game.Core.Managers.World;
 using AAEmu.Game.Core.Network.Connections;
 using AAEmu.Game.Core.Packets.C2G;
+using AAEmu.Game.GameData;
 using AAEmu.Game.Models.Game.Char;
 using AAEmu.Game.Models.Game.Faction;
 using AAEmu.Game.Models.Game.InstantGame;
@@ -22,6 +24,71 @@ namespace AAEmu.UnitTests.Game.Models.Game.InstantGame;
 [NotInParallel]
 public class InstantGameEntryTests
 {
+    [Test]
+    public async Task DisconnectRemovesTheQueuedSessionFromEveryField()
+    {
+        var lobby = new InstantGameManager();
+        var oldSession = QueueCharacter(1);
+        var newSession = QueueCharacter(1);
+        var (dataField, previousData) = InstallBattlefields(new Battlefield { Id = 7 }, new Battlefield { Id = 13 });
+        try
+        {
+            lobby.ApplyToBattlefield(7, InstantCorps.Any, oldSession);
+            lobby.ApplyToBattlefield(13, InstantCorps.Any, oldSession);
+            await Assert.That(QueueCount(lobby, 7)).IsEqualTo(1);
+            await Assert.That(QueueCount(lobby, 13)).IsEqualTo(1);
+
+            SetField(oldSession, "_isOnline", false);
+            oldSession.Events.OnDisconnect(this, new OnDisconnectArgs { Player = oldSession });
+            lobby.ApplyToBattlefield(13, InstantCorps.Any, newSession);
+
+            await Assert.That(QueueCount(lobby, 7)).IsEqualTo(0);
+            await Assert.That(QueueCount(lobby, 13)).IsEqualTo(1);
+        }
+        finally
+        {
+            dataField.SetValue(null, previousData);
+        }
+    }
+
+    [Test]
+    public async Task AnInvitedOpponentCanBeReplacedInTheSameUnstartedMatch()
+    {
+        var lobby = new InstantGameManager();
+        var waiting = QueueCharacter(1);
+        var disconnected = QueueCharacter(2);
+        var replacement = QueueCharacter(2);
+        var battlefield = new Battlefield { Id = 13, RuleSet = new GameRuleSet { Id = 30, CorpsSize = 1 } };
+        var game = (RuntimeInstantGame)RuntimeHelpers.GetUninitializedObject(typeof(RuntimeInstantGame));
+        SetField(game, "_battlefield", battlefield);
+        SetField(game, "_zoneInstanceId", new ZoneInstanceId(302, 100));
+        SetField(game, "_members", new Dictionary<Character, InstantGameTeamMember>());
+        SetField(game, "_players", new List<Character>());
+        SetField(game, "_characterCorps", new Dictionary<Character, InstantCorps>());
+        var games = (List<RuntimeInstantGame>)typeof(InstantGameManager)
+            .GetField("_instantGames", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(lobby)!;
+        games.Add(game);
+        var (dataField, previousData) = InstallBattlefields(battlefield);
+        try
+        {
+            game.AddPlayer(waiting, InstantCorps.Corps1);
+            game.AddPlayer(disconnected, InstantCorps.Corps2);
+            SetField(disconnected, "_isOnline", false);
+            disconnected.Events.OnDisconnect(this, new OnDisconnectArgs { Player = disconnected });
+            lobby.ApplyToBattlefield(13, InstantCorps.Any, replacement);
+
+            lobby.BattlefieldTick(TimeSpan.FromSeconds(15));
+
+            await Assert.That(replacement.CurrentInstantGame).IsSameReferenceAs(game);
+            await Assert.That(waiting.CurrentInstantGame).IsSameReferenceAs(game);
+            await Assert.That(game.IsFull).IsTrue();
+        }
+        finally
+        {
+            dataField.SetValue(null, previousData);
+        }
+    }
+
     [Test]
     public async Task RepeatedEnteredPacketRegistersTheParticipantOnce()
     {
@@ -132,4 +199,28 @@ public class InstantGameEntryTests
 
     private static void SetField(object target, string name, object value) =>
         target.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(target, value);
+
+    private static Character QueueCharacter(uint id)
+    {
+        var character = new Character(null) { Id = id };
+        SetField(character, "_isOnline", true);
+        return character;
+    }
+
+    private static int QueueCount(InstantGameManager lobby, uint field)
+    {
+        var queues = (IDictionary)typeof(InstantGameManager)
+            .GetField("_matchmakingQueue", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(lobby)!;
+        return (queues[field] as ICollection)?.Count ?? 0;
+    }
+
+    private static (FieldInfo Field, object Previous) InstallBattlefields(params Battlefield[] fields)
+    {
+        var data = new BattlefieldGameData();
+        var battlefields = new Dictionary<uint, Battlefield>();
+        foreach (var field in fields)
+            battlefields.Add(field.Id, field);
+        SetField(data, "_battlefields", battlefields);
+        return InstallSingleton(data);
+    }
 }

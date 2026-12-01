@@ -1,5 +1,4 @@
-﻿using System.Runtime.InteropServices;
-using AAEmu.Commons.Utils;
+﻿using AAEmu.Commons.Utils;
 using AAEmu.Game.Core.Managers.World;
 using AAEmu.Game.Core.Packets.G2C;
 using AAEmu.Game.GameData;
@@ -15,11 +14,9 @@ public class InstantGameManager : Singleton<InstantGameManager>, IInstantGameMan
 {
     private static readonly Logger _log = LogManager.GetCurrentClassLogger();
 
-    private readonly Dictionary<uint, List<MatchmakingApplicant>> _matchmakingQueue = [];
+    private readonly Dictionary<uint, List<Character>> _matchmakingQueue = [];
 
     private readonly List<InstantGame> _instantGames = [];
-
-    private readonly List<InstantGame> _queueList = [];
 
     private readonly Lock _lock = new();
 
@@ -33,186 +30,106 @@ public class InstantGameManager : Singleton<InstantGameManager>, IInstantGameMan
     {
         lock (_lock)
         {
-            ref var applicants =
-                ref CollectionsMarshal.GetValueRefOrAddDefault(_matchmakingQueue, battlefieldId, out var exists);
+            if (character is not { IsOnline: true, CurrentInstantGame: null })
+                return;
 
-            if (!exists)
+            if (!_matchmakingQueue.TryGetValue(battlefieldId, out var applicants))
             {
-                if (BattlefieldGameData.Instance.GetBattlefield(battlefieldId) is not null)
-                {
-                    applicants = [];
-                }
-                else
+                if (BattlefieldGameData.Instance.GetBattlefield(battlefieldId) == null)
                 {
                     _log.Warn(
                         "[Matchmaking] Failed to add player {0} to matchmaking queue for battlefield {1}; battlefield does not exist",
                         character.Name, battlefieldId);
-                    _matchmakingQueue.Remove(battlefieldId);
                     return;
                 }
+                applicants = [];
+                _matchmakingQueue.Add(battlefieldId, applicants);
             }
 
-            if (applicants.Any(applicant => applicant.CharObj == character))
+            if (applicants.Contains(character))
+                return;
+
+            // A new session replaces any stale application for the same character.
+            var previousSession = applicants.Find(applicant => applicant.Id == character.Id);
+            if (previousSession != null)
+                RemoveApplications(previousSession);
+
+            character.Events.OnDisconnect -= OnApplicantDisconnect;
+            character.Events.OnDisconnect += OnApplicantDisconnect;
+            applicants.Add(character);
+            if (!character.IsOnline)
             {
+                RemoveApplications(character);
                 return;
             }
-
-            applicants.Add(new MatchmakingApplicant(character));
         }
 
-        _log.Trace("[Matchmaking] Added player " + character.Name + " to matchmaking queue for battlefield " +
-                   battlefieldId);
-
+        _log.Trace("[Matchmaking] Added player {0} to battlefield {1}", character.Name, battlefieldId);
         character.SendPacket(new SCAppliedToInstantGamePacket(battlefieldId, corps));
     }
 
     public void WithdrawFromBattlefield(Character character)
     {
-        // Removes player from matchmaking if they cancel the queue. 
-        // Player not offline or invalid.
-
         if (character == null)
             return;
 
         lock (_lock)
         {
-            foreach (var applicants in _matchmakingQueue.Values)
-            {
-                if (applicants != null)
-                {
-                    foreach (var player in applicants)
-                    {
-                        if (player.CharObj == character)
-                        {
-                            applicants.Remove(player);
-                            _log.Trace("[Matchmaking] Removing " + character.Name + " from matchmaking.");
-                            return;
-                        }
-                    }
-                }
-            }
-            // Removes player from an invited game if they decline.
-            foreach (var game in _instantGames)
-            {
-                if (game.RemovePlayer(character))
-                {
-                    _log.Trace("[Matchmaking] " + character.Name + " declined arena invitation.");
-                    if (!game.HasStarted && !_queueList.Contains(game))
-                    {
-                        _queueList.Add(game);
-                        _log.Trace("[Matchmaking] Adding game to queue list.");
-                    }
-                    return;
-                }
-            }
+            RemoveApplications(character);
+            character.CurrentInstantGame?.RemovePlayer(character);
         }
-
     }
 
-    private void CheckMatchmakingQueue(uint bfId)
+    private void OnApplicantDisconnect(object sender, OnDisconnectArgs args)
     {
-        InstantGame game;
-        var games = _queueList.Where(o => o.BattlefieldId == bfId).ToList();
-        if (!_matchmakingQueue.TryGetValue(bfId, out var applicants))
+        lock (_lock)
+            RemoveApplications(args.Player);
+    }
+
+    private void RemoveApplications(Character character)
+    {
+        foreach (var applicants in _matchmakingQueue.Values)
+            applicants.Remove(character);
+
+        character.Events.OnDisconnect -= OnApplicantDisconnect;
+    }
+
+    private void CheckMatchmakingQueue(uint battlefieldId, List<Character> applicants)
+    {
+        for (var index = applicants.Count - 1; index >= 0; index--)
         {
+            var applicant = applicants[index];
+            if (!applicant.IsOnline || applicant.CurrentInstantGame != null)
+                RemoveApplications(applicant);
+        }
+
+        if (applicants.Count == 0)
             return;
-        }
 
-        // Remove offline players in the queue list
-        var offlinePlayers = applicants.Where(a => a.CharObj == null).ToList();
-        if (offlinePlayers.Count > 0)
+        var game = _instantGames.Find(candidate =>
+            candidate.BattlefieldId == battlefieldId && !candidate.HasStarted && !candidate.IsFull);
+        if (game == null)
         {
-            foreach (var players in offlinePlayers)
-            {
-                applicants.Remove(players);
-            }
-        }
+            var battlefield = BattlefieldGameData.Instance.GetBattlefield(battlefieldId);
+            if (battlefieldId != (uint)InstantGameType.DrillCamp && applicants.Count < battlefield.RuleSet.CorpsSize * 2)
+                return;
 
-        _log.Trace("[Matchmaking] Running matchmaking for battlefield " + bfId + "... Queue: " + applicants.Count);
-        // Check if there are enough players to matchmake a game.
-        if (MissingPlayersToStart(bfId, games.Count))
-        {
-            return;
-        }
-
-        // Games without sufficient players are prioritized before new games are made.
-        if (games.Count > 0)
-        {
-            _log.Trace("[Matchmaking] Game found without full players.");
-            game = games[0];
-        }
-        else // Create a new game if there is no current one to matchmake for.
-            game = new InstantGame(BattlefieldGameData.Instance.GetBattlefield(bfId));
-
-        // Loop through the matchmaking list to fill current and new games.
-        var queueCount = applicants.Count;
-        for (var i = 0; i < queueCount; i++)
-        {
-            if (game.IsFull)
-            {
-                _log.Trace("[Matchmaking] Game is full.");
-                if (_queueList.Remove(game))
-                {
-                    _log.Trace("[Matchmaking] Removing queued game from queueList.");
-                }
-                break; // Matchmaking complete if game is full. 
-            }
-
-            // Obtain character of player matchmaking and remove them from queue to add them into a game.
-            var playerCharacter = WorldManager.Instance.GetCharacterById(applicants[0].CharObj.Id);
-            applicants.Remove(applicants[0]);
-
-            // Add player and invite to instant game                        
-            if (playerCharacter != null)
-            {
-                game.AddPlayer(playerCharacter, game.GetCorps());
-                _log.Trace("[Matchmaking] Adding player to game: " + playerCharacter.Name);
-            }
-            else
-            {
-                // playerCharacter is null.
-            }
-        }
-        // Add new arena with paired players if there are no queued games to fill up.
-        if (!_instantGames.Contains(game) && games.Count == 0)
-        {
-            _log.Trace("[Matchmaking] Instant game created.");
+            game = new InstantGame(battlefield);
             _instantGames.Add(game);
         }
-        if (game.IsFull)
-        {
-            _log.Trace("[Matchmaking] Game is full.");
-            if (_queueList.Remove(game))
-            {
-                _log.Trace("[Matchmaking] Removing queued game from queueList.");
-            }
-        }
-        else if (!game.IsFull && bfId != (uint)InstantGameType.Gladiator)
-        {
-            if (!_queueList.Contains(game))
-            {
-                // Save the game into queued lists if it is not full yet.
-                _log.Trace("[Matchmaking] Adding Drill Camp game to queue list as it is not full.");
-                _queueList.Add(game);
-            }
-        }
-    }
 
-    private bool MissingPlayersToStart(uint bfId, int queueCount)
-    {
-        var bf = BattlefieldGameData.Instance.GetBattlefield(bfId);
-        var minimumToStart = queueCount > 0 ? 1 : bf.RuleSet.CorpsSize * 2;
-        // Temporary exception to Drill Camp for debugging purposes.
-        if (bf.Id == (uint)InstantGameType.DrillCamp)
-            return false;
-
-        // There is insufficient players available if queue is not > half of CorpsSize.
-        if (_matchmakingQueue[bfId].Count < minimumToStart)
+        while (applicants.Count > 0 && !game.IsFull && !game.HasStarted)
         {
-            _log.Trace("[Matchmaking] " + (minimumToStart - _matchmakingQueue[bfId].Count) + " player(s) are missing to allow matchmaking for battlefield " + bfId);
-            return true;
+            var applicant = applicants[0];
+            RemoveApplications(applicant);
+            if (!applicant.IsOnline || applicant.CurrentInstantGame != null)
+                continue;
+
+            game.AddPlayer(applicant, game.GetCorps());
+            // The session could have disconnected between leaving the queue and enrolling.
+            if (!applicant.IsOnline)
+                game.RemovePlayer(applicant);
         }
-        return false;
     }
 
     public bool PlayerCanEnter(Character character)
@@ -244,7 +161,7 @@ public class InstantGameManager : Singleton<InstantGameManager>, IInstantGameMan
         {
             foreach (var (bfId, players) in _matchmakingQueue)
             {
-                CheckMatchmakingQueue(bfId);
+                CheckMatchmakingQueue(bfId, players);
             }
         }
     }
@@ -254,7 +171,6 @@ public class InstantGameManager : Singleton<InstantGameManager>, IInstantGameMan
         lock (_lock)
         {
             _instantGames.Remove(game);
-            _queueList.Remove(game);
         }
     }
 }
