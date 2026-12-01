@@ -6,6 +6,7 @@ using AAEmu.Game.Models.Game.Char;
 using AAEmu.Game.Models.Game.InstantGame.Static;
 using AAEmu.Game.Models.Game.Teleport;
 using AAEmu.Game.Models.Game.Units;
+using AAEmu.Game.Utils;
 
 namespace AAEmu.Game.Models.Game.InstantGame;
 
@@ -116,16 +117,18 @@ public partial class InstantGame
         var spawn = GetSpawn(corps);
         if (!resurrect)
             character.DisabledSetPosition = true;
-        character.Transform.Local.SetPosition(new Vector3(spawn.X, spawn.Y, spawn.Z), new Vector3(0, 0, spawn.RotationZ));
+        var rotation = GetSpawnRotation(spawn);
+        character.Transform.Local.SetPosition(new Vector3(spawn.X, spawn.Y, spawn.Z), rotation);
         WorldManager.Instance.AddVisibleObject(character);
+        var heading = rotation.Z.DegToRad();
         if (resurrect)
         {
             character.BroadcastPacket(new SCCharacterResurrectedPacket(character.ObjId, spawn.X, spawn.Y, spawn.Z,
-                spawn.RotationZ), true);
+                heading), true);
         }
         else
         {
-            character.SendPacket(new SCTeleportUnitPacket(TeleportReason.Portal, 0, spawn.X, spawn.Y, spawn.Z, spawn.RotationZ));
+            character.SendPacket(new SCTeleportUnitPacket(TeleportReason.Portal, 0, spawn.X, spawn.Y, spawn.Z, heading));
         }
         ResetCharacter(character);
     }

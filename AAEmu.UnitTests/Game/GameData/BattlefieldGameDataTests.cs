@@ -8,7 +8,20 @@ namespace AAEmu.UnitTests.Game.GameData;
 public class BattlefieldGameDataTests
 {
     [Test]
-    public async Task SoloArenaLoadsBothCapturedSpawnPositions()
+    public async Task DrillCampUsesArenaZoneAndCapturedNorthSpawn()
+    {
+        var battlefield = LoadBattlefields().GetBattlefield(7);
+        var first = battlefield.Spawns.Corps1Spawn;
+        var second = battlefield.Spawns.Corps2Spawn;
+
+        await Assert.That(battlefield.RuleSet.Id).IsEqualTo(22u);
+        await Assert.That((first.ZoneId, first.X, first.Y, first.Z, first.RotationZ))
+            .IsEqualTo((302u, 575.722473f, 612.203491f, 300.972992f, (sbyte)-64));
+        await Assert.That((second.ZoneId, second.X, second.Y, second.Z))
+            .IsEqualTo((302u, 576.601135f, 402.121735f, 303.864990f));
+    }
+
+    private static BattlefieldGameData LoadBattlefields()
     {
         var settings = new SqliteConnectionStringBuilder
         {
@@ -19,8 +32,13 @@ public class BattlefieldGameDataTests
         compact.Open();
         var data = new BattlefieldGameData();
         data.Load(compact, null);
+        return data;
+    }
 
-        var battlefield = data.GetBattlefield(13);
+    [Test]
+    public async Task SoloArenaLoadsBothCapturedSpawnPositions()
+    {
+        var battlefield = LoadBattlefields().GetBattlefield(13);
         await Assert.That(battlefield).IsNotNull();
         await Assert.That(battlefield.ZoneKey).IsEqualTo(302u);
         await Assert.That(battlefield.RuleSet.Id).IsEqualTo(30u);

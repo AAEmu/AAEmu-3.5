@@ -156,7 +156,8 @@ public partial class InstantGame
                 return;
             var spawn = GetSpawn(corps);
             character.MainWorldPosition ??= character.Transform.CloneDetached(character);
-            MoveCharacterToWorld(character, _world.Id, _battlefield.ZoneKey, new Vector3(spawn.X, spawn.Y, spawn.Z), Vector3.Zero);
+            MoveCharacterToWorld(character, _world.Id, _battlefield.ZoneKey, new Vector3(spawn.X, spawn.Y, spawn.Z),
+                GetSpawnRotation(spawn));
         }
     }
 
@@ -301,6 +302,11 @@ public partial class InstantGame
 
     private Point GetSpawn(InstantCorps corps) =>
         corps == InstantCorps.Corps1 ? _battlefield.Spawns.Corps1Spawn : _battlefield.Spawns.Corps2Spawn;
+
+    private static Vector3 GetSpawnRotation(Point spawn) => new(
+        (float)MathUtil.ConvertSbyteDirectionToDegree(spawn.RotationX),
+        (float)MathUtil.ConvertSbyteDirectionToDegree(spawn.RotationY),
+        (float)MathUtil.ConvertSbyteDirectionToDegree(spawn.RotationZ));
 
     private static void ResetCharacter(Character character)
     {
