@@ -61,7 +61,12 @@ public class BattlefieldGameData : Singleton<BattlefieldGameData>, IGameDataLoad
                         TimeOpening = reader.GetInt32("time_opening"),
                         TimeEnding = reader.GetInt32("time_ending"),
                         TimePlaying = reader.GetInt32("time_playing"),
-                        VictoryScore = reader.GetInt32("victory_score")
+                        VictoryScore = reader.GetInt32("victory_score"),
+                        Mode = reader.GetInt32("game_rule_mode_id"),
+                        PlayRoundCount = reader.GetInt32("play_round_count"),
+                        RoundWinAllKillCorps = reader.GetBoolean("round_win_all_kill_corps"),
+                        VictoryRoundWinCount = reader.GetInt32("victory_round_win_count"),
+                        ResurrectionDelay = reader.GetInt32("time_resurrection_delay")
                     };
 
                     if (_battlefields.TryGetValue(gsr.BattlefieldId, out var battlefield))

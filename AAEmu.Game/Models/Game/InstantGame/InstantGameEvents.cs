@@ -1,6 +1,10 @@
-﻿using AAEmu.Game.Core.Packets.G2C;
+﻿using System.Numerics;
+
+using AAEmu.Game.Core.Managers.World;
+using AAEmu.Game.Core.Packets.G2C;
 using AAEmu.Game.Models.Game.Char;
 using AAEmu.Game.Models.Game.InstantGame.Static;
+using AAEmu.Game.Models.Game.Teleport;
 using AAEmu.Game.Models.Game.Units;
 
 namespace AAEmu.Game.Models.Game.InstantGame;
@@ -9,17 +13,13 @@ public partial class InstantGame
 {
     private void AddScore(InstantCorps corps, InstantGameTeamMember scorer, int score)
     {
-        var result = corps == InstantCorps.Corps1 ? _corps1Result : _corps2Result;
-
+        var result = scorer.Corps;
         scorer.Score += score;
-
-        BroadcastPacket(new SCInstantGameAddPointPacket(_zoneInstanceId, InstantCorps.Corps1, score, result.Score, 0, scorer.Character.Name));
-
-        if (result.Score >= _battlefield.RuleSet.VictoryScore)
+        BroadcastPacket(new SCInstantGameAddPointPacket(_zoneInstanceId, corps, score, result.Score, 0, scorer.Character.Name));
+        if (_battlefield.RuleSet.VictoryScore > 0 && result.Score >= _battlefield.RuleSet.VictoryScore)
         {
             result.State = VictoryState.Win;
-            _endGameTokenSource.Cancel();
-            EndGame().Start();
+            Finish(BattlefieldEndingReason.AchievementScore);
         }
     }
 
@@ -28,57 +28,85 @@ public partial class InstantGame
         if (args.Killer is not Character killer || args.Victim is not Character victim)
             return;
 
-        // _log.Debug("{0} killed {1}", args.Killer.Name, args.Victim.Name, character.Name);
-
-        var memberKiller = _members[killer];
-        memberKiller.Kills++;
-        memberKiller.Killstreak++;
-
-        var memberVictim = _members[victim];
-        memberVictim.Deaths++;
-        memberVictim.Killstreak = 0;
-
-        BroadcastPacket(new SCInstantGameKillPacket(_zoneInstanceId, killer, victim, _characterCorps[killer], _characterCorps[victim], (sbyte)memberKiller.Killstreak, memberKiller.Corps.TotalKills, memberVictim.Corps.TotalKills));
-        killer.SendPacket(new SCInstantGameKillstreakPacket(_zoneInstanceId, (sbyte)memberKiller.Killstreak, 0, true));
-        // TODO: Get score from events
-        AddScore(_characterCorps[killer], memberKiller, 30);
-
-        var corps = _characterCorps[victim];
-        var spawn = corps == InstantCorps.Corps1 ? _battlefield.Spawns.Corps1Spawn : _battlefield.Spawns.Corps2Spawn;
-
-        Task.Run(async () =>
+        lock (_members)
         {
-            await Task.Delay(6000);
-            // Reset victim
-            // TODO: Prevent fall damage for both killer and victim on teleport
-            victim.BroadcastPacket(new SCCharacterResurrectedPacket(victim.ObjId, spawn.X, spawn.Y, spawn.Z, spawn.RotationZ), true); // Ressurrect
-            victim.ResetAllSkillCooldowns(false); // Skill Cooldown Reset
-            victim.Buffs.RemoveAllEffects(); // Buff Reset
+            if (_round == 0 || _resultsSent ||
+                !_characterCorps.TryGetValue(killer, out var killerCorps) ||
+                !_characterCorps.TryGetValue(victim, out var victimCorps) || killerCorps == victimCorps ||
+                !_members.TryGetValue(killer, out var memberKiller) ||
+                !_members.TryGetValue(victim, out var memberVictim))
+                return;
 
-            victim.Hp = victim.MaxHp; // Full HP
-            victim.Mp = victim.MaxMp; // Full MP
-            victim.BroadcastPacket(new SCUnitPointsPacket(victim.ObjId, victim.Hp, victim.Mp, victim.HighAbilityRsc), true); // Reset HP and MP
+            var rules = _battlefield.RuleSet;
+            var soloRounds = rules.UsesSoloRounds;
+            if (soloRounds && (_restoringRound || Environment.TickCount64 < _roundOpensAt))
+                return;
 
-            spawn = corps == InstantCorps.Corps1 ? _battlefield.Spawns.Corps2Spawn : _battlefield.Spawns.Corps1Spawn;
+            memberKiller.Kills++;
+            memberKiller.Killstreak++;
+            memberVictim.Deaths++;
+            memberVictim.Killstreak = 0;
 
-            // Reset killer
-            if (_battlefield.Id == (uint)InstantGameType.Gladiator)
+            BroadcastPacket(new SCInstantGameKillPacket(_zoneInstanceId, killer, victim, killerCorps, victimCorps,
+                (sbyte)memberKiller.Killstreak, memberKiller.Corps.TotalKills,
+                soloRounds ? memberVictim.Corps.TotalDeaths : memberVictim.Corps.TotalKills, soloRounds));
+
+            if (soloRounds)
             {
-                if (killer.Hp == 0)
+                _restoringRound = true;
+                var won = ++memberKiller.Corps.RoundWins;
+                BroadcastPacket(new SCInstantGameRoundResultPacket(_zoneInstanceId,
+                    BattlefieldEndingReason.AchievementAllKillCorps, killerCorps,
+                    _corps1Result.RoundWins, _corps2Result.RoundWins, _round));
+
+                if (rules.EndsSoloMatch(_round, won))
                 {
-                    // Killer somehow died
-                    killer.BroadcastPacket(new SCCharacterResurrectedPacket(killer.ObjId, spawn.X, spawn.Y, spawn.Z, spawn.RotationZ), true);
+                    memberKiller.Corps.State = VictoryState.Win;
+                    Finish(BattlefieldEndingReason.AchievementRoundWinCount);
                 }
                 else
-                    killer.SendPacket(new SCTeleportUnitPacket(0, 0, spawn.X, spawn.Y, spawn.Z, spawn.RotationZ));
-
-                killer.Hp = killer.MaxHp;
-                killer.Mp = killer.MaxMp;
-                killer.BroadcastPacket(new SCUnitPointsPacket(killer.ObjId, killer.Hp, killer.Mp, killer.HighAbilityRsc), true);
-                killer.Buffs.RemoveAllEffects();
-                killer.ResetAllSkillCooldowns(false);
+                    BroadcastPacket(new SCInstantGameUpdateTimePacket(_zoneInstanceId, PacketTime(), ++_round));
             }
-        });
+            else
+            {
+                killer.SendPacket(new SCInstantGameKillstreakPacket(_zoneInstanceId, (sbyte)memberKiller.Killstreak, 0, true));
+                AddScore(killerCorps, memberKiller, 30);
+            }
 
+            var restoreBoth = soloRounds || _battlefield.Id == (uint)InstantGameType.Gladiator;
+            var delay = soloRounds ? rules.ResurrectionDelay : 6;
+            After(TimeSpan.FromSeconds(delay), () => RestoreAfterKill(killer, victim, restoreBoth));
+        }
+    }
+
+    private void RestoreAfterKill(Character killer, Character victim, bool restoreBoth)
+    {
+        lock (_members)
+        {
+            if (_characterCorps.TryGetValue(victim, out var victimCorps))
+                RestoreAtSpawn(victim, victimCorps, resurrect: true);
+            if (restoreBoth && _characterCorps.TryGetValue(killer, out var killerCorps))
+                RestoreAtSpawn(killer, killerCorps, resurrect: killer.IsDead);
+            _restoringRound = false;
+        }
+    }
+
+    private void RestoreAtSpawn(Character character, InstantCorps corps, bool resurrect)
+    {
+        var spawn = GetSpawn(corps);
+        if (!resurrect)
+            character.DisabledSetPosition = true;
+        character.Transform.Local.SetPosition(new Vector3(spawn.X, spawn.Y, spawn.Z), new Vector3(0, 0, spawn.RotationZ));
+        WorldManager.Instance.AddVisibleObject(character);
+        if (resurrect)
+        {
+            character.BroadcastPacket(new SCCharacterResurrectedPacket(character.ObjId, spawn.X, spawn.Y, spawn.Z,
+                spawn.RotationZ), true);
+        }
+        else
+        {
+            character.SendPacket(new SCTeleportUnitPacket(TeleportReason.Portal, 0, spawn.X, spawn.Y, spawn.Z, spawn.RotationZ));
+        }
+        ResetCharacter(character);
     }
 }

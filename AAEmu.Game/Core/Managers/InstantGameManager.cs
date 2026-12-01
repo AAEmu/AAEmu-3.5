@@ -97,7 +97,7 @@ public class InstantGameManager : Singleton<InstantGameManager>, IInstantGameMan
                 if (game.RemovePlayer(character))
                 {
                     _log.Trace("[Matchmaking] " + character.Name + " declined arena invitation.");
-                    if (!_queueList.Contains(game))
+                    if (!game.HasStarted && !_queueList.Contains(game))
                     {
                         _queueList.Add(game);
                         _log.Trace("[Matchmaking] Adding game to queue list.");
@@ -251,6 +251,10 @@ public class InstantGameManager : Singleton<InstantGameManager>, IInstantGameMan
 
     public void RemoveGame(InstantGame game)
     {
-        _instantGames.Remove(game);
+        lock (_lock)
+        {
+            _instantGames.Remove(game);
+            _queueList.Remove(game);
+        }
     }
 }

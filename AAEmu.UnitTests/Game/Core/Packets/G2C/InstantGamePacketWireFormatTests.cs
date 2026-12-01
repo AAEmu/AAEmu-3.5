@@ -59,4 +59,64 @@ public class InstantGamePacketWireFormatTests
         await Assert.That(packet.TypeId).IsEqualTo((ushort)0x1F3);
         await Assert.That(Convert.ToHexString(body)).IsEqualTo("2E01000030010000");
     }
+
+    [Test]
+    public async Task End_WritesSoloArenaScoreboardWithTwoTeamsAndMembersSortedById()
+    {
+        var winner = new InstantGameTeamResult(VictoryState.Win, 159) { RoundWins = 2 };
+        winner.Members.Add(new InstantGameTeamMember
+        {
+            Character = new Character(null) { Id = 91456, Name = "Winner" }, Kills = 2,
+            Score = 4050, Bonus = 50
+        });
+        var loser = new InstantGameTeamResult(VictoryState.Lose, 160);
+        loser.Members.Add(new InstantGameTeamMember
+        {
+            Character = new Character(null) { Id = 46280, Name = "Loser" }, Deaths = 2,
+            Score = 3950, Bonus = -50
+        });
+
+        var packet = new SCInstantGameEndPacket(new ZoneInstanceId(302, 302),
+            BattlefieldEndingReason.AchievementRoundWinCount, winner, loser, soloRounds: true);
+        var body = packet.Write(new PacketStream()).GetBytes();
+
+        await Assert.That(body.Length).IsEqualTo(111);
+        await Assert.That(Convert.ToHexString(body)).IsEqualTo(
+            "2E0100002E01000001620062005E000000060002000000" +
+            "020000000002000000020100000000000002000002000000" +
+            "01C8B400006E0F0000CEFFFFFF00000000000000000000000000000000020001" +
+            "0040650100D20F00003200000000000000000000000000000002000000000002");
+    }
+
+    [Test]
+    public async Task RoundResult_WritesRoundWinnerTotalsAndCompletedRound()
+    {
+        var packet = new SCInstantGameRoundResultPacket(new ZoneInstanceId(302, 301),
+            BattlefieldEndingReason.AchievementAllKillCorps, InstantCorps.Corps2, 0, 1, 1);
+        var body = packet.Write(new PacketStream()).GetBytes();
+
+        await Assert.That(Convert.ToHexString(body)).IsEqualTo("2E0100002D0100000901000000000100000001000000");
+    }
+
+    [Test]
+    public async Task UpdateTime_WritesNextRoundWithEqualTimestamps()
+    {
+        var packet = new SCInstantGameUpdateTimePacket(new ZoneInstanceId(302, 301), 143383555, 2);
+        var body = packet.Write(new PacketStream()).GetBytes();
+
+        await Assert.That(Convert.ToHexString(body)).IsEqualTo("2E0100002D01000003DC8B0803DC8B0802000000");
+    }
+
+    [Test]
+    public async Task Kill_WritesSoloArenaParticipantRecords()
+    {
+        var killer = new Character(null) { Id = 5780, Name = "Forum" };
+        var victim = new Character(null) { Id = 46280, Name = "Dreamdrago" };
+        var packet = new SCInstantGameKillPacket(new ZoneInstanceId(302, 301), killer, victim,
+            InstantCorps.Corps2, InstantCorps.Corps1, 1, 1, 1, soloRounds: true);
+        var body = packet.Write(new PacketStream()).GetBytes();
+
+        await Assert.That(Convert.ToHexString(body)).IsEqualTo(
+            "2E0100002D010000012F002F002B0000009416000001000500466F72756D0100000001000000C8B4000000000A00447265616D647261676F01000000");
+    }
 }

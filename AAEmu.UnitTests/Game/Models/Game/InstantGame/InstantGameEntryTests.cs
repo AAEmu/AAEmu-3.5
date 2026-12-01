@@ -1,7 +1,11 @@
+using System.Collections.Concurrent;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 
 using AAEmu.Commons.Network;
+using AAEmu.Commons.Utils;
+using AAEmu.Game.Core.Managers;
+using AAEmu.Game.Core.Managers.World;
 using AAEmu.Game.Core.Network.Connections;
 using AAEmu.Game.Core.Packets.C2G;
 using AAEmu.Game.Models.Game.Char;
@@ -15,6 +19,7 @@ using RuntimeInstantGame = AAEmu.Game.Models.Game.InstantGame.InstantGame;
 
 namespace AAEmu.UnitTests.Game.Models.Game.InstantGame;
 
+[NotInParallel]
 public class InstantGameEntryTests
 {
     [Test]
@@ -25,11 +30,11 @@ public class InstantGameEntryTests
         var game = (RuntimeInstantGame)RuntimeHelpers.GetUninitializedObject(typeof(RuntimeInstantGame));
         var members = new Dictionary<Character, InstantGameTeamMember>();
         var team = new InstantGameTeamResult(VictoryState.Lose, (uint)factionId);
-        SetField("_members", members);
-        SetField("_characterCorps", new Dictionary<Character, InstantCorps> { [character] = InstantCorps.Corps1 });
-        SetField("_corps1Result", team);
-        SetField("_zoneInstanceId", new ZoneInstanceId(302, 100));
-        SetField("_battlefield", new Battlefield
+        SetField(game, "_members", members);
+        SetField(game, "_characterCorps", new Dictionary<Character, InstantCorps> { [character] = InstantCorps.Corps1 });
+        SetField(game, "_corps1Result", team);
+        SetField(game, "_zoneInstanceId", new ZoneInstanceId(302, 100));
+        SetField(game, "_battlefield", new Battlefield
         {
             Id = 13, ZoneKey = 302, RuleSet = new GameRuleSet { Id = 30, CorpsSize = 1, Corps1FactionId = (uint)factionId }
         });
@@ -45,9 +50,52 @@ public class InstantGameEntryTests
         await Assert.That(members.Count).IsEqualTo(1);
         await Assert.That(team.Members.Count).IsEqualTo(1);
 
-        void SetField(string name, object value)
+    }
+
+    [Test]
+    public async Task JoiningMakesTheCharacterResolvableOnlyInTheArenaWorld()
+    {
+        var source = new WorldInstance(new WorldTemplate(), 0, true, 0);
+        var arena = new WorldInstance(new WorldTemplate(), 0, true, 100);
+        var manager = new WorldManager(null, null, null, null, null);
+        SetField(manager, "_worlds", new ConcurrentDictionary<uint, WorldInstance> { [0] = source, [100] = arena });
+        var (worldField, previousWorld) = InstallSingleton(manager);
+        var (positionField, previousPosition) = InstallSingleton(new SusManager(manager));
+        try
         {
-            game.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(game, value);
+            var character = new Character(null) { ObjId = 42, ParentWorld = source };
+            source.AddObject(character);
+            var game = (RuntimeInstantGame)RuntimeHelpers.GetUninitializedObject(typeof(RuntimeInstantGame));
+            SetField(game, "_members", new Dictionary<Character, InstantGameTeamMember>());
+            SetField(game, "_characterCorps", new Dictionary<Character, InstantCorps> { [character] = InstantCorps.Corps1 });
+            SetField(game, "_world", arena);
+            SetField(game, "_battlefield", new Battlefield
+            {
+                Id = 13, Spawns = new BattlefieldSpawns { Corps1Spawn = new Point(2, 3, 4) }
+            });
+
+            game.PlayerInviteResponse(character, true, 1);
+            game.PlayerInviteResponse(character, true, 1);
+
+            await Assert.That(arena.GetUnit(character.ObjId)).IsSameReferenceAs(character);
+            await Assert.That(source.GetUnit(character.ObjId)).IsNull();
+            await Assert.That(character.MainWorldPosition.InstanceId).IsEqualTo(0u);
+        }
+        finally
+        {
+            positionField.SetValue(null, previousPosition);
+            worldField.SetValue(null, previousWorld);
         }
     }
+
+    private static (FieldInfo Field, object Previous) InstallSingleton<T>(T instance) where T : class
+    {
+        var field = typeof(Singleton<T>).GetField("s_instance", BindingFlags.Static | BindingFlags.NonPublic)!;
+        var previous = field.GetValue(null);
+        field.SetValue(null, instance);
+        return (field, previous);
+    }
+
+    private static void SetField(object target, string name, object value) =>
+        target.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(target, value);
 }

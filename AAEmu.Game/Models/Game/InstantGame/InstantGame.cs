@@ -1,11 +1,12 @@
-﻿using AAEmu.Game.Core.Managers;
+﻿using System.Numerics;
+
+using AAEmu.Game.Core.Managers;
 using AAEmu.Game.Core.Managers.World;
 using AAEmu.Game.Core.Network.Game;
 using AAEmu.Game.Core.Packets.G2C;
 using AAEmu.Game.Models.Game.Char;
 using AAEmu.Game.Models.Game.InstantGame.Static;
 using AAEmu.Game.Models.Game.World;
-using AAEmu.Game.Models.Game.World.Transform;
 using AAEmu.Game.Models.StaticValues;
 using AAEmu.Game.Utils;
 
@@ -15,10 +16,10 @@ namespace AAEmu.Game.Models.Game.InstantGame;
 
 public partial class InstantGame
 {
+    private const int OpeningCountdownMs = 20_000;
     private static readonly Logger _log = LogManager.GetCurrentClassLogger();
 
     private readonly List<Character> _players;
-    private readonly Dictionary<uint, List<Character>> _corps;
     private readonly Dictionary<Character, InstantCorps> _characterCorps;
 
     private readonly InstantGameTeamResult _corps1Result;
@@ -30,6 +31,10 @@ public partial class InstantGame
     private readonly ZoneInstanceId _zoneInstanceId;
 
     private readonly CancellationTokenSource _endGameTokenSource;
+    private int _round;
+    private long _roundOpensAt;
+    private bool _restoringRound;
+    private bool _resultsSent;
 
     public InstantGame(Battlefield battlefield)
     {
@@ -39,12 +44,6 @@ public partial class InstantGame
         _members = new Dictionary<Character, InstantGameTeamMember>();
         _corps1Result = new InstantGameTeamResult(VictoryState.Lose, _battlefield.RuleSet.Corps1FactionId);
         _corps2Result = new InstantGameTeamResult(VictoryState.Lose, _battlefield.RuleSet.Corps2FactionId);
-
-        _corps = new Dictionary<uint, List<Character>>
-        {
-            {_battlefield.RuleSet.Corps1FactionId, [] },
-            {_battlefield.RuleSet.Corps2FactionId, [] }
-        };
 
         _characterCorps = new Dictionary<Character, InstantCorps>();
 
@@ -57,18 +56,17 @@ public partial class InstantGame
 
     public void AddPlayer(Character character, InstantCorps corps)
     {
-        if (_players.Contains(character))
+        lock (_members)
         {
-            // Player already exists in game, remove for correction
-            RemovePlayer(character);
-        }
-        _players.Add(character);
-        var factionId = corps == InstantCorps.Corps1 ? _battlefield.RuleSet.Corps1FactionId : _battlefield.RuleSet.Corps2FactionId;
-        _corps[factionId].Add(character);
-        _characterCorps.Add(character, corps);
+            if (_players.Contains(character))
+                RemovePlayer(character);
 
-        character.SendPacket(new SCInviteToInstantGamePacket(_zoneInstanceId, _battlefield.RuleSet.Id, corps, 1));
-        character.CurrentInstantGame = this;
+            _players.Add(character);
+            _characterCorps.Add(character, corps);
+
+            character.SendPacket(new SCInviteToInstantGamePacket(_zoneInstanceId, _battlefield.RuleSet.Id, corps, 1));
+            character.CurrentInstantGame = this;
+        }
     }
 
     public bool RemovePlayer(Character character)
@@ -76,41 +74,53 @@ public partial class InstantGame
         if (character == null)
             return false;
 
-        if (!_players.Contains(character))
-            return false;
+        lock (_members)
+        {
+            if (!_players.Remove(character))
+                return false;
 
-        _players.Remove(character);
+            _characterCorps.Remove(character);
+            character.Events.OnKill -= OnKill;
+            character.CurrentInstantGame = null;
 
-        if (_corps.TryGetValue((uint)InstantCorps.Corps1, out var charsInCorps1))
-            charsInCorps1.Remove(character);
+            if (_round == 0 && _members.Remove(character, out var member))
+                member.Corps.Members.Remove(member);
 
-        if (_corps.TryGetValue((uint)InstantCorps.Corps2, out var charsInCorps2))
-            charsInCorps2.Remove(character);
-
-        _characterCorps.Remove(character);
-        character.CurrentInstantGame = null;
-        return true;
+            return true;
+        }
     }
 
-    public bool IsFull => _players.Count == _battlefield.RuleSet.CorpsSize * 2;
+    public bool IsFull
+    {
+        get { lock (_members) return _players.Count == _battlefield.RuleSet.CorpsSize * 2; }
+    }
+
+    internal bool HasStarted
+    {
+        get { lock (_members) return _round != 0; }
+    }
 
     public uint BattlefieldId => _battlefield.Id;
 
     public InstantCorps GetCorps()
     {
-        if (_battlefield.Id == (uint)InstantGameType.Gladiator)
+        lock (_members)
         {
-            if (!_characterCorps.ContainsValue(InstantCorps.Corps1))
-                return InstantCorps.Corps1;
-            if (!_characterCorps.ContainsValue(InstantCorps.Corps2))
-                return InstantCorps.Corps2;
-            return InstantCorps.Invalid;
+            var corps1 = 0;
+            foreach (var corps in _characterCorps.Values)
+                if (corps == InstantCorps.Corps1)
+                    corps1++;
+            var corps2 = _characterCorps.Count - corps1;
+            if (_battlefield.Id == (uint)InstantGameType.Gladiator)
+            {
+                if (corps1 == 0)
+                    return InstantCorps.Corps1;
+                if (corps2 == 0)
+                    return InstantCorps.Corps2;
+                return InstantCorps.Invalid;
+            }
+            return corps2 > corps1 ? InstantCorps.Corps1 : InstantCorps.Corps2;
         }
-
-        var a = _characterCorps.Count(o => o.Value == InstantCorps.Corps1);
-        var b = _characterCorps.Count(o => o.Value == InstantCorps.Corps2);
-        return b > a ? InstantCorps.Corps1 : InstantCorps.Corps2;
-
     }
 
     public void PlayerInviteResponse(Character character, bool joins, ulong qualifierId)
@@ -123,14 +133,20 @@ public partial class InstantGame
             return;
         }
 
-        var corps = _characterCorps[character];
-        var spawn = corps == InstantCorps.Corps1 ? _battlefield.Spawns.Corps1Spawn : _battlefield.Spawns.Corps2Spawn;
-        MoveCharacterToWorld(character, _battlefield.ZoneKey, spawn.X, spawn.Y, spawn.Z);
+        lock (_members)
+        {
+            if (!_characterCorps.TryGetValue(character, out var corps))
+                return;
+            if (character.Transform.InstanceId == _world.Id)
+                return;
+            var spawn = GetSpawn(corps);
+            character.MainWorldPosition ??= character.Transform.CloneDetached(character);
+            MoveCharacterToWorld(character, _world.Id, _battlefield.ZoneKey, new Vector3(spawn.X, spawn.Y, spawn.Z), Vector3.Zero);
+        }
     }
 
     public void OnEnterWorld(Character character, ulong qualifierId)
     {
-        bool ready;
         lock (_members)
         {
             if (_members.ContainsKey(character) || !_characterCorps.TryGetValue(character, out var corps))
@@ -144,119 +160,145 @@ public partial class InstantGame
             var member = new InstantGameTeamMember { Character = character, Corps = result };
             _members.Add(character, member);
             result.Members.Add(member);
-            ready = _members.Count == _battlefield.RuleSet.CorpsSize * 2;
+            if (_members.Count == _battlefield.RuleSet.CorpsSize * 2)
+                Start();
         }
-
-        if (ready)
-            Start();
     }
 
-    public void Start()
+    private void Start()
     {
+        _round = 1;
+        _roundOpensAt = Environment.TickCount64 + OpeningCountdownMs;
         BroadcastPacket(new SCInstantGameReadyPacket(_zoneInstanceId));
-        var now = (uint)(Environment.TickCount & int.MaxValue);
-        var start = now + 20000;
-        BroadcastPacket(new SCInstantGameStartPacket(_zoneInstanceId, start, now));
+        var now = PacketTime();
+        BroadcastPacket(new SCInstantGameStartPacket(_zoneInstanceId, now + OpeningCountdownMs, now));
 
-        // Reset players on Start
-        Task.Run(async () =>
+        After(TimeSpan.FromSeconds(3), () =>
         {
-            await Task.Delay(3000);
-            foreach (var (character, _) in _characterCorps)
+            lock (_members)
             {
-                if (character == null)
-                {
-                    continue;
-                }
-
-                // Reset HP and MP
-                // Reset HP
-                character.Hp = character.MaxHp;
-                character.Mp = character.MaxMp;
-                character.BroadcastPacket(new SCUnitPointsPacket(character.ObjId, character.Hp, character.Mp, character.HighAbilityRsc), true);
-                // Reset Buffs
-                character.Buffs.RemoveAllEffects();
-                // Reset Cooldowns
-                character.ResetAllSkillCooldowns(false);
+                if (!_resultsSent)
+                    foreach (var character in _players)
+                        ResetCharacter(character);
             }
         });
-        Task.Run(async () =>
+        After(TimeSpan.FromMinutes(_battlefield.RuleSet.TimePlaying), () =>
         {
-            await Task.Delay(_battlefield.RuleSet.TimePlaying * 60 * 1000, _endGameTokenSource.Token);
-            await EndGame();
+            lock (_members)
+            {
+                if (!_battlefield.RuleSet.UsesSoloRounds)
+                {
+                    Finish(BattlefieldEndingReason.AchievementScore);
+                    return;
+                }
+
+                var matchTied = _corps1Result.RoundWins == _corps2Result.RoundWins;
+                if (matchTied)
+                    _corps1Result.State = _corps2Result.State = VictoryState.Draw;
+                else
+                    (_corps1Result.RoundWins > _corps2Result.RoundWins ? _corps1Result : _corps2Result).State = VictoryState.Win;
+                Finish(matchTied ? BattlefieldEndingReason.TimeoverDraw : BattlefieldEndingReason.TimeoverCompareRoundWinCount);
+            }
         }, _endGameTokenSource.Token);
     }
 
-    public async Task EndGame()
+    private static uint PacketTime() => (uint)(Environment.TickCount & int.MaxValue);
+
+    private static void After(TimeSpan delay, Action action, CancellationToken token = default)
     {
-        SendResult();
-        await Task.Delay(_battlefield.RuleSet.TimeEnding * 60 * 1000);
-        DestroyInstantGame();
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(delay, token);
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                return;
+            }
+            action();
+        });
     }
 
-    private void SendResult()
+    private void Finish(BattlefieldEndingReason reason)
     {
-        BroadcastPacket(new SCInstantGameEndPacket(_zoneInstanceId, BattlefieldEndingReason.AchievementScore,
-            _corps1Result,
-            _corps2Result));
+        if (_resultsSent)
+            return;
+
+        _resultsSent = true;
+        _endGameTokenSource.Cancel();
+        BroadcastPacket(new SCInstantGameEndPacket(_zoneInstanceId, reason, _corps1Result, _corps2Result,
+            _battlefield.RuleSet.UsesSoloRounds));
+        After(TimeSpan.FromMinutes(_battlefield.RuleSet.TimeEnding), DestroyInstantGame);
     }
 
     private void DestroyInstantGame()
     {
-        foreach (var character in _players.ToList())
-        {
+        Character[] players;
+        lock (_members)
+            players = [.. _players];
+        foreach (var character in players)
             LeaveInstantGame(character);
-        }
 
-        // TODO: Unbind all events from characters
         WorldManager.Instance.RemoveWorld(_world.Id);
         InstantGameManager.Instance.RemoveGame(this);
+        _endGameTokenSource.Dispose();
     }
 
     public void LeaveInstantGame(Character character)
     {
         // Warning: Null exception exists if player does not exist in the world when this is ran (Most likely from disconnecting or character select)
 
-        RemovePlayer(character);
+        if (!RemovePlayer(character))
+            return;
         character.SetFaction(character.OriginFaction.Id);
-        character.Events.OnKill -= OnKill;
-        character.DisabledSetPosition = true;
-
-        if (character.MainWorldPosition == null)
+        if (character.MainWorldPosition is not { } returnPosition)
         {
             _log.Warn($"Character {character.Name} ({character.Id}) does not have MainWorldPosition when leaving instant game!");
             return;
         }
 
-        character.Transform = character.MainWorldPosition.Clone();
-        character.Transform.InstanceId = WorldManager.DefaultInstanceId;
-        character.SendPacket(
-            new SCLoadInstancePacket(
-                character.MainWorldPosition.WorldId,
-                character.MainWorldPosition.ZoneId,
-                character.MainWorldPosition.World.Position.X,
-                character.MainWorldPosition.World.Position.Y,
-                character.MainWorldPosition.World.Position.Z,
-                character.MainWorldPosition.World.Rotation.X.DegToRad(),
-                character.MainWorldPosition.World.Rotation.Y.DegToRad(),
-                character.MainWorldPosition.World.Rotation.Z.DegToRad()
-            )
-        );
+        var destination = returnPosition.World;
+        MoveCharacterToWorld(character, returnPosition.InstanceId, returnPosition.ZoneId, destination.Position, destination.Rotation);
+        character.MainWorldPosition = null;
     }
 
-    private void MoveCharacterToWorld(Character character, uint zoneId, float x, float y, float z)
+    private static void MoveCharacterToWorld(Character character, uint instanceId, uint zoneId, Vector3 position, Vector3 rotation)
     {
         character.DisabledSetPosition = true;
-        character.MainWorldPosition ??= character.Transform.CloneDetached(character);
-        character.Transform.ApplyWorldSpawnPosition(new WorldSpawnPosition { ZoneId = zoneId, X = x, Y = y, Z = z }, _world.Id);
-        character.SendPacket(new SCLoadInstancePacket(_world.Id, zoneId, x, y, z, 0, 0, 0));
+        character.CurrentTarget = null;
+        WorldManager.RemoveVisibleObject(character);
+        character.ParentWorld?.RemoveObject(character);
+
+        character.Transform.DetachAll();
+        character.Transform.InstanceId = instanceId;
+        character.Transform.ZoneId = zoneId;
+        character.Transform.Local.SetPosition(position, rotation);
+        character.ParentWorld.AddObject(character);
+
+        character.SendPacket(new SCLoadInstancePacket(instanceId, zoneId, position.X, position.Y, position.Z,
+            rotation.X.DegToRad(), rotation.Y.DegToRad(), rotation.Z.DegToRad()));
+        character.Show();
+    }
+
+    private Point GetSpawn(InstantCorps corps) =>
+        corps == InstantCorps.Corps1 ? _battlefield.Spawns.Corps1Spawn : _battlefield.Spawns.Corps2Spawn;
+
+    private static void ResetCharacter(Character character)
+    {
+        character.Hp = character.MaxHp;
+        character.Mp = character.MaxMp;
+        character.BroadcastPacket(new SCUnitPointsPacket(character.ObjId, character.Hp, character.Mp, character.HighAbilityRsc), true);
+        character.Buffs.RemoveAllEffects();
+        character.ResetAllSkillCooldowns(false);
     }
 
     public void BroadcastPacket(GamePacket packet)
     {
-        foreach (var player in _players)
+        lock (_members)
         {
-            player.SendPacket(packet);
+            foreach (var player in _players)
+                player.SendPacket(packet);
         }
     }
 }

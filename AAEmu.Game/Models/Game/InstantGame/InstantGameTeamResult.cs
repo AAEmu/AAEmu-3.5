@@ -7,12 +7,16 @@ public class InstantGameTeamResult(VictoryState state, uint factionId) : PacketM
 {
     public VictoryState State { get; set; } = state;
     public uint FactionId { get; set; } = factionId;
+    public int RoundWins { get; set; }
 
     public int Score
     {
         get
         {
-            return Members.Sum(m => m.Score);
+            var score = 0;
+            foreach (var member in Members)
+                score += member.Score;
+            return score;
         }
     }
 
@@ -20,7 +24,10 @@ public class InstantGameTeamResult(VictoryState state, uint factionId) : PacketM
     {
         get
         {
-            return (short)Members.Sum(m => m.Kills);
+            var kills = 0;
+            foreach (var member in Members)
+                kills += member.Kills;
+            return (short)kills;
         }
     }
 
@@ -28,7 +35,10 @@ public class InstantGameTeamResult(VictoryState state, uint factionId) : PacketM
     {
         get
         {
-            return (short)Members.Sum(m => m.Deaths);
+            var deaths = 0;
+            foreach (var member in Members)
+                deaths += member.Deaths;
+            return (short)deaths;
         }
     }
 

@@ -11,5 +11,15 @@ public class GameRuleSet
     public int TimePlaying { get; set; }
     public int VictoryScore { get; set; }
     public uint BattlefieldId { get; set; }
-    // TODO fill out the rest of the fields
+    public int Mode { get; set; }
+    public int PlayRoundCount { get; set; }
+    public bool RoundWinAllKillCorps { get; set; }
+    public int VictoryRoundWinCount { get; set; }
+    public int ResurrectionDelay { get; set; }
+
+    internal bool UsesSoloRounds => Mode == 1 && CorpsSize == 1 && RoundWinAllKillCorps &&
+        PlayRoundCount > 0 && VictoryRoundWinCount > 0;
+
+    internal bool EndsSoloMatch(int round, int winningTeamRounds) =>
+        round >= PlayRoundCount || winningTeamRounds >= VictoryRoundWinCount;
 }
