@@ -348,8 +348,12 @@ public partial class ItemContainer
         var sourceContainer = item.HoldingContainer;
         var sourceSlot = (byte)item.Slot;
         var sourceSlotType = item.SlotType;
+        var movedCount = item.Count;
 
         var currentPreferredSlotItem = GetItemBySlot(preferredSlot);
+        if (ReferenceEquals(currentPreferredSlotItem, item))
+            return true;
+
         var newSlot = -1;
         var canAddToSameSlot = false;
 
@@ -402,10 +406,10 @@ public partial class ItemContainer
 
         if (canAddToSameSlot)
         {
-            currentPreferredSlotItem.Count += item.Count;
+            currentPreferredSlotItem.Count += movedCount;
             if (ContainerType != SlotType.None)
             {
-                itemTasks.Add(new ItemCountUpdate(currentPreferredSlotItem, item.Count));
+                itemTasks.Add(new ItemCountUpdate(currentPreferredSlotItem, movedCount));
             }
         }
         else
@@ -433,7 +437,7 @@ public partial class ItemContainer
         }
 
         // Item Tasks
-        if (sourceContainer != null && sourceContainer != this)
+        if (sourceContainer != null && (sourceContainer != this || canAddToSameSlot))
         {
             sourceContainer.Items.Remove(item);
             sourceContainer.UpdateFreeSlotCount();
@@ -441,6 +445,14 @@ public partial class ItemContainer
             {
                 sourceItemTasks.Add(new ItemRemoveSlot(item.Id, sourceSlotType, sourceSlot));
             }
+        }
+
+        if (canAddToSameSlot)
+        {
+            if (item.Id != 0)
+                ItemManager.Instance.ReleaseId(item.Id);
+            item.HoldingContainer = null;
+            item.Count = 0;
         }
 
         // We use Invalid when doing internals, don't send to client
@@ -464,13 +476,13 @@ public partial class ItemContainer
         //if ((sourceContainer != this) && (item.OwnerId != OwnerId) && (this.ContainerType != SlotType.Mail))
         if (sourceContainer != this && ContainerType != SlotType.Mail)
         {
-            Owner?.Inventory.OnAcquiredItem(item, item.Count);
+            Owner?.Inventory.OnAcquiredItem(item, movedCount);
         }
         else
         // Got attachment from Mail
         if (item.SlotType == SlotType.Mail && ContainerType != SlotType.Mail)
         {
-            Owner?.Inventory.OnAcquiredItem(item, item.Count);
+            Owner?.Inventory.OnAcquiredItem(item, movedCount);
         }
         else
         // Adding mail attachment

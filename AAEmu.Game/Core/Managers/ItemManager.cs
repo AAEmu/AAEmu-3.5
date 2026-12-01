@@ -2096,14 +2096,15 @@ public class ItemManager(ISkillManager skillManager, IItemIdManager itemIdManage
     /// <param name="itemId">itemId of the item to be freed up</param>
     public void ReleaseId(ulong itemId)
     {
+        // Remove the live entry before a save can consume the pending deletion.
+        lock (_allItems)
+        {
+            _allItems.Remove(itemId);
+        }
         lock (_removedItems)
         {
             if (itemId != 0 && !_removedItems.Contains(itemId))
                 _removedItems.Add(itemId);
-        }
-        lock (_allItems)
-        {
-            _allItems.Remove(itemId);
         }
         // This should be the only place where ItemId ReleaseId should be called directly
         itemIdManager.ReleaseId((uint)itemId);

@@ -59,6 +59,33 @@ public class InventoryTests
     }
 
     [Test]
+    [Arguments(SlotType.Mail)]
+    [Arguments(SlotType.Inventory)]
+    public async Task MergingStacksReleasesTheConsumedItem(SlotType sourceType)
+    {
+        var bag = new ItemContainer(0, SlotType.Inventory, false, null);
+        var source = sourceType == SlotType.Inventory ? bag : new ItemContainer(0, sourceType, false, null);
+        var template = SetTemplate(9001254, 100);
+        var attachment = new ItemMock(1001, template, 1);
+        var stack = new ItemMock(1002, template, 1);
+        PutItemInContainer(source, attachment, sourceType, 0);
+        PutItemInContainer(bag, stack, SlotType.Inventory, 4);
+        ItemManager.Instance.AddItem(attachment);
+        ItemManager.Instance.AddItem(stack);
+
+        var moved = bag.AddOrMoveExistingItem(ItemTaskType.Mail, attachment, stack.Slot);
+
+        await Assert.That(moved).IsTrue();
+        await Assert.That(stack.Count).IsEqualTo(2);
+        await Assert.That(source.GetItemBySlot(0)).IsNull();
+        await Assert.That(ItemManager.Instance.GetItemByItemId(attachment.Id)).IsNull();
+        await Assert.That(attachment.HoldingContainer).IsNull();
+        await Assert.That(bag.AddOrMoveExistingItem(ItemTaskType.Mail, attachment, stack.Slot)).IsFalse();
+        await Assert.That(bag.AddOrMoveExistingItem(ItemTaskType.Mail, stack, stack.Slot)).IsTrue();
+        await Assert.That(stack.Count).IsEqualTo(2);
+    }
+
+    [Test]
     public async Task ExactConsumptionDoesNotPartiallyConsumeAnInsufficientStack()
     {
         var container = new ItemContainer(0, SlotType.Inventory, false, null);
