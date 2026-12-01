@@ -97,6 +97,21 @@ public sealed class MailTests
     }
 
     [Test]
+    public async Task ParallelDeliveryClaimsAMailOnlyOnce()
+    {
+        var mail = new BaseMail();
+        var claims = 0;
+        Parallel.For(0, 64, _ =>
+        {
+            if (mail.TryMarkDelivered())
+                Interlocked.Increment(ref claims);
+        });
+
+        await Assert.That(claims).IsEqualTo(1);
+        await Assert.That(mail.IsDelivered).IsTrue();
+    }
+
+    [Test]
     public async Task MoneyTest()
     {
         var type = MailType.Express;

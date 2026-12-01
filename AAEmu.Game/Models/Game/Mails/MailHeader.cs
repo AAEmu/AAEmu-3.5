@@ -21,7 +21,7 @@ public class MailHeader(BaseMail parent) : PacketMarshaler
     {
         stream.Write(MailId);
         stream.Write((byte)Type);
-        stream.Write((byte)Status);
+        stream.Write(GetClientStatus(Type, Status));
         stream.Write(Title);
         stream.Write(SenderName);
         stream.Write(Attachments);
@@ -31,4 +31,8 @@ public class MailHeader(BaseMail parent) : PacketMarshaler
         stream.Write(Extra);
         return stream;
     }
+
+    internal static byte GetClientStatus(MailType type, MailStatus status) => type == MailType.BattlefieldReward
+        ? (byte)((byte)status + 1)
+        : (byte)status;
 }

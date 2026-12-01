@@ -329,14 +329,13 @@ public class MailManager(IMailIdManager mailIdManager, INameManager nameManager,
         if (m.Header.Status != MailStatus.Read && m.Body.RecvDate <= DateTime.UtcNow && m.IsDelivered == false)
         {
             var player = worldManager.GetCharacter(receiverName);
-            if (player != null)
+            if (player != null && m.TryMarkDelivered())
             {
                 // TODO: Mia mail stuff
                 var addBody = m.MailType == MailType.Charged;
                 player.Mails.UnreadMailCount.UpdateReceived(m.MailType, 1);
 
                 player.SendPacket(new SCGotMailPacket(m.Header, player.Mails.UnreadMailCount, false, addBody ? m.Body : null));
-                m.IsDelivered = true;
                 return true;
             }
         }

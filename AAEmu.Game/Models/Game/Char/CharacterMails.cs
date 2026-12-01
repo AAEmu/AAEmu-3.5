@@ -49,7 +49,7 @@ public class CharacterMails
 
     public void ReadMail(bool isSent, long id)
     {
-        if (MailManager.Instance.GetMailById(id) is { } mail)
+        if (FindMailboxMail(id, isSent) is { } mail)
         {
             if (mail.Header.Status == MailStatus.Unread && !isSent)
             {
@@ -59,7 +59,7 @@ public class CharacterMails
                 mail.IsDelivered = true;
             }
             Self.SendPacket(new SCMailBodyPacket(false, isSent, mail.Body, true, UnreadMailCount));
-            Self.SendPacket(new SCMailStatusUpdatedPacket(isSent, id, mail.Header.Status));
+            Self.SendPacket(new SCMailStatusUpdatedPacket(isSent, id, mail.Header.Status, mail.MailType));
             SendUnreadMailCount();
         }
     }
@@ -71,6 +71,8 @@ public class CharacterMails
 
     public MailResult SendMailToPlayer(MailType mailType, string receiverName, string title, string text, byte attachments, int money0, int money1, int money2, long extra, List<(SlotType, byte)> itemSlots)
     {
+        if (mailType == MailType.BattlefieldReward)
+            return MailResult.InvalidLetterFormat;
 
         if (string.IsNullOrWhiteSpace(receiverName) || NameManager.Instance.GetCharacterId(receiverName) == 0)
         {
@@ -132,9 +134,10 @@ public class CharacterMails
 
     public bool GetAttached(long mailId, bool takeMoney, bool takeItems, bool takeAllSelected, ulong specifiedItemId = 0)
     {
-        var res = true;
-        if (MailManager.Instance.GetMailById(mailId) is { } thisMail)
+        var res = false;
+        if (FindMailboxMail(mailId, false) is { } thisMail)
         {
+            res = true;
             var tookMoney = false;
             if (thisMail.MailType == MailType.AucOffSuccess && thisMail.Body.CopperCoins > 0 && takeMoney)
             {
@@ -259,7 +262,7 @@ public class CharacterMails
             {
                 thisMail.Header.Status = MailStatus.Read;
                 UnreadMailCount.UpdateReceived(thisMail.MailType, -1);
-                Self.SendPacket(new SCMailStatusUpdatedPacket(false, mailId, MailStatus.Read));
+                Self.SendPacket(new SCMailStatusUpdatedPacket(false, mailId, MailStatus.Read, thisMail.MailType));
                 SendUnreadMailCount();
                 thisMail.IsDirty = true;
             }
@@ -275,7 +278,7 @@ public class CharacterMails
 
     public void DeleteMail(long id, bool isSent)
     {
-        if (!isSent && MailManager.Instance.GetMailById(id) is { } mail)
+        if (!isSent && FindMailboxMail(id, false) is { } mail)
         {
             if (mail.Header.Attachments <= 0)
             {
@@ -297,7 +300,7 @@ public class CharacterMails
 
     public void ReturnMail(long id)
     {
-        if (MailManager.Instance.GetMailById(id) is { } thisMail)
+        if (FindMailboxMail(id, false) is { } thisMail)
         {
             var itemSlots = new List<(SlotType slotType, byte slot)>();
             for (var i = 0; i < MailBody.MaxMailAttachments; i++)
@@ -314,5 +317,15 @@ public class CharacterMails
 
             DeleteMail(id, false);
         }
+    }
+
+    private BaseMail FindMailboxMail(long id, bool isSent)
+    {
+        var mail = MailManager.Instance.GetMailById(id);
+        if (mail == null)
+            return null;
+
+        var characterId = isSent ? mail.Header.SenderId : mail.Header.ReceiverId;
+        return characterId == Self.Id ? mail : null;
     }
 }

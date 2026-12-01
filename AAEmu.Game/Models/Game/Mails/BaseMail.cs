@@ -2,6 +2,9 @@
 using AAEmu.Game.Core.Managers.World;
 using AAEmu.Game.Core.Packets.G2C;
 using AAEmu.Game.Models.Game.Items;
+using AAEmu.Game.Models.Game.Items.Actions;
+using AAEmu.Game.Models.Game.Items.Containers;
+using AAEmu.Game.Models.Game.Items.Templates;
 
 namespace AAEmu.Game.Models.Game.Mails;
 
@@ -26,7 +29,8 @@ public class BaseMail
     public MailBody Body { get => _body; set { _body = value; _isDirty = true; } }
 
     // Local helpers
-    public bool IsDelivered { get; set; }
+    private int _isDelivered;
+    public bool IsDelivered { get => Volatile.Read(ref _isDelivered) != 0; set => Volatile.Write(ref _isDelivered, value ? 1 : 0); }
     public bool IsDirty { get => _isDirty; set => _isDirty = value; }
 
     public BaseMail()
@@ -42,6 +46,30 @@ public class BaseMail
         Header.Attachments = GetTotalAttachmentCount();
         RenumberSlots();
         return MailManager.Instance.Send(this);
+    }
+
+    internal bool TryMarkDelivered() => Interlocked.CompareExchange(ref _isDelivered, 1, 0) == 0;
+
+    internal bool SendWithItem(ItemContainer attachmentContainer, uint templateId, int count)
+    {
+        var acquired = attachmentContainer.AcquireDefaultItemEx(ItemTaskType.Invalid, templateId, count, -1,
+            out var items, out _, 0, prepareNewItem: static item =>
+            {
+                if (item.Template.BindType == ItemBindType.BindOnPickup)
+                    item.SetFlag(ItemFlag.SoulBound);
+            });
+        if (acquired)
+        {
+            Body.Attachments.AddRange(items);
+            if (Send())
+                return true;
+
+            Body.Attachments.Clear();
+        }
+
+        foreach (var item in items)
+            attachmentContainer.RemoveItem(ItemTaskType.Invalid, item, true);
+        return false;
     }
 
     /// <summary>

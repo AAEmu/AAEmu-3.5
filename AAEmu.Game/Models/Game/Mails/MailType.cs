@@ -46,5 +46,6 @@ public enum MailType : byte
     NationRelationHostileReject = 41,
     SiegeAuctionStart = 42,
     ExpeditionImmigrationReject = 43,
-    ResidentBalance = 44
+    ResidentBalance = 44,
+    BattlefieldReward = 45
 }

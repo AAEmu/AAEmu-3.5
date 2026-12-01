@@ -86,6 +86,24 @@ public class BattlefieldGameData : Singleton<BattlefieldGameData>, IGameDataLoad
                     battlefield.PickBuffIds.Add(reader.GetUInt32("buff_id"));
         }
 
+        using (var command = connection.CreateCommand())
+        {
+            // Both authored reward kinds must grant the same item to the single member of a solo team.
+            command.CommandText = """
+                SELECT battle_field_id, MIN(item_id) AS item_id
+                FROM battle_field_rewards
+                WHERE rank_start <= 1 AND rank_end >= 1 AND kind_id IN (1, 2)
+                GROUP BY battle_field_id
+                HAVING COUNT(DISTINCT kind_id) = 2 AND COUNT(DISTINCT item_id) = 1
+                """;
+            using var sqliteReader = command.ExecuteReader();
+            using var reader = new SQLiteWrapperReader(sqliteReader);
+            while (reader.Read())
+                if (_battlefields.TryGetValue(reader.GetUInt32("battle_field_id"), out var battlefield) &&
+                    battlefield.RuleSet is { UsesSoloRounds: true })
+                    battlefield.ParticipationRewardItemId = reader.GetUInt32("item_id");
+        }
+
         var pathFile = Path.Combine(FileManager.AppPath, "Data", "battlefields.json");
         var contents = FileManager.GetFileContents(pathFile);
         if (string.IsNullOrWhiteSpace(contents))

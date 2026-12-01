@@ -1,4 +1,5 @@
 ﻿using AAEmu.Commons.Network;
+using AAEmu.Game.Core.Managers;
 using AAEmu.Game.Core.Network.Game;
 using AAEmu.Game.Core.Packets.G2C;
 using AAEmu.Game.Models.Game.Mails;
@@ -13,7 +14,8 @@ public class CSTakeAllAttachmentItemPacket() : GamePacket(CSOffsets.CSTakeAllAtt
         Logger.Debug($"CSTakeAllAttachmentItemPacket {mailId} -> {Connection.ActiveChar.Name}");
         if (Connection.ActiveChar.Mails.GetAttached(mailId, true, true, true))
         {
-            Connection.ActiveChar.SendPacket(new SCMailStatusUpdatedPacket(false, mailId, MailStatus.Read));
+            var mailType = MailManager.Instance.GetMailById(mailId)?.MailType ?? MailType.InvalidMailType;
+            Connection.ActiveChar.SendPacket(new SCMailStatusUpdatedPacket(false, mailId, MailStatus.Read, mailType));
             Connection.ActiveChar.Mails.DeleteMail(mailId, false);
             Connection.ActiveChar.Mails.SendUnreadMailCount();
         }

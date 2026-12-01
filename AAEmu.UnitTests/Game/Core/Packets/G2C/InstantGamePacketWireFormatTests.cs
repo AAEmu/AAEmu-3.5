@@ -5,12 +5,35 @@ using AAEmu.Game.Core.Packets.G2C;
 using AAEmu.Game.Models.Game.Char;
 using AAEmu.Game.Models.Game.InstantGame;
 using AAEmu.Game.Models.Game.InstantGame.Static;
+using AAEmu.Game.Models.Game.Mails;
 using AAEmu.Game.Models.Game.World;
 
 namespace AAEmu.UnitTests.Game.Core.Packets.G2C;
 
 public class InstantGamePacketWireFormatTests
 {
+    [Test]
+    public async Task ArenaRewardNotificationUsesCapturedMailTypeAndUnreadStatus()
+    {
+        var mail = new BaseMail
+        {
+            Id = 53332272,
+            MailType = MailType.BattlefieldReward,
+            Title = "title",
+            ReceiverName = "Participant",
+            Header = { SenderName = ".battlefieldreward", Status = MailStatus.Unread, Attachments = 1 }
+        };
+        var packet = new SCGotMailPacket(mail.Header, new CountUnreadMail(), false);
+        var stream = new PacketStream(packet.Write(new PacketStream()).GetBytes());
+
+        await Assert.That(stream.ReadInt64()).IsEqualTo(mail.Id);
+        await Assert.That(stream.ReadByte()).IsEqualTo((byte)45);
+        await Assert.That(stream.ReadByte()).IsEqualTo((byte)1);
+        await Assert.That(stream.ReadString()).IsEqualTo("title");
+        await Assert.That(stream.ReadString()).IsEqualTo(".battlefieldreward");
+        await Assert.That(stream.ReadByte()).IsEqualTo((byte)1);
+    }
+
     [Test]
     public async Task Applied_WritesMatchBeforeResult()
     {

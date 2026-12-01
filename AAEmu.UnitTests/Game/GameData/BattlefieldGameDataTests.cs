@@ -31,6 +31,16 @@ public class BattlefieldGameDataTests
         await Assert.That(battlefields.GetBattlefield(13).PickBuffIds.Count).IsEqualTo(0);
     }
 
+    [Test]
+    public async Task SoloArenaParticipationRewardsUseTheSharedFirstPlaceItem()
+    {
+        var battlefields = LoadBattlefields();
+
+        await Assert.That(battlefields.GetBattlefield(7).ParticipationRewardItemId).IsEqualTo(9001254u);
+        await Assert.That(battlefields.GetBattlefield(13).ParticipationRewardItemId).IsEqualTo(9001254u);
+        await Assert.That(battlefields.GetBattlefield(11).ParticipationRewardItemId).IsEqualTo(0u);
+    }
+
     private static BattlefieldGameData LoadBattlefields()
     {
         var settings = new SqliteConnectionStringBuilder

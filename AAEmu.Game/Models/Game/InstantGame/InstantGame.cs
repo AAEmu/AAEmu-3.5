@@ -6,6 +6,7 @@ using AAEmu.Game.Core.Network.Game;
 using AAEmu.Game.Core.Packets.G2C;
 using AAEmu.Game.Models.Game.Char;
 using AAEmu.Game.Models.Game.InstantGame.Static;
+using AAEmu.Game.Models.Game.Mails;
 using AAEmu.Game.Models.Game.Skills;
 using AAEmu.Game.Models.Game.Units;
 using AAEmu.Game.Models.Game.World;
@@ -288,6 +289,34 @@ public partial class InstantGame
             foreach (var member in _members.Values)
                 RemoveMatchEffects(member);
         After(TimeSpan.FromMinutes(_battlefield.RuleSet.TimeEnding), DestroyInstantGame);
+
+        if (_battlefield.ParticipationRewardItemId is > 0 and var rewardId)
+            foreach (var character in _players.ToArray())
+                if (_members.TryGetValue(character, out var member) && member.Corps.State is VictoryState.Win or VictoryState.Lose)
+                    SendParticipationReward(character, rewardId);
+    }
+
+    private static void SendParticipationReward(Character character, uint rewardId)
+    {
+        var now = DateTime.UtcNow;
+        var mail = new BaseMail
+        {
+            MailType = MailType.BattlefieldReward,
+            Title = "title",
+            ReceiverName = character.Name,
+            Header = { ReceiverId = character.Id, SenderName = ".battlefieldreward", Status = MailStatus.Unread },
+            Body = { Text = "body", SendDate = now, RecvDate = now }
+        };
+
+        try
+        {
+            if (!mail.SendWithItem(character.Inventory.MailAttachments, rewardId, 1))
+                _log.Warn("Could not send battlefield reward {0} to character {1}", rewardId, character.Id);
+        }
+        catch (Exception exception)
+        {
+            _log.Error(exception, "Could not send battlefield reward {0} to character {1}", rewardId, character.Id);
+        }
     }
 
     private static void RemoveMatchEffects(InstantGameTeamMember member)
