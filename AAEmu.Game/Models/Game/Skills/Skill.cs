@@ -113,6 +113,13 @@ public class Skill
             character.Abilities?.IsHighAbilityActive(Template.HighAbilityId, Template.AbilityId) != true)
             return SkillResult.InvalidSkill;
 
+        if (character != null && casterCaster is SkillItem && Template.TargetType == SkillTargetType.Item)
+        {
+            var result = Effects.SpecialEffects.ItemCapScale.CheckUse(character, Template, targetCaster);
+            if (result != SkillResult.Success)
+                return result;
+        }
+
         _castEffectLevel = CalculateEffectLevel(unit);
         unit.ConditionChance = true;
 

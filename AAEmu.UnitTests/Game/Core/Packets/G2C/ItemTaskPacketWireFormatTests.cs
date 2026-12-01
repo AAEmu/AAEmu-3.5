@@ -64,4 +64,15 @@ public class ItemTaskPacketWireFormatTests
 
         await Assert.That(Convert.ToHexString(payload)).IsEqualTo("2F00000000000000000000");
     }
+
+    [Test]
+    public async Task RefurbishmentWritesBothPreviousAndCurrentScales()
+    {
+        var packet = new SCRefurbishmentResultPacket(73676460000001, 8000569, 107, 106, 111, 111);
+        var payload = packet.Write(new PacketStream()).GetBytes();
+
+        await Assert.That(packet.TypeId).IsEqualTo((ushort)0x1F1);
+        await Assert.That(packet.Level).IsEqualTo((byte)5);
+        await Assert.That(Convert.ToHexString(payload)).IsEqualTo("0101033A230243000039147A006B006A006F006F00");
+    }
 }

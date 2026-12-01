@@ -57,6 +57,7 @@ public class ItemManager(ISkillManager skillManager, IItemIdManager itemIdManage
     private Dictionary<uint, ItemSocketChance> _socketChance;
     private Dictionary<uint, List<BonusTemplate>> _itemUnitModifiers;
     private Dictionary<uint, ItemCapScale> _itemCapScales;
+    private HashSet<uint> _itemCapScaleForbids = [];
 
     // Loot related
     private Dictionary<uint, List<LootPackDroppingNpc>> _lootPackDroppingNpc;
@@ -210,6 +211,8 @@ public class ItemManager(ISkillManager skillManager, IItemIdManager itemIdManage
     {
         return _itemCapScales.GetValueOrDefault(skillId);
     }
+
+    internal bool IsCapScaleForbidden(uint itemTemplateId) => _itemCapScaleForbids.Contains(itemTemplateId);
 
     internal int DeathDurabilityLossRatio => _config.DeathDurabilityLossRatio;
 
@@ -1254,6 +1257,18 @@ public class ItemManager(ISkillManager skillManager, IItemIdManager itemIdManage
 
                         _itemCapScales.TryAdd(template.SkillId, template);
                     }
+                }
+            }
+
+            using (var command = connection.CreateCommand())
+            {
+                command.CommandText = "SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'item_cap_scale_forbids'";
+                if (command.ExecuteScalar() != null)
+                {
+                    command.CommandText = "SELECT item_id FROM item_cap_scale_forbids";
+                    using var reader = command.ExecuteReader();
+                    while (reader.Read())
+                        _itemCapScaleForbids.Add((uint)reader.GetInt64(0));
                 }
             }
 
