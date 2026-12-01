@@ -73,6 +73,51 @@ public class InventoryTests
     }
 
     [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task SkillReagentsReportTheRemovedStackAndConsumedCount(bool usePreferredItem)
+    {
+        var character = new Character(null) { Id = 111 };
+        var bag = new ItemContainer(character.Id, SlotType.Inventory, false, character) { Owner = character };
+        character.Inventory = CreateInventory(bag);
+        var template = SetTemplate(39320, 100);
+        var item = new ItemMock(1, template) { Count = 2 };
+        PutItemInContainer(bag, item, SlotType.Inventory, 6);
+        ItemManager.Instance.AddItem(item);
+        EncryptionManager.Instance.Load();
+        var session = new CapturingSession();
+        character.Connection = new GameConnection(session) { ActiveChar = character, AccountId = 1 };
+
+        var questSingleton = typeof(AAEmu.Commons.Utils.Singleton<QuestManager>)
+            .GetField("s_instance", BindingFlags.Static | BindingFlags.NonPublic)!;
+        var previousQuestManager = questSingleton.GetValue(null);
+        int consumed;
+        try
+        {
+            SetSingleton(new QuestManager(null, null));
+            consumed = bag.ConsumeItem(ItemTaskType.SkillReagents, item.TemplateId, 2, usePreferredItem ? item : null);
+        }
+        finally
+        {
+            questSingleton.SetValue(null, previousQuestManager);
+        }
+
+        await Assert.That(consumed).IsEqualTo(2);
+        await Assert.That(bag.GetItemBySlot(6)).IsNull();
+        await Assert.That(session.SendCount).IsEqualTo(1);
+        var response = new PacketStream(EncryptionManager.Instance.StoCEncrypt(session.Response[4..])[2..]);
+        await Assert.That(response.ReadUInt16()).IsEqualTo((ushort)0x024);
+        await Assert.That(response.ReadByte()).IsEqualTo((byte)39);
+        await Assert.That(response.ReadByte()).IsEqualTo((byte)1);
+        await Assert.That(response.ReadByte()).IsEqualTo((byte)7);
+        await Assert.That(response.ReadByte()).IsEqualTo((byte)2);
+        await Assert.That(response.ReadByte()).IsEqualTo((byte)SlotType.Inventory);
+        await Assert.That(response.ReadByte()).IsEqualTo((byte)6);
+        await Assert.That(response.ReadUInt64()).IsEqualTo(item.Id);
+        await Assert.That(response.ReadInt32()).IsEqualTo(2);
+    }
+
+    [Test]
     public async Task ConcurrentExactConsumptionOnlyChargesOneCallerWhenTheStackCoversOneRequest()
     {
         var container = new ItemContainer(0, SlotType.Inventory, false, null);
@@ -191,11 +236,16 @@ public class InventoryTests
     private sealed class CapturingSession : ISession
     {
         public byte[] Response { get; private set; }
+        public int SendCount { get; private set; }
         public uint SessionId => 1;
         public IPAddress Ip => IPAddress.Loopback;
         public Socket Socket => throw new NotSupportedException();
 
-        public void SendPacket(byte[] packet) => Response = packet;
+        public void SendPacket(byte[] packet)
+        {
+            Response = packet;
+            SendCount++;
+        }
         public void AddAttribute(string name, object attribute) => throw new NotSupportedException();
         public object GetAttribute(string name) => throw new NotSupportedException();
         public void ClearAttribute(string name) => throw new NotSupportedException();

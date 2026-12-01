@@ -676,21 +676,8 @@ public partial class ItemContainer
                 return 0;
             }
 
-            var toRemove = Math.Min(preferredItem.Count, amountToConsume);
-            preferredItem.Count -= toRemove;
+            var toRemove = ConsumeFromStack(preferredItem, true);
             amountToConsume -= toRemove;
-
-            if (preferredItem.Count > 0)
-            {
-                itemTasks.Add(new ItemCountUpdate(preferredItem, -toRemove));
-            }
-            else
-            {
-                RemoveItem(taskType, preferredItem, true); // Normally, this can never fail
-            }
-
-            Owner?.Inventory.OnConsumedItem(preferredItem, toRemove);
-
             totalConsumed += toRemove;
         }
 
@@ -698,22 +685,10 @@ public partial class ItemContainer
         if (amountToConsume > 0)
         {
             foundItems.Sort((a, b) => a.Slot.CompareTo(b.Slot));
-            foreach (var i in foundItems)
+            foreach (var item in foundItems)
             {
-                var toRemove = Math.Min(i.Count, amountToConsume);
-                i.Count -= toRemove;
+                var toRemove = ConsumeFromStack(item, false);
                 amountToConsume -= toRemove;
-
-                if (i.Count > 0)
-                {
-                    Owner?.Inventory.OnConsumedItem(i, toRemove);
-                    itemTasks.Add(new ItemCountUpdate(i, -toRemove));
-                }
-                else
-                {
-                    RemoveItem(taskType, i, true); // Normally, this can never fail
-                }
-
                 totalConsumed += toRemove;
                 if (amountToConsume <= 0)
                 {
@@ -723,13 +698,39 @@ public partial class ItemContainer
         }
 
         // We use Invalid when doing internals, don't send to client
-        if (taskType != ItemTaskType.Invalid)
+        if (taskType != ItemTaskType.Invalid && (taskType != ItemTaskType.SkillReagents || itemTasks.Count > 0))
         {
             Owner?.SendPacket(new SCItemTaskSuccessPacket(taskType, itemTasks, []));
         }
 
         UpdateFreeSlotCount();
         return totalConsumed;
+
+        int ConsumeFromStack(Item item, bool preferred)
+        {
+            var toRemove = Math.Min(item.Count, amountToConsume);
+            if (taskType == ItemTaskType.SkillReagents && toRemove == item.Count)
+            {
+                var removal = new ItemRemove(item);
+                if (!RemoveItem(ItemTaskType.Invalid, item, true))
+                    return 0;
+
+                item.Count = 0;
+                Owner?.SendPacket(new SCItemTaskSuccessPacket(taskType, removal, []));
+                return toRemove;
+            }
+
+            item.Count -= toRemove;
+            if (item.Count > 0)
+                itemTasks.Add(new ItemCountUpdate(item, -toRemove));
+            else
+                RemoveItem(taskType, item, true);
+
+            if (preferred || item.Count > 0)
+                Owner?.Inventory.OnConsumedItem(item, toRemove);
+
+            return toRemove;
+        }
     }
 
     /// <summary>
