@@ -101,31 +101,31 @@ public class ChatManager : Singleton<ChatManager>, IChatManager
     {
         var res = 0;
         foreach (var c in ZoneChannels)
-            if (c.Value.Members.Count <= 0)
+            if (c.Value.MemberCount == 0)
             {
                 ZoneChannels.TryRemove(c.Key, out _);
                 res++;
             }
         foreach (var c in PartyChannels)
-            if (c.Value.Members.Count <= 0)
+            if (c.Value.MemberCount == 0)
             {
                 PartyChannels.TryRemove(c.Key, out _);
                 res++;
             }
         foreach (var c in RaidChannels)
-            if (c.Value.Members.Count <= 0)
+            if (c.Value.MemberCount == 0)
             {
                 RaidChannels.TryRemove(c.Key, out _);
                 res++;
             }
         foreach (var c in GuildChannels)
-            if (c.Value.Members.Count <= 0)
+            if (c.Value.MemberCount == 0)
             {
                 GuildChannels.TryRemove(c.Key, out _);
                 res++;
             }
         foreach (var c in FamilyChannels)
-            if (c.Value.Members.Count <= 0)
+            if (c.Value.MemberCount == 0)
             {
                 FamilyChannels.TryRemove(c.Key, out _);
                 res++;

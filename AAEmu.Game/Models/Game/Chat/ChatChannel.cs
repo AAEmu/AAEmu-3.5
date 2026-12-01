@@ -7,6 +7,9 @@ namespace AAEmu.Game.Models.Game.Chat;
 
 public class ChatChannel
 {
+    private readonly Lock _membersLock = new();
+    private readonly List<Character> _members = [];
+
     /// <summary>
     /// Chat channel type
     /// </summary>
@@ -23,9 +26,14 @@ public class ChatChannel
     public FactionsEnum Faction { get; init; } = 0;
 
     /// <summary>
-    /// Current members in this channel
+    /// Snapshot of the current members in this channel
     /// </summary>
-    public List<Character> Members { get; set; } = [];
+    public IReadOnlyList<Character> Members => SnapshotMembers();
+
+    public int MemberCount
+    {
+        get { lock (_membersLock) return _members.Count; }
+    }
 
     /// <summary>
     /// Internal Id
@@ -47,11 +55,13 @@ public class ChatChannel
         if (character == null)
             return false;
 
-        if (Members.Contains(character))
-            return false;
+        lock (_membersLock)
+        {
+            if (_members.Contains(character))
+                return false;
+            _members.Add(character);
+        }
 
-        // character.SendMessage(ChatType.System, "ChatManager.JoinChannel {0} - {1} - {2}", chatType, internalId, internalName);
-        Members.Add(character);
         character.SendPacket(new SCJoinedChatChannelPacket(ChatType, SubType, Faction));
 
         return true;
@@ -67,13 +77,14 @@ public class ChatChannel
         if (character == null)
             return false;
 
-        // character.SendMessage(ChatType.System, "ChatManager.LeaveChannel {0} - {1} - {2}", chatType, internalId, internalName);
-        if (Members.Remove(character))
+        lock (_membersLock)
         {
-            character.SendPacket(new SCLeavedChatChannelPacket(ChatType, SubType, Faction));
-            return true;
+            if (!_members.Remove(character))
+                return false;
         }
-        return false;
+
+        character.SendPacket(new SCLeavedChatChannelPacket(ChatType, SubType, Faction));
+        return true;
     }
 
     /// <summary>
@@ -86,13 +97,10 @@ public class ChatChannel
     /// <returns>Number of members the message was sent to</returns>
     public int SendMessage(Character origin, string msg, int ability = 0, byte languageType = 0)
     {
-        var res = 0;
-        foreach (var m in Members)
-        {
-            m.SendPacket(new SCChatMessagePacket(ChatType, origin ?? m, msg, ability, languageType));
-            res++;
-        }
-        return res;
+        var members = SnapshotMembers();
+        foreach (var member in members)
+            member.SendPacket(new SCChatMessagePacket(ChatType, origin ?? member, msg, ability, languageType));
+        return members.Length;
     }
 
     /// <summary>
@@ -102,12 +110,16 @@ public class ChatChannel
     /// <returns>Number of members the packet was sent to</returns>
     public int SendPacket(GamePacket packet)
     {
-        var res = 0;
-        foreach (var m in Members)
-        {
-            m.SendPacket(packet);
-            res++;
-        }
-        return res;
+        var members = SnapshotMembers();
+        foreach (var member in members)
+            member.SendPacket(packet);
+        return members.Length;
+    }
+
+    private Character[] SnapshotMembers()
+    {
+        // A send may synchronously disconnect a recipient and remove it from this channel.
+        lock (_membersLock)
+            return [.. _members];
     }
 }
