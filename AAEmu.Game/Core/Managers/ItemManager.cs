@@ -1238,6 +1238,7 @@ public class ItemManager(ISkillManager skillManager, IItemIdManager itemIdManage
                 }
             }
 
+            var capScalesById = new Dictionary<uint, ItemCapScale>();
             using (var command = connection.CreateCommand())
             {
                 command.CommandText = "SELECT * FROM item_cap_scales";
@@ -1255,7 +1256,26 @@ public class ItemManager(ISkillManager skillManager, IItemIdManager itemIdManage
                             ScaleMax = reader.GetInt32("scale_max")
                         };
 
-                        _itemCapScales.TryAdd(template.SkillId, template);
+                        if (_itemCapScales.TryAdd(template.SkillId, template))
+                            capScalesById.TryAdd(template.Id, template);
+                    }
+                }
+            }
+
+            using (var command = connection.CreateCommand())
+            {
+                command.CommandText = "SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'item_cap_scale_random_rates'";
+                if (command.ExecuteScalar() != null)
+                {
+                    command.CommandText = """
+                        SELECT cap_scale_id, cap_scale_value, scale_random_rate
+                        FROM item_cap_scale_random_rates ORDER BY id
+                        """;
+                    using var reader = command.ExecuteReader();
+                    while (reader.Read())
+                    {
+                        if (capScalesById.TryGetValue((uint)reader.GetInt64(0), out var scale))
+                            scale.AddWeightedValue(reader.GetInt32(1), reader.GetInt32(2));
                     }
                 }
             }

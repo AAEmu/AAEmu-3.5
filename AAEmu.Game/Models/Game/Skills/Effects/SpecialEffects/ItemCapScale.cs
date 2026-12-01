@@ -74,8 +74,8 @@ public class ItemCapScale : SpecialEffectAction
 
         var oldPhysical = equipItem.TemperPhysical;
         var oldMagical = equipItem.TemperMagical;
-        var physicalScale = (ushort)Random.Shared.Next(scale.ScaleMin, scale.ScaleMax);
-        var magicalScale = (ushort)Random.Shared.Next(scale.ScaleMin, scale.ScaleMax);
+        var physicalScale = scale.Roll(Random.Shared);
+        var magicalScale = scale.Roll(Random.Shared);
 
         equipItem.TemperPhysical = physicalScale;
         equipItem.TemperMagical = magicalScale;
