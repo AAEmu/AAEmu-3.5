@@ -17,6 +17,35 @@ namespace AAEmu.UnitTests.Game.Core.Managers;
 public class ItemManagerTests
 {
     [Test]
+    public async Task CharacterContainerLookupWaitsForPersistentContainerChanges()
+    {
+        var manager = CreateItemManager();
+        var container = new ItemContainer(111, SlotType.Inventory, false, null) { ContainerId = 123 };
+        var containers = new Dictionary<ulong, ItemContainer> { [container.ContainerId] = container };
+        SetPrivateField(manager, "_allPersistentContainers", containers);
+        using var started = new ManualResetEventSlim();
+        ItemContainer found = null;
+        var lookup = new Thread(() =>
+        {
+            started.Set();
+            found = manager.GetItemContainerForCharacter(111, SlotType.Inventory, null, 0);
+        }) { IsBackground = true };
+        var timeout = TimeSpan.FromSeconds(5);
+        bool completedDuringMutation;
+        lock (containers)
+        {
+            lookup.Start();
+            if (!started.Wait(timeout))
+                throw new TimeoutException("The character lookup thread did not start.");
+            completedDuringMutation = lookup.Join(TimeSpan.FromMilliseconds(250));
+        }
+
+        await Assert.That(lookup.Join(timeout)).IsTrue();
+        await Assert.That(completedDuringMutation).IsFalse();
+        await Assert.That(found).IsSameReferenceAs(container);
+    }
+
+    [Test]
     [NotInParallel]
     public async Task Load_IdenticalEnchantingGemRows_LoadsRuneTemplate()
     {
