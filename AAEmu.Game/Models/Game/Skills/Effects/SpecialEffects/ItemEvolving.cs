@@ -18,7 +18,21 @@ public class ItemEvolving : SpecialEffectAction
         int value3,
         int value4)
     {
-        // TODO ...
-        if (caster is Character) { Logger.Debug("Special effects: ItemEvolving value1 {0}, value2 {1}, value3 {2}, value4 {3}", value1, value2, value3, value4); }
+        if (caster is not Character owner || targetObj is not SkillCastItemTarget equipment ||
+            skillObject is not SkillObjectItemEvolvingSupport { ChangeIndex: -1, AutoUseAaPoint: false } support ||
+            owner.Inventory?.Bag is not { } bag)
+        {
+            skill.Cancelled = true;
+            if (caster is Character character)
+                character.SendErrorMessage(ErrorMessageType.BagInvalidItem);
+            return;
+        }
+
+        var result = bag.EvolveEquipment(owner, equipment.Id, support.FirstMaterialId, support.SecondMaterialId);
+        if (result != ErrorMessageType.NoErrorMessage)
+        {
+            skill.Cancelled = true;
+            owner.SendErrorMessage(result);
+        }
     }
 }

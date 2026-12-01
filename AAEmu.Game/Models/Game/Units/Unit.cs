@@ -1161,6 +1161,8 @@ public class Unit : BaseUnit, IUnit
         var buffModifiers = new List<BuffModifier>();
         SkillManager.TryGetInstance(out var skills);
         BuffGameData.TryGetInstance(out var buffs);
+        ItemGameData.TryGetInstance(out var itemData);
+        var now = DateTime.UtcNow;
 
         foreach (var item in Equipment.Items)
         {
@@ -1173,10 +1175,23 @@ public class Unit : BaseUnit, IUnit
                 bonuses.Add(new Bonus { Template = template, Value = template.Value });
             AddItemModifiers(item.TemplateId);
 
-            // Mods from equipped Gems
-            foreach (var gem in ei.GemIds)
+            var attributesEnd = EquipItem.FirstEvolvedAttributeSlot + ei.EvolvedAttributeGroupIds.Length;
+            for (var index = 0; index < ei.GemIds.Length; index++)
+            {
+                var gem = ei.GemIds[index];
+                if (index >= EquipItem.FirstEvolvedAttributeSlot && index < attributesEnd &&
+                    itemData != null && itemData.TryGetSynthesisAttribute(ei, gem, out var attribute))
+                {
+                    if (ei.HasActiveRandomAttributes(now))
+                    {
+                        var template = new BonusTemplate { Attribute = attribute.Id, ModifierType = attribute.Type, Value = attribute.Value };
+                        bonuses.Add(new Bonus { Template = template, Value = template.Value });
+                    }
+                    continue;
+                }
                 foreach (var template in ItemManager.Instance.GetUnitModifiers(gem))
                     bonuses.Add(new Bonus { Template = template, Value = template.Value });
+            }
             foreach (var gem in ei.SocketGemIds)
                 if (gem != 0)
                     AddItemModifiers(gem);

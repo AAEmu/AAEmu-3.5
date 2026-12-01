@@ -60,14 +60,14 @@ public partial class ItemContainer
             foreach (var (stack, count) in consumed)
             {
                 if (stack.Count == count)
-                    RemoveLookConversionItem(stack, clientTasks, removed);
+                    RemoveCommittedBagItem(stack, new ItemRemoveSlot(stack), clientTasks, removed);
                 else
                 {
                     stack.Count -= count;
                     clientTasks.Add(new ItemCountUpdate(stack, -count));
                 }
             }
-            RemoveLookConversionItem(donor, clientTasks, removed);
+            RemoveCommittedBagItem(donor, new ItemRemoveSlot(donor), clientTasks, removed);
             consumed.Add((donor, 1));
             if (target is Backpack glider)
                 glider.ChangeGliderAppearance(image);
@@ -79,6 +79,16 @@ public partial class ItemContainer
             UpdateFreeSlotCount();
         }
 
+        NotifyBagConsumption(owner, consumed, removed);
+        if (target is Backpack)
+            owner.SendPacket(new SCItemDetailUpdatedPacket(target));
+        owner.SendPacket(new SCItemTaskSuccessPacket(ItemTaskType.ConvertItemLook, clientTasks, []));
+        return ErrorMessageType.NoErrorMessage;
+    }
+
+    private void NotifyBagConsumption(Character owner, List<(Item Item, int Count)> consumed,
+        List<(Item Item, byte PreviousSlot, GamePacket ExpirationSync)> removed)
+    {
         foreach (var (_, _, expirationSync) in removed)
         {
             if (expirationSync != null)
@@ -88,19 +98,15 @@ public partial class ItemContainer
             Owner?.Inventory.OnConsumedItem(item, count);
         foreach (var (item, previousSlot, _) in removed)
             OnLeaveContainer(item, null, previousSlot);
-        if (target is Backpack)
-            owner.SendPacket(new SCItemDetailUpdatedPacket(target));
-        owner.SendPacket(new SCItemTaskSuccessPacket(ItemTaskType.ConvertItemLook, clientTasks, []));
-        return ErrorMessageType.NoErrorMessage;
     }
 
     private bool IsCurrentBagSlot(Item item) => item is { Slot: >= 0, SlotType: SlotType.Inventory, Count: > 0 } &&
         item.HoldingContainer == this && ReferenceEquals(GetItemBySlot(item.Slot), item);
 
-    private void RemoveLookConversionItem(Item item, List<ItemTask> clientTasks,
+    private void RemoveCommittedBagItem(Item item, ItemTask task, List<ItemTask> clientTasks,
         List<(Item Item, byte PreviousSlot, GamePacket ExpirationSync)> removed)
     {
-        clientTasks.Add(new ItemRemoveSlot(item));
+        clientTasks.Add(task);
         removed.Add((item, (byte)item.Slot, PrepareItemRemovalExpirationSync(item)));
         Items.Remove(item);
         item.HoldingContainer = null;

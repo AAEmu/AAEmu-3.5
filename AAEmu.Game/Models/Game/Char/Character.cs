@@ -1529,23 +1529,29 @@ public partial class Character : Unit, ICharacter
     public bool ChangeMoney(SlotType typeFrom, SlotType typeTo, int amount, ItemTaskType itemTaskType = ItemTaskType.DepositMoney)
     {
         var itemTasks = new List<ItemTask>();
+        if (!TryChangeMoney(typeFrom, typeTo, amount, itemTasks))
+        {
+            SendErrorMessage(ErrorMessageType.NotEnoughMoney);
+            return false;
+        }
+
+        SendPacket(new SCItemTaskSuccessPacket(itemTaskType, itemTasks, []));
+        return true;
+    }
+
+    internal bool TryChangeMoney(SlotType typeFrom, SlotType typeTo, int amount, List<ItemTask> itemTasks)
+    {
         switch (typeFrom)
         {
             case SlotType.Inventory:
                 if (amount > Money)
-                {
-                    SendErrorMessage(ErrorMessageType.NotEnoughMoney);
                     return false;
-                }
                 Money -= amount;
                 itemTasks.Add(new MoneyChange(-amount));
                 break;
             case SlotType.Bank:
                 if (amount > Money2)
-                {
-                    SendErrorMessage(ErrorMessageType.NotEnoughMoney);
                     return false;
-                }
                 Money2 -= amount;
                 itemTasks.Add(new MoneyChangeBank(-amount));
                 break;
@@ -1561,7 +1567,6 @@ public partial class Character : Unit, ICharacter
                 itemTasks.Add(new MoneyChangeBank(amount));
                 break;
         }
-        SendPacket(new SCItemTaskSuccessPacket(itemTaskType, itemTasks, []));
         return true;
     }
 

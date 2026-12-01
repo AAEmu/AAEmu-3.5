@@ -144,7 +144,7 @@ public static class SCOffsets
     public const ushort SCEnchantMagicalResultPacket = 0x121;
     public const ushort SCRefurbishmentResultPacket = 0x1F1;
     public const ushort SCItemSmeltingResultPacket = 0x08F;
-    public const ushort SCSocketingResult2Packet = 0x131;
+    public const ushort SCItemEvolvingPacket = 0x131;
     public const ushort SCSkillStartedPacket = 0x1DB; // off_39D14978
     public const ushort SCSkillFiredPacket = 0x11B; // off_39D14984
     public const ushort SCSkillEndedPacket = 0x1BC;

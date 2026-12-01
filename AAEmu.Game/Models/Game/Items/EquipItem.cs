@@ -23,6 +23,18 @@ public class EquipItem : Item
         }
     }
 
+    internal const int FirstEvolvedAttributeSlot = 13;
+
+    internal Span<uint> EvolvedAttributeGroupIds
+    {
+        get
+        {
+            const int count = 5;
+            var start = FirstEvolvedAttributeSlot;
+            return GemIds.Length <= start ? [] : GemIds.AsSpan(start, Math.Min(count, GemIds.Length - start));
+        }
+    }
+
     public uint RemainingExperience { get; set; }
     public uint LunaStone { get; set; }
 
@@ -129,8 +141,6 @@ public class EquipItem : Item
 
     public override void WriteDetails(PacketStream stream)
     {
-        NormalizeSynthesisExperienceForSerialization();
-
         stream.Write(Durability);     // durability
         stream.Write(ChargeCount);    // chargeCount
         stream.Write(ChargeTime);     // chargeTime
@@ -195,8 +205,6 @@ public class EquipItem : Item
     // используется при ремонте и улучшении предметов
     public override void WriteAdditionalDetails(PacketStream stream)
     {
-        NormalizeSynthesisExperienceForSerialization();
-
         GemIds[0] = ImageItemTemplateId;
         stream.Write(GemIds[0]);   // for transformation, Can modify the appearance, TemplateId предмета для внешнего вида
         stream.Write(Durability);  // durability
@@ -240,26 +248,6 @@ public class EquipItem : Item
             return DateTime.MinValue;
 
         return DateTimeOffset.FromUnixTimeSeconds(Math.Min(seconds, DateTimeOffset.MaxValue.ToUnixTimeSeconds())).UtcDateTime;
-    }
-
-    private void NormalizeSynthesisExperienceForSerialization()
-    {
-        if (Template is not EquipItemTemplate equipTemplate)
-            return;
-
-        var categoryId = equipTemplate.ItemRndAttrCategoryId;
-
-        // TODO будет исправлено в будущем, когда будет добавлена поддержка синтеза и категории для предметов
-
-        //if (categoryId <= 0 || ItemGameData.Instance.GetItemRndAttrCategory(categoryId) == null)
-        //    return;
-
-        //if (!ItemGameData.Instance.IsValidSynthesisGrade(categoryId, Grade))
-        //    return;
-
-        int rawExp = RemainingExperience > int.MaxValue ? int.MaxValue : (int)RemainingExperience;
-        //var normalizedExp = ItemGameData.Instance.NormalizeCumulativeSynthesisExperience(rawExp, categoryId, Grade);
-        //RemainingExperience = (uint)normalizedExp;
     }
 
     /// <summary>

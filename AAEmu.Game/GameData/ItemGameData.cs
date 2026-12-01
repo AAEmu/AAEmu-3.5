@@ -9,7 +9,7 @@ using Microsoft.Data.Sqlite;
 namespace AAEmu.Game.GameData;
 
 [GameData]
-public class ItemGameData : Singleton<ItemGameData>, IGameDataLoader
+public partial class ItemGameData : Singleton<ItemGameData>, IGameDataLoader
 {
     private Dictionary<uint, Dictionary<byte, uint>> _itemGradeBuffs;
 
@@ -45,6 +45,7 @@ public class ItemGameData : Singleton<ItemGameData>, IGameDataLoader
                 }
             }
         }
+        LoadSynthesis(connection);
     }
 
     public void PostLoad()
