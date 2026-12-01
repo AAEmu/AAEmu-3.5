@@ -13,6 +13,7 @@ public enum SkillObjectType
     Unk5 = 5,
     Unk6 = 6,
     ItemGradeEnchantingSupport = 7,
+    ItemEvolvingSupport = 9,
     SpecialAbility = 18
 }
 
@@ -66,6 +67,9 @@ public class SkillObject : PacketMarshaler
                 break;
             case SkillObjectType.ItemGradeEnchantingSupport:
                 obj = new SkillObjectItemGradeEnchantingSupport();
+                break;
+            case SkillObjectType.ItemEvolvingSupport:
+                obj = new SkillObjectItemEvolvingSupport();
                 break;
             case SkillObjectType.SpecialAbility:
                 obj = new SkillObjectSpecialAbility();
@@ -240,6 +244,37 @@ public class SkillObjectItemGradeEnchantingSupport : SkillObject
         base.Write(stream);
         stream.Write(Id);
         stream.Write(SupportItemId);
+        stream.Write(AutoUseAaPoint);
+        return stream;
+    }
+}
+
+public sealed class SkillObjectItemEvolvingSupport : SkillObject
+{
+    public ulong FirstMaterialId { get; set; }
+    public ulong SecondMaterialId { get; set; }
+    public int ChangeIndex { get; set; }
+    public bool AutoUseAaPoint { get; set; }
+
+    public SkillObjectItemEvolvingSupport()
+    {
+        Flag = SkillObjectType.ItemEvolvingSupport;
+    }
+
+    public override void Read(PacketStream stream)
+    {
+        FirstMaterialId = stream.ReadUInt64();
+        SecondMaterialId = stream.ReadUInt64();
+        ChangeIndex = stream.ReadInt32();
+        AutoUseAaPoint = stream.ReadBoolean();
+    }
+
+    public override PacketStream Write(PacketStream stream)
+    {
+        base.Write(stream);
+        stream.Write(FirstMaterialId);
+        stream.Write(SecondMaterialId);
+        stream.Write(ChangeIndex);
         stream.Write(AutoUseAaPoint);
         return stream;
     }
