@@ -130,26 +130,24 @@ public partial class InstantGame
 
     public void OnEnterWorld(Character character, ulong qualifierId)
     {
-        var corps = _characterCorps[character];
-        character.SendPacket(new SCInstantGameJoinedPacket(_zoneInstanceId, corps, _battlefield.RuleSet));
+        bool ready;
+        lock (_members)
+        {
+            if (_members.ContainsKey(character) || !_characterCorps.TryGetValue(character, out var corps))
+                return;
 
-        if (corps == InstantCorps.Corps1)
-            character.SetFaction((FactionsEnum)_battlefield.RuleSet.Corps1FactionId);
-        else
-            character.SetFaction((FactionsEnum)_battlefield.RuleSet.Corps2FactionId);
+            var result = corps == InstantCorps.Corps1 ? _corps1Result : _corps2Result;
+            character.SendPacket(new SCInstantGameJoinedPacket(_zoneInstanceId, corps, _battlefield.RuleSet));
+            character.SetFaction((FactionsEnum)result.FactionId);
+            character.Events.OnKill += OnKill;
 
-        character.Events.OnKill += OnKill;
+            var member = new InstantGameTeamMember { Character = character, Corps = result };
+            _members.Add(character, member);
+            result.Members.Add(member);
+            ready = _members.Count == _battlefield.RuleSet.CorpsSize * 2;
+        }
 
-        var member = new InstantGameTeamMember { Character = character };
-        _members.Add(character, member);
-
-        var result = corps == InstantCorps.Corps1 ? _corps1Result : _corps2Result;
-        result.Members.Add(member);
-        member.Corps = result;
-
-        // TODO: This can be done better.
-        // TODO: Game expire after 60 seconds if not enough players
-        if (_members.Count == _battlefield.RuleSet.CorpsSize * 2)
+        if (ready)
             Start();
     }
 
