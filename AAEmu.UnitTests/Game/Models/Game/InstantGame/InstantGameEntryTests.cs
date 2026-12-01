@@ -88,6 +88,40 @@ public class InstantGameEntryTests
         }
     }
 
+    [Test]
+    public async Task DisconnectedParticipantIsRemovedFromTheArenaAndItsTeam()
+    {
+        const FactionsEnum factionId = FactionsEnum.RedTeam;
+        var faction = new SystemFaction { Id = factionId };
+        var character = new Character(null) { Faction = faction, FactionName = "Original" };
+        var game = (RuntimeInstantGame)RuntimeHelpers.GetUninitializedObject(typeof(RuntimeInstantGame));
+        var members = new Dictionary<Character, InstantGameTeamMember>();
+        var players = new List<Character>();
+        var team = new InstantGameTeamResult(VictoryState.Lose, (uint)factionId);
+        SetField(game, "_players", players);
+        SetField(game, "_members", members);
+        SetField(game, "_characterCorps", new Dictionary<Character, InstantCorps>());
+        SetField(game, "_corps1Result", team);
+        SetField(game, "_zoneInstanceId", new ZoneInstanceId(302, 100));
+        SetField(game, "_battlefield", new Battlefield
+        {
+            Id = 13, ZoneKey = 302, RuleSet = new GameRuleSet { Id = 30, CorpsSize = 1, Corps1FactionId = (uint)factionId }
+        });
+
+        game.AddPlayer(character, InstantCorps.Corps1);
+        game.OnEnterWorld(character, 1);
+        character.Faction = new SystemFaction { Id = FactionsEnum.BlueTeam };
+        character.FactionName = "Arena";
+        character.Events.OnDisconnect(this, new OnDisconnectArgs { Player = character });
+
+        await Assert.That(character.CurrentInstantGame).IsNull();
+        await Assert.That(players.Count).IsEqualTo(0);
+        await Assert.That(members.Count).IsEqualTo(0);
+        await Assert.That(team.Members.Count).IsEqualTo(0);
+        await Assert.That(character.Faction).IsSameReferenceAs(faction);
+        await Assert.That(character.FactionName).IsEqualTo("Original");
+    }
+
     private static (FieldInfo Field, object Previous) InstallSingleton<T>(T instance) where T : class
     {
         var field = typeof(Singleton<T>).GetField("s_instance", BindingFlags.Static | BindingFlags.NonPublic)!;

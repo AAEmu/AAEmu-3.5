@@ -83,9 +83,9 @@ public partial class InstantGame
     {
         lock (_members)
         {
-            if (_characterCorps.TryGetValue(victim, out var victimCorps))
+            if (victim.IsOnline && _characterCorps.TryGetValue(victim, out var victimCorps))
                 RestoreAtSpawn(victim, victimCorps, resurrect: true);
-            if (restoreBoth && _characterCorps.TryGetValue(killer, out var killerCorps))
+            if (restoreBoth && killer.IsOnline && _characterCorps.TryGetValue(killer, out var killerCorps))
                 RestoreAtSpawn(killer, killerCorps, resurrect: killer.IsDead);
             _restoringRound = false;
         }

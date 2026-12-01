@@ -63,9 +63,9 @@ public partial class InstantGame
 
             _players.Add(character);
             _characterCorps.Add(character, corps);
-
-            character.SendPacket(new SCInviteToInstantGamePacket(_zoneInstanceId, _battlefield.RuleSet.Id, corps, 1));
             character.CurrentInstantGame = this;
+            character.Events.OnDisconnect += OnPlayerDisconnect;
+            character.SendPacket(new SCInviteToInstantGamePacket(_zoneInstanceId, _battlefield.RuleSet.Id, corps, 1));
         }
     }
 
@@ -81,14 +81,28 @@ public partial class InstantGame
 
             _characterCorps.Remove(character);
             character.Events.OnKill -= OnKill;
+            character.Events.OnDisconnect -= OnPlayerDisconnect;
             character.CurrentInstantGame = null;
 
-            if (_round == 0 && _members.Remove(character, out var member))
-                member.Corps.Members.Remove(member);
+            if (_members.TryGetValue(character, out var member))
+            {
+                if (!character.IsOnline && character.OriginFaction is { } faction)
+                {
+                    character.Faction = faction;
+                    character.FactionName = character.OriginFactionName;
+                }
+                if (_round == 0)
+                {
+                    _members.Remove(character);
+                    member.Corps.Members.Remove(member);
+                }
+            }
 
             return true;
         }
     }
+
+    private void OnPlayerDisconnect(object sender, OnDisconnectArgs args) => RemovePlayer(args.Player);
 
     public bool IsFull
     {
@@ -178,8 +192,9 @@ public partial class InstantGame
             lock (_members)
             {
                 if (!_resultsSent)
-                    foreach (var character in _players)
-                        ResetCharacter(character);
+                    foreach (var character in _players.ToArray())
+                        if (character.IsOnline)
+                            ResetCharacter(character);
             }
         });
         After(TimeSpan.FromMinutes(_battlefield.RuleSet.TimePlaying), () =>
@@ -247,20 +262,22 @@ public partial class InstantGame
 
     public void LeaveInstantGame(Character character)
     {
-        // Warning: Null exception exists if player does not exist in the world when this is ran (Most likely from disconnecting or character select)
-
-        if (!RemovePlayer(character))
-            return;
-        character.SetFaction(character.OriginFaction.Id);
-        if (character.MainWorldPosition is not { } returnPosition)
+        lock (_members)
         {
-            _log.Warn($"Character {character.Name} ({character.Id}) does not have MainWorldPosition when leaving instant game!");
-            return;
-        }
+            if (!RemovePlayer(character) || !character.IsOnline)
+                return;
+            if (character.OriginFaction is { } faction)
+                character.SetFaction(faction.Id);
+            if (character.MainWorldPosition is not { } returnPosition)
+            {
+                _log.Warn($"Character {character.Name} ({character.Id}) does not have MainWorldPosition when leaving instant game!");
+                return;
+            }
 
-        var destination = returnPosition.World;
-        MoveCharacterToWorld(character, returnPosition.InstanceId, returnPosition.ZoneId, destination.Position, destination.Rotation);
-        character.MainWorldPosition = null;
+            var destination = returnPosition.World;
+            MoveCharacterToWorld(character, returnPosition.InstanceId, returnPosition.ZoneId, destination.Position, destination.Rotation);
+            character.MainWorldPosition = null;
+        }
     }
 
     private static void MoveCharacterToWorld(Character character, uint instanceId, uint zoneId, Vector3 position, Vector3 rotation)
@@ -297,8 +314,9 @@ public partial class InstantGame
     {
         lock (_members)
         {
-            foreach (var player in _players)
-                player.SendPacket(packet);
+            foreach (var player in _players.ToArray())
+                if (player.IsOnline)
+                    player.SendPacket(packet);
         }
     }
 }
