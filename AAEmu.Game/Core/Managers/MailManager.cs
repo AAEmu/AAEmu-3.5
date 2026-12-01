@@ -15,6 +15,7 @@ using AAEmu.Game.Models.Game.Skills;
 using AAEmu.Game.Models.Tasks.Mails;
 using MySql.Data.MySqlClient;
 using NLog;
+using System.Collections.Concurrent;
 
 namespace AAEmu.Game.Core.Managers;
 
@@ -22,10 +23,9 @@ public class MailManager(IMailIdManager mailIdManager, INameManager nameManager,
 {
     private static Logger Logger { get; } = LogManager.GetCurrentClassLogger();
 
-    public Dictionary<long, BaseMail> _allPlayerMails;
-    public Dictionary<long, BaseMail> AllPlayerMails => _allPlayerMails;
-    private List<long> _deletedMailIds = [];
-    // Unused: private object _lock = new();
+    private readonly ConcurrentDictionary<long, BaseMail> _allPlayerMails = new();
+    private readonly List<long> _deletedMailIds = [];
+    public IReadOnlyDictionary<long, BaseMail> AllPlayerMails => _allPlayerMails;
 
     public static int CostNormal { get; set; } = 50;
     public static int CostNormalAttachment { get; set; } = 30;
@@ -76,7 +76,8 @@ public class MailManager(IMailIdManager mailIdManager, INameManager nameManager,
             Logger.Trace("Send() - Assign new mail Id");
             mail.Id = GetNewMailId();
         }
-        _allPlayerMails.Add(mail.Id, mail);
+        if (!_allPlayerMails.TryAdd(mail.Id, mail))
+            return false;
         NotifyNewMailByNameIfOnline(mail, targetName);
         return true;
     }
@@ -92,11 +93,13 @@ public class MailManager(IMailIdManager mailIdManager, INameManager nameManager,
     {
         lock (_deletedMailIds)
         {
-            if (!_deletedMailIds.Contains(id))
-                _deletedMailIds.Add(id);
+            if (!_allPlayerMails.TryRemove(id, out _))
+                return false;
+
+            _deletedMailIds.Add(id);
             mailIdManager.ReleaseId((uint)id);
+            return true;
         }
-        return _allPlayerMails.Remove(id);
     }
 
     public bool DeleteMail(BaseMail mail, bool trashItems = false)
@@ -123,8 +126,8 @@ public class MailManager(IMailIdManager mailIdManager, INameManager nameManager,
     public void Load()
     {
         Logger.Info("Loading player mails ...");
-        _allPlayerMails = [];
-        _deletedMailIds = [];
+        _allPlayerMails.Clear();
+        _deletedMailIds.Clear();
 
         using (var connection = MySQL.CreateConnection())
         {
@@ -197,10 +200,7 @@ public class MailManager(IMailIdManager mailIdManager, INameManager nameManager,
                         tempMail.IsDelivered = tempMail.Body.RecvDate <= DateTime.UtcNow;
                         tempMail.IsDirty = false;
 
-                        // Remove from delete list if it's a recycled Id
-                        if (_deletedMailIds.Contains(tempMail.Id))
-                            _deletedMailIds.Remove(tempMail.Id);
-                        _allPlayerMails.Add(tempMail.Id, tempMail);
+                        _allPlayerMails.TryAdd(tempMail.Id, tempMail);
                     }
                 }
             }

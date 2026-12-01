@@ -54,13 +54,11 @@ public sealed class MailTests
         services.AddSingleton(nameManager);
         SingletonContainer.ServiceProvider = services.BuildServiceProvider();
 
-        _mailManager._allPlayerMails = [];
     }
 
     [After(Test)]
     public void Teardown()
     {
-        _mailManager._allPlayerMails = null;
         _character = null;
         _mails = null;
         _mailManager = null;
@@ -72,6 +70,30 @@ public sealed class MailTests
         typeof(Singleton<NameManager>)
             .GetField("_instance", BindingFlags.Static | BindingFlags.NonPublic)
             ?.SetValue(null, null);
+    }
+
+    [Test]
+    public async Task ParallelSystemMailWritesKeepEveryMessage()
+    {
+        const int mailCount = 512;
+        var addresses = new long[mailCount];
+        var receiverName = _character.Name.NormalizeName();
+        Parallel.For(0, mailCount, index =>
+        {
+            var mail = new BaseMail
+            {
+                MailType = MailType.SysExpress,
+                ReceiverName = receiverName,
+                Header = { ReceiverId = _character.Id },
+                Body = { RecvDate = DateTime.UtcNow.AddDays(1) }
+            };
+            if (_mailManager.Send(mail))
+                addresses[index] = mail.Id;
+        });
+
+        await Assert.That(_mailManager.AllPlayerMails.Count).IsEqualTo(mailCount);
+        foreach (var address in addresses)
+            await Assert.That(_mailManager.GetMailById(address)).IsNotNull();
     }
 
     [Test]

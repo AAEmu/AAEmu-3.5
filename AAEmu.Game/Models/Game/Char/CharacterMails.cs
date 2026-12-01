@@ -49,7 +49,7 @@ public class CharacterMails
 
     public void ReadMail(bool isSent, long id)
     {
-        if (MailManager.Instance._allPlayerMails.TryGetValue(id, out var mail))
+        if (MailManager.Instance.GetMailById(id) is { } mail)
         {
             if (mail.Header.Status == MailStatus.Unread && !isSent)
             {
@@ -133,7 +133,7 @@ public class CharacterMails
     public bool GetAttached(long mailId, bool takeMoney, bool takeItems, bool takeAllSelected, ulong specifiedItemId = 0)
     {
         var res = true;
-        if (MailManager.Instance._allPlayerMails.TryGetValue(mailId, out var thisMail))
+        if (MailManager.Instance.GetMailById(mailId) is { } thisMail)
         {
             var tookMoney = false;
             if (thisMail.MailType == MailType.AucOffSuccess && thisMail.Body.CopperCoins > 0 && takeMoney)
@@ -275,14 +275,14 @@ public class CharacterMails
 
     public void DeleteMail(long id, bool isSent)
     {
-        if (MailManager.Instance._allPlayerMails.ContainsKey(id) && !isSent)
+        if (!isSent && MailManager.Instance.GetMailById(id) is { } mail)
         {
-            if (MailManager.Instance._allPlayerMails[id].Header.Attachments <= 0)
+            if (mail.Header.Attachments <= 0)
             {
                 // ReSharper disable ConditionIsAlwaysTrueOrFalse
-                if (MailManager.Instance._allPlayerMails[id].Header.Status != MailStatus.Read)
+                if (mail.Header.Status != MailStatus.Read)
                 {
-                    UnreadMailCount.UpdateReceived(MailManager.Instance._allPlayerMails[id].MailType, -1);
+                    UnreadMailCount.UpdateReceived(mail.MailType, -1);
                     Self.SendPacket(new SCMailDeletedPacket(isSent, id, true, UnreadMailCount));
                 }
                 else
@@ -297,7 +297,7 @@ public class CharacterMails
 
     public void ReturnMail(long id)
     {
-        if (MailManager.Instance._allPlayerMails.TryGetValue(id, out var thisMail))
+        if (MailManager.Instance.GetMailById(id) is { } thisMail)
         {
             var itemSlots = new List<(SlotType slotType, byte slot)>();
             for (var i = 0; i < MailBody.MaxMailAttachments; i++)
