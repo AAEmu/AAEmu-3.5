@@ -22,4 +22,8 @@ public class GameRuleSet
 
     internal bool EndsSoloMatch(int round, int winningTeamRounds) =>
         round >= PlayRoundCount || winningTeamRounds >= VictoryRoundWinCount;
+
+    internal uint SoloDeathWaitMilliseconds(long elapsedSincePreviousRound) =>
+        (uint)Math.Clamp((long)TimePlaying * 60_000 + (long)ResurrectionDelay * 1000 -
+            Math.Max(0, elapsedSincePreviousRound), 0, uint.MaxValue);
 }

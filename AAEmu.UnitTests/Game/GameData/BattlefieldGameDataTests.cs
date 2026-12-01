@@ -29,6 +29,9 @@ public class BattlefieldGameDataTests
         await Assert.That(battlefield.RuleSet.PlayRoundCount).IsEqualTo(3);
         await Assert.That(battlefield.RuleSet.VictoryRoundWinCount).IsEqualTo(2);
         await Assert.That(battlefield.RuleSet.ResurrectionDelay).IsEqualTo(5);
+        await Assert.That(battlefield.RuleSet.SoloDeathWaitMilliseconds(0)).IsEqualTo(425_000u);
+        await Assert.That(battlefield.RuleSet.SoloDeathWaitMilliseconds(23_911)).IsEqualTo(401_089u);
+        await Assert.That(battlefield.RuleSet.SoloDeathWaitMilliseconds(425_001)).IsEqualTo(0u);
         await Assert.That(battlefield.RuleSet.EndsSoloMatch(1, 1)).IsFalse();
         await Assert.That(battlefield.RuleSet.EndsSoloMatch(2, 1)).IsFalse();
         await Assert.That(battlefield.RuleSet.EndsSoloMatch(2, 2)).IsTrue();

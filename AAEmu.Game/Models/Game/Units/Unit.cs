@@ -565,7 +565,7 @@ public class Unit : BaseUnit, IUnit
     public virtual void DoDie(BaseUnit killer, KillReason killReason) =>
         DoDie(killer, new SCUnitDeathPacket(ObjId, killReason, (Unit)killer));
 
-    protected void DoDie(BaseUnit killer, SCUnitDeathPacket deathPacket)
+    protected void DoDie(BaseUnit killer, SCUnitDeathPacket deathPacket, bool broadcastFromVictim = false)
     {
         InterruptSkills();
 
@@ -576,7 +576,7 @@ public class Unit : BaseUnit, IUnit
         ((Unit)killer).Events.OnKill(this, new OnKillArgs { Killer = (Unit)killer, Victim = this });
 
         Buffs.RemoveEffectsOnDeath();
-        killer.BroadcastPacket(deathPacket, true);
+        (broadcastFromVictim ? this : killer).BroadcastPacket(deathPacket, true);
         if (killer == this)
         {
             switch (this)

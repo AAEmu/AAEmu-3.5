@@ -119,4 +119,15 @@ public class InstantGamePacketWireFormatTests
         await Assert.That(Convert.ToHexString(body)).IsEqualTo(
             "2E0100002D010000012F002F002B0000009416000001000500466F72756D0100000001000000C8B4000000000A00447265616D647261676F01000000");
     }
+
+    [Test]
+    public async Task SoloArenaDeath_WritesBothTimersAndRoundFields()
+    {
+        var killer = new Character(null) { ObjId = 105268, Name = "Dreamdrago" };
+        var packet = SCUnitDeathPacket.ForArenaRound(105487, killer, 425_000, firstRound: true, InstantCorps.Corps1);
+        var body = packet.Write(new PacketStream()).GetBytes();
+
+        await Assert.That(Convert.ToHexString(body)).IsEqualTo(
+            "0F9C0103287C0600287C06000000000000349B010101000100000A00447265616D647261676F");
+    }
 }

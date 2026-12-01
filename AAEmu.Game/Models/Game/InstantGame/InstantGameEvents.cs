@@ -25,9 +25,20 @@ public partial class InstantGame
 
     public void OnKill(object sender, OnKillArgs args)
     {
-        if (args.Killer is not Character killer || args.Victim is not Character victim)
-            return;
+        if (!_battlefield.RuleSet.UsesSoloRounds && args.Killer is Character killer && args.Victim is Character victim)
+            ProcessKill(killer, victim, out _);
+    }
 
+    internal void TryHandleRoundDeath(Character victim, Character killer, out SCUnitDeathPacket packet)
+    {
+        packet = null;
+        if (_battlefield.RuleSet.UsesSoloRounds)
+            ProcessKill(killer, victim, out packet);
+    }
+
+    private void ProcessKill(Character killer, Character victim, out SCUnitDeathPacket packet)
+    {
+        packet = null;
         lock (_members)
         {
             if (_round == 0 || _resultsSent ||
@@ -39,8 +50,17 @@ public partial class InstantGame
 
             var rules = _battlefield.RuleSet;
             var soloRounds = rules.UsesSoloRounds;
-            if (soloRounds && (_restoringRound || Environment.TickCount64 < _roundOpensAt))
+            var now = Environment.TickCount64;
+            if (soloRounds && (_restoringRound || now < _roundOpensAt))
                 return;
+
+            if (soloRounds)
+            {
+                var elapsed = memberVictim.Deaths == 0 ? 0 : now - _lastRoundCompletedAt;
+                packet = SCUnitDeathPacket.ForArenaRound(victim.ObjId, killer, rules.SoloDeathWaitMilliseconds(elapsed),
+                    _round == 1, killerCorps);
+                _lastRoundCompletedAt = now;
+            }
 
             memberKiller.Kills++;
             memberKiller.Killstreak++;

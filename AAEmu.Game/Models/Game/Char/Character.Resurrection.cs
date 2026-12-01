@@ -9,12 +9,14 @@ public partial class Character
     private (int Hp, int Mp)? _resurrectionOffer;
     private bool _resurrectionInProgress;
     private bool _deathInProgress;
+    private bool _arenaAutoResurrection;
+    private bool ArenaControlsResurrection => _arenaAutoResurrection && CurrentInstantGame != null;
 
     internal void OfferResurrection(SkillCaster source, int hpPercent, int mpPercent)
     {
         lock (_resurrectionLock)
         {
-            if (!IsDead || _resurrectionInProgress)
+            if (!IsDead || _resurrectionInProgress || ArenaControlsResurrection)
                 return;
 
             _resurrectionOffer = (Math.Clamp(hpPercent, 0, 100), Math.Clamp(mpPercent, 0, 100));
@@ -27,7 +29,7 @@ public partial class Character
         recovery = default;
         lock (_resurrectionLock)
         {
-            if (!IsDead || _deathInProgress || _resurrectionInProgress)
+            if (!IsDead || _deathInProgress || _resurrectionInProgress || ArenaControlsResurrection)
                 return false;
             if (!inPlace && RezWaitDuration > 0 &&
                 DateTime.UtcNow - DeadTime < TimeSpan.FromMilliseconds(RezWaitDuration))

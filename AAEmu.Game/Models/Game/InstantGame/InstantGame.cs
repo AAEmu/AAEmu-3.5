@@ -33,6 +33,7 @@ public partial class InstantGame
     private readonly CancellationTokenSource _endGameTokenSource;
     private int _round;
     private long _roundOpensAt;
+    private long _lastRoundCompletedAt;
     private bool _restoringRound;
     private bool _resultsSent;
 

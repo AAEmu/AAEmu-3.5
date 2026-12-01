@@ -64,7 +64,6 @@ public partial class Character
         {
             _deathInProgress = true;
             _resurrectionOffer = null;
-            ComputeDeathWaitTime(DateTime.UtcNow);
         }
 
         try
@@ -80,15 +79,47 @@ public partial class Character
 
     private void HandleDeath(BaseUnit killer, KillReason killReason)
     {
-        var lostExp = ApplyDeathExperiencePenalty(killer, killReason);
-        var isPvePenaltyDeath = IsPvePenaltyDeath(killer, killReason);
-        var durabilityRatio = isPvePenaltyDeath ? GetDeathDurabilityLossRatio() : (byte)0;
-        var reportedKiller = isPvePenaltyDeath && killer is Npc ? null : (Unit)killer;
-        DoDie(killer, new SCUnitDeathPacket(ObjId, killReason, reportedKiller,
-            (uint)RezWaitDuration, AutoResurrectionWaitMs, lostExp, durabilityRatio));
-        BroadcastPacket(new SCUnitPointsPacket(ObjId, 0, 0, HighAbilityRsc), true);
-        ApplyDeathDurabilityLoss(durabilityRatio);
+        SCUnitDeathPacket death = null;
+        if (killer is Character opponent)
+            CurrentInstantGame?.TryHandleRoundDeath(this, opponent, out death);
+        var arenaDeath = death != null;
+        lock (_resurrectionLock)
+        {
+            _arenaAutoResurrection = arenaDeath;
+            if (arenaDeath)
+                _resurrectionOffer = null;
+            else
+                ComputeDeathWaitTime(DateTime.UtcNow);
+        }
 
+        byte durabilityRatio = 0;
+        if (!arenaDeath)
+        {
+            var lostExp = ApplyDeathExperiencePenalty(killer, killReason);
+            var isPvePenaltyDeath = IsPvePenaltyDeath(killer, killReason);
+            durabilityRatio = isPvePenaltyDeath ? GetDeathDurabilityLossRatio() : (byte)0;
+            var reportedKiller = isPvePenaltyDeath && killer is Npc ? null : (Unit)killer;
+            death = new SCUnitDeathPacket(ObjId, killReason, reportedKiller,
+                (uint)RezWaitDuration, AutoResurrectionWaitMs, lostExp, durabilityRatio);
+        }
+
+        DoDie(killer, death, broadcastFromVictim: arenaDeath);
+        BroadcastPacket(new SCUnitPointsPacket(ObjId, 0, 0, HighAbilityRsc), true);
+        if (!arenaDeath)
+        {
+            ApplyDeathDurabilityLoss(durabilityRatio);
+            ApplyWorldPvpDeath(killer);
+        }
+
+        DropTradePackToFloor();
+        ClearAllAggro();
+
+        // Clear damage history on death (heal history is intentionally kept)
+        _pvpDamageHistory.Clear();
+    }
+
+    private void ApplyWorldPvpDeath(BaseUnit killer)
+    {
         // Resolve the victim's zone-conflict state once for both PvP-honor award and War-zone honor-loss
         var victimZone = ZoneManager.Instance.GetZoneByKey(Transform.ZoneId);
         ZoneConflict conflictData = null;
@@ -139,11 +170,6 @@ public partial class Character
             }
         }
 
-        DropTradePackToFloor();
-        ClearAllAggro();
-
-        // Clear damage history on death (heal history is intentionally kept)
-        _pvpDamageHistory.Clear();
     }
 
     /// <summary>
