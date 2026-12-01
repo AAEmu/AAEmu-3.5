@@ -41,6 +41,7 @@ public partial class Buff
     public Unit Caster { get; set; }
     public SkillCaster SkillCaster { get; set; }
     public BaseUnit Owner { get; set; }
+    internal object LifetimeScope { get; init; }
     public EffectState State { get; set; }
     public bool InUse { get; set; }
     public int Duration { get; set; }

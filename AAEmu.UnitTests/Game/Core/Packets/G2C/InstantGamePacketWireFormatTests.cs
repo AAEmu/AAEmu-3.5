@@ -33,6 +33,28 @@ public class InstantGamePacketWireFormatTests
     }
 
     [Test]
+    public async Task PickBuffRequest_ReadsBuffAndQualifiedId()
+    {
+        var packet = new CSPickBuffInstantGamePacket();
+        var body = new PacketStream(Convert.FromHexString("474000003169C8002E01000000000000"));
+
+        packet.Read(body);
+
+        await Assert.That(body.Pos).IsEqualTo(12);
+    }
+
+    [Test]
+    public async Task PickBuffRequest_LeavesAnIncompleteBodyUnread()
+    {
+        var packet = new CSPickBuffInstantGamePacket();
+        var body = new PacketStream(Convert.FromHexString("474000003169C8002E0100"));
+
+        packet.Read(body);
+
+        await Assert.That(body.Pos).IsEqualTo(0);
+    }
+
+    [Test]
     public async Task Joined_WritesOnlyInstanceRuleSetAndCorps()
     {
         var packet = new SCInstantGameJoinedPacket(new ZoneInstanceId(302, 304), InstantCorps.Corps2, new GameRuleSet { Id = 30 });

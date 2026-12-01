@@ -244,6 +244,7 @@ public class GameNetwork : Singleton<GameNetwork>
         RegisterPacket(CSOffsets.CSJoinInstantGamePacket, 5, typeof(CSJoinInstantGamePacket));
         RegisterPacket(CSOffsets.CSEnteredInstantGameWorldPacket, 5, typeof(CSEnteredInstantGameWorldPacket));
         RegisterPacket(CSOffsets.CSLeaveInstantGamePacket, 5, typeof(CSLeaveInstantGamePacket));
+        RegisterPacket(CSOffsets.CSPickBuffInstantGamePacket, 5, typeof(CSPickBuffInstantGamePacket));
         RegisterPacket(CSOffsets.CSCreateDoodadPacket, 5, typeof(CSCreateDoodadPacket));
         //RegisterPacket(0x0e3, 1, typeof(CSSaveDoodadUccStringPacket)); TODO: this packet is not in the offsets 
         RegisterPacket(CSOffsets.CSNaviTeleportPacket, 5, typeof(CSNaviTeleportPacket));

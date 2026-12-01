@@ -409,14 +409,17 @@ public partial class Buffs : IBuffs
         }
     }
 
-    public void AddBuff(uint buffId, BaseUnit caster)
+    public void AddBuff(uint buffId, BaseUnit caster) => TryAddBuff(buffId, caster, null);
+
+    internal bool TryAddBuff(uint buffId, BaseUnit caster, object lifetimeScope)
     {
-        var buff = SkillManager.Instance.GetBuffTemplate(buffId);
-        if (buff == null)
-            return;
+        var template = SkillManager.Instance.GetBuffTemplate(buffId);
+        if (template == null)
+            return false;
 
         var casterObj = new SkillCasterUnit(caster.ObjId);
-        AddBuff(new Buff(GetOwner(), caster, casterObj, buff, null, DateTime.UtcNow));
+        var buff = new Buff(GetOwner(), caster, casterObj, template, null, DateTime.UtcNow) { LifetimeScope = lifetimeScope };
+        return AddBuff(buff, 0, 0, null);
     }
 
     public void AddBuff(Buff buff, uint index = 0, int forcedDuration = 0)
@@ -424,7 +427,7 @@ public partial class Buffs : IBuffs
         AddBuff(buff, index, forcedDuration, null);
     }
 
-    private void AddBuff(Buff buff, uint index, int forcedDuration, CrowdChange? crowdChange)
+    private bool AddBuff(Buff buff, uint index, int forcedDuration, CrowdChange? crowdChange)
     {
         Buff started = null;
         List<Buff> replaced = null;
@@ -448,6 +451,8 @@ public partial class Buffs : IBuffs
             if (broken != null)
                 RaiseBroken(broken);
         }
+
+        return started != null && ReferenceEquals(started, buff);
     }
 
     private void CompleteBuffApplication(Buff started, List<Buff> replaced)
@@ -1063,22 +1068,20 @@ public partial class Buffs : IBuffs
             }
     }
 
-    public void RemoveAllEffects()
+    public void RemoveAllEffects() => RemoveEffects();
+
+    internal void RemoveEffects(Predicate<Buff> predicate = null)
     {
-        var own = GetOwner();
-        if (own == null)
+        if (GetOwner() == null)
             return;
 
-        // Create a copy of the list of effects to avoid changing the list while iterating
-        IEnumerable<Buff> effects;
+        Buff[] effects;
         lock (_lock)
-        {
             effects = _effects.ToArray();
-        }
 
-        foreach (var e in effects.ToList())
-            if (e != null /* && (e.Template.Skill == null || e.Template.Skill.Type != SkillTypes.Passive)*/)
-                e.Exit();
+        foreach (var effect in effects)
+            if (effect != null && (predicate == null || predicate(effect)))
+                effect.Exit();
     }
 
     public void TriggerRemoveOn(BuffRemoveOn on, uint value = 0)

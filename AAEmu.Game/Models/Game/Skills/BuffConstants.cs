@@ -14,6 +14,7 @@ public enum BuffConstants : uint
     WarZoneLeech = 4424, // PvP death penalty in War zones
     TempleRevival = 4620,
     TeleportProtection = 6237,
+    BattlefieldParticipant = 6295,
     Cloth4P = 713,
     Cloth7P = 714,
     Leather4P = 715,

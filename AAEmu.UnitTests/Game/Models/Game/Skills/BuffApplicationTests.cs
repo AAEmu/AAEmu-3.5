@@ -271,6 +271,35 @@ public class BuffApplicationTests
     }
 
     [Test]
+    public async Task RemovingEffectsByScopeKeepsTriggeredEffectsUntilTheScopeEnds()
+    {
+        var owner = new TestUnit { ObjId = 101 };
+        var root = Register(new BuffTemplate { Id = 610 });
+        var child = Register(new BuffTemplate { Id = 611 });
+        var unrelated = Register(new BuffTemplate { Id = 612 });
+        _triggers[root.Id] =
+        [
+            new BuffTriggerTemplate { Kind = BuffEventTriggerKind.Started, Effect = new BuffEffect { Buff = child, Chance = 100 } }
+        ];
+        var scope = new object();
+        var buffs = (Buffs)owner.Buffs;
+        Add(owner, owner, unrelated);
+        var applied = buffs.TryAddBuff(root.Id, owner, scope);
+
+        buffs.RemoveEffects(effect => !ReferenceEquals(effect.LifetimeScope, scope));
+
+        await Assert.That(applied).IsTrue();
+        await Assert.That(buffs.CheckBuff(root.Id)).IsTrue();
+        await Assert.That(buffs.CheckBuff(child.Id)).IsTrue();
+        await Assert.That(buffs.CheckBuff(unrelated.Id)).IsFalse();
+
+        buffs.RemoveEffects(effect => ReferenceEquals(effect.LifetimeScope, scope));
+
+        await Assert.That(buffs.CheckBuff(root.Id)).IsFalse();
+        await Assert.That(buffs.CheckBuff(child.Id)).IsFalse();
+    }
+
+    [Test]
     public async Task BuffEffect_AppliesTheAuthoredNumberOfStacks()
     {
         var owner = new TestUnit { ObjId = 101 };

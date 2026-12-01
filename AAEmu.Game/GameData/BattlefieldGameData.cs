@@ -75,6 +75,17 @@ public class BattlefieldGameData : Singleton<BattlefieldGameData>, IGameDataLoad
             }
         }
 
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "SELECT battle_field_id, buff_id FROM battle_field_pick_buffs";
+            command.Prepare();
+            using var sqliteReader = command.ExecuteReader();
+            using var reader = new SQLiteWrapperReader(sqliteReader);
+            while (reader.Read())
+                if (_battlefields.TryGetValue(reader.GetUInt32("battle_field_id"), out var battlefield))
+                    battlefield.PickBuffIds.Add(reader.GetUInt32("buff_id"));
+        }
+
         var pathFile = Path.Combine(FileManager.AppPath, "Data", "battlefields.json");
         var contents = FileManager.GetFileContents(pathFile);
         if (string.IsNullOrWhiteSpace(contents))

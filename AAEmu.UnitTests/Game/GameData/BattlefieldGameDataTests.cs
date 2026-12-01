@@ -21,6 +21,16 @@ public class BattlefieldGameDataTests
             .IsEqualTo((302u, 576.601135f, 402.121735f, 303.864990f));
     }
 
+    [Test]
+    public async Task OnlyTheDrillCampSoloArenaHasOpeningBuffChoices()
+    {
+        var battlefields = LoadBattlefields();
+
+        await Assert.That(battlefields.GetBattlefield(7).PickBuffIds.SetEquals(
+            [16453u, 16454u, 16455u, 16456u, 16516u, 16517u, 16518u, 16519u])).IsTrue();
+        await Assert.That(battlefields.GetBattlefield(13).PickBuffIds.Count).IsEqualTo(0);
+    }
+
     private static BattlefieldGameData LoadBattlefields()
     {
         var settings = new SqliteConnectionStringBuilder

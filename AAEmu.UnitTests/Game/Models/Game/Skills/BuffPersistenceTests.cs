@@ -164,6 +164,21 @@ public class BuffPersistenceTests
         await Assert.That(buff).IsNull();
     }
 
+    [Test]
+    public async Task MatchScopedEffectIsNotSavedWithTheCharacter()
+    {
+        var owner = CreateCharacter(10, 100);
+        var template = CreateTemplate();
+        var buff = new Buff(owner, owner, new SkillCasterUnit(owner.ObjId), template, null, SavedAt)
+        {
+            State = EffectState.Acting,
+            Duration = template.Duration,
+            LifetimeScope = new object()
+        };
+
+        await Assert.That(PersistedBuff.Capture(buff, owner.Id, SavedAt)).IsNull();
+    }
+
     private static Character CreateCharacter(uint id, uint objId) => new(null) { Id = id, ObjId = objId, Hp = 100 };
 
     private static BuffTemplate CreateTemplate() => new()

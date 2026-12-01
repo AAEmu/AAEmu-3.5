@@ -21,7 +21,7 @@ internal readonly record struct PersistedBuff(uint BuffId, PersistedBuffSourceKi
 
     internal static PersistedBuff? Capture(Buff buff, uint characterId, DateTime now)
     {
-        if (buff is not { State: EffectState.Acting, Passive: false, Duration: > 0, AuraSource: null, IsCrowdGrant: false } ||
+        if (buff is not { State: EffectState.Acting, Passive: false, Duration: > 0, AuraSource: null, IsCrowdGrant: false, LifetimeScope: null } ||
             buff.Template.SaveRuleId == (uint)BuffSaveRuleType.DontSave)
             return null;
 

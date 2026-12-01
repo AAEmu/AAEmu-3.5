@@ -130,6 +130,6 @@ public partial class InstantGame
         {
             character.SendPacket(new SCTeleportUnitPacket(TeleportReason.Portal, 0, spawn.X, spawn.Y, spawn.Z, heading));
         }
-        ResetCharacter(character);
+        ResetCharacter(character, HasOpeningBuffSelection ? _members.GetValueOrDefault(character) : null);
     }
 }

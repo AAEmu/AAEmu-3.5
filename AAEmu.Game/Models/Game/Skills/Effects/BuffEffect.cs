@@ -56,7 +56,10 @@ public class BuffEffect : EffectTemplate
         target.Buffs.AddBuff(new Buff(target, caster, casterObj, Buff, source?.Skill, time)
         {
             AbLevel = abLevel,
-            Stack = Math.Max(1, Stack)
+            Stack = Math.Max(1, Stack),
+            LifetimeScope = castObj is CastBuff { Buff: { } sourceBuff } && ReferenceEquals(sourceBuff.Owner, target)
+                ? sourceBuff.LifetimeScope
+                : null
         });
 
         // Check if a bad buff was applied to a friendly faction (bloodlust)

@@ -6,6 +6,8 @@ using AAEmu.Game.Core.Network.Game;
 using AAEmu.Game.Core.Packets.G2C;
 using AAEmu.Game.Models.Game.Char;
 using AAEmu.Game.Models.Game.InstantGame.Static;
+using AAEmu.Game.Models.Game.Skills;
+using AAEmu.Game.Models.Game.Units;
 using AAEmu.Game.Models.Game.World;
 using AAEmu.Game.Models.StaticValues;
 using AAEmu.Game.Utils;
@@ -29,6 +31,7 @@ public partial class InstantGame
     private readonly WorldInstance _world;
     private readonly Battlefield _battlefield;
     private readonly ZoneInstanceId _zoneInstanceId;
+    private readonly ulong _qualifiedId;
 
     private readonly CancellationTokenSource _endGameTokenSource;
     private int _round;
@@ -51,6 +54,7 @@ public partial class InstantGame
         var worldTemplate = WorldManager.Instance.GetWorldTemplateByZoneKey(_battlefield.ZoneKey);
         _world = WorldManager.Instance.CreateWorldInstance(worldTemplate, 0);
         _zoneInstanceId = new ZoneInstanceId(_battlefield.ZoneKey, _world.Id);
+        _qualifiedId = HasOpeningBuffSelection ? ((ulong)_world.Id << 32) | PacketTime() : 1;
 
         _endGameTokenSource = new CancellationTokenSource();
     }
@@ -66,7 +70,7 @@ public partial class InstantGame
             _characterCorps.Add(character, corps);
             character.CurrentInstantGame = this;
             character.Events.OnDisconnect += OnPlayerDisconnect;
-            character.SendPacket(new SCInviteToInstantGamePacket(_zoneInstanceId, _battlefield.RuleSet.Id, corps, 1));
+            character.SendPacket(new SCInviteToInstantGamePacket(_zoneInstanceId, _battlefield.RuleSet.Id, corps, _qualifiedId));
         }
     }
 
@@ -87,6 +91,8 @@ public partial class InstantGame
 
             if (_members.TryGetValue(character, out var member))
             {
+                if (HasOpeningBuffSelection)
+                    RemoveMatchEffects(member);
                 if (!character.IsOnline && character.OriginFaction is { } faction)
                 {
                     character.Faction = faction;
@@ -116,6 +122,22 @@ public partial class InstantGame
     }
 
     public uint BattlefieldId => _battlefield.Id;
+    private bool HasOpeningBuffSelection => _battlefield.RuleSet.UsesSoloRounds && _battlefield.PickBuffIds.Count > 0;
+
+    internal void PickBuff(Character character, uint buffId, ulong qualifiedId)
+    {
+        lock (_members)
+        {
+            if (!HasOpeningBuffSelection || _resultsSent || _round != 1 || Environment.TickCount64 >= _roundOpensAt ||
+                qualifiedId != _qualifiedId || !character.IsOnline || character.IsDead ||
+                !_characterCorps.ContainsKey(character) || !_members.TryGetValue(character, out var member) ||
+                member.HasPickedBuff || !_battlefield.PickBuffIds.Contains(buffId))
+                return;
+
+            if (character.Buffs is Buffs buffs)
+                member.HasPickedBuff = buffs.TryAddBuff(buffId, character, member);
+        }
+    }
 
     public InstantCorps GetCorps()
     {
@@ -186,19 +208,16 @@ public partial class InstantGame
         _round = 1;
         _roundOpensAt = Environment.TickCount64 + OpeningCountdownMs;
         BroadcastPacket(new SCInstantGameReadyPacket(_zoneInstanceId));
+        if (HasOpeningBuffSelection)
+        {
+            ResetPlayersForStart();
+            _roundOpensAt = Environment.TickCount64 + OpeningCountdownMs;
+        }
         var now = PacketTime();
         BroadcastPacket(new SCInstantGameStartPacket(_zoneInstanceId, now + OpeningCountdownMs, now));
 
-        After(TimeSpan.FromSeconds(3), () =>
-        {
-            lock (_members)
-            {
-                if (!_resultsSent)
-                    foreach (var character in _players.ToArray())
-                        if (character.IsOnline)
-                            ResetCharacter(character);
-            }
-        });
+        if (!HasOpeningBuffSelection)
+            After(TimeSpan.FromSeconds(3), ResetPlayersForStart);
         After(TimeSpan.FromMinutes(_battlefield.RuleSet.TimePlaying), () =>
         {
             lock (_members)
@@ -217,6 +236,25 @@ public partial class InstantGame
                 Finish(matchTied ? BattlefieldEndingReason.TimeoverDraw : BattlefieldEndingReason.TimeoverCompareRoundWinCount);
             }
         }, _endGameTokenSource.Token);
+    }
+
+    private void ResetPlayersForStart()
+    {
+        lock (_members)
+        {
+            if (_resultsSent)
+                return;
+
+            foreach (var character in _players.ToArray())
+            {
+                if (!character.IsOnline)
+                    continue;
+
+                ResetCharacter(character);
+                if (HasOpeningBuffSelection && _members.TryGetValue(character, out var member) && character.Buffs is Buffs buffs)
+                    buffs.TryAddBuff((uint)BuffConstants.BattlefieldParticipant, character, member);
+            }
+        }
     }
 
     private static uint PacketTime() => (uint)(Environment.TickCount & int.MaxValue);
@@ -246,7 +284,16 @@ public partial class InstantGame
         _endGameTokenSource.Cancel();
         BroadcastPacket(new SCInstantGameEndPacket(_zoneInstanceId, reason, _corps1Result, _corps2Result,
             _battlefield.RuleSet.UsesSoloRounds));
+        if (HasOpeningBuffSelection)
+            foreach (var member in _members.Values)
+                RemoveMatchEffects(member);
         After(TimeSpan.FromMinutes(_battlefield.RuleSet.TimeEnding), DestroyInstantGame);
+    }
+
+    private static void RemoveMatchEffects(InstantGameTeamMember member)
+    {
+        if (member.Character.Buffs is Buffs buffs)
+            buffs.RemoveEffects(effect => ReferenceEquals(effect.LifetimeScope, member));
     }
 
     private void DestroyInstantGame()
@@ -308,12 +355,15 @@ public partial class InstantGame
         (float)MathUtil.ConvertSbyteDirectionToDegree(spawn.RotationY),
         (float)MathUtil.ConvertSbyteDirectionToDegree(spawn.RotationZ));
 
-    private static void ResetCharacter(Character character)
+    private static void ResetCharacter(Character character, InstantGameTeamMember preserveEffectsOf = null)
     {
         character.Hp = character.MaxHp;
         character.Mp = character.MaxMp;
         character.BroadcastPacket(new SCUnitPointsPacket(character.ObjId, character.Hp, character.Mp, character.HighAbilityRsc), true);
-        character.Buffs.RemoveAllEffects();
+        if (preserveEffectsOf != null && character.Buffs is Buffs buffs)
+            buffs.RemoveEffects(effect => !ReferenceEquals(effect.LifetimeScope, preserveEffectsOf));
+        else
+            character.Buffs.RemoveAllEffects();
         character.ResetAllSkillCooldowns(false);
     }
 

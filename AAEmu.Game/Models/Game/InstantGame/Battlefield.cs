@@ -6,4 +6,5 @@ public class Battlefield
     public uint ZoneKey { get; set; }
     public BattlefieldSpawns Spawns { get; set; }
     public GameRuleSet RuleSet { get; set; }
+    internal HashSet<uint> PickBuffIds { get; } = [];
 }
