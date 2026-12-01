@@ -11,13 +11,13 @@ public class SCInstantGameEndPacket(
     BattlefieldEndingReason battlefieldEndingReason,
     InstantGameTeamResult corps1Result,
     InstantGameTeamResult corps2Result,
-    bool soloRounds = false)
+    GameRuleSet rules)
     : GamePacket(SCOffsets.SCInstantGameEndPacket, 5)
 {
     public override PacketStream Write(PacketStream stream)
     {
         stream.Write(zoneInstanceId);
-        if (soloRounds)
+        if (rules.UsesSoloRounds)
             return WriteSoloResult(stream);
 
         stream.Write((byte)battlefieldEndingReason);
@@ -44,17 +44,19 @@ public class SCInstantGameEndPacket(
         body.Write(members.Count);
         foreach (var (corps, member) in members)
         {
+            var state = corps == InstantCorps.Corps1 ? corps1Result.State : corps2Result.State;
+            var (points, flags) = GetSoloAchievement(state, member.Deaths);
             body.Write((byte)corps);
             body.Write(member.Character.Id);
             body.Write(member.Score);
             body.Write(member.Bonus);
             body.Write(member.BonusSet);
-            body.Write(0u); // Achievement points
-            body.Write(0u); // Achievement flags
+            body.Write(points);
+            body.Write(flags);
             body.Write(member.Kills);
             body.Write(member.Assists);
             body.Write(member.Deaths);
-            body.Write((byte)(corps == InstantCorps.Corps1 ? corps1Result.State : corps2Result.State));
+            body.Write((byte)state);
         }
         return InstantGamePacketPayload.WriteModeOne(stream, body);
 
@@ -66,5 +68,20 @@ public class SCInstantGameEndPacket(
             body.Write(team.TotalDeaths);
             body.Write((byte)team.RoundWins);
         }
+    }
+
+    private (uint Points, uint Flags) GetSoloAchievement(VictoryState state, ushort deaths)
+    {
+        if (battlefieldEndingReason != BattlefieldEndingReason.AchievementRoundWinCount)
+            return default;
+
+        // These flag combinations were observed in the AAC solo round results.
+        return state switch
+        {
+            VictoryState.Win when deaths == 0 => (rules.BonusWinner + rules.BonusNoDeath, 0x07u),
+            VictoryState.Win => (rules.BonusWinner, 0x05u),
+            VictoryState.Lose => (rules.BonusLoser, 0x10u),
+            _ => default
+        };
     }
 }

@@ -15,6 +15,8 @@ public class BattlefieldGameDataTests
         var second = battlefield.Spawns.Corps2Spawn;
 
         await Assert.That(battlefield.RuleSet.Id).IsEqualTo(22u);
+        await Assert.That((battlefield.RuleSet.BonusWinner, battlefield.RuleSet.BonusLoser, battlefield.RuleSet.BonusNoDeath))
+            .IsEqualTo((150u, 90u, 70u));
         await Assert.That((first.ZoneId, first.X, first.Y, first.Z, first.RotationZ))
             .IsEqualTo((302u, 575.722473f, 612.203491f, 300.972992f, (sbyte)-64));
         await Assert.That((second.ZoneId, second.X, second.Y, second.Z))
@@ -62,6 +64,8 @@ public class BattlefieldGameDataTests
         await Assert.That(battlefield).IsNotNull();
         await Assert.That(battlefield.ZoneKey).IsEqualTo(302u);
         await Assert.That(battlefield.RuleSet.Id).IsEqualTo(30u);
+        await Assert.That((battlefield.RuleSet.BonusWinner, battlefield.RuleSet.BonusLoser, battlefield.RuleSet.BonusNoDeath))
+            .IsEqualTo((150u, 90u, 70u));
         await Assert.That(battlefield.RuleSet.CorpsSize).IsEqualTo(1u);
         await Assert.That(battlefield.RuleSet.UsesSoloRounds).IsTrue();
         await Assert.That(battlefield.RuleSet.PlayRoundCount).IsEqualTo(3);

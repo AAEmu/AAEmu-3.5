@@ -284,7 +284,7 @@ public partial class InstantGame
         _resultsSent = true;
         _endGameTokenSource.Cancel();
         BroadcastPacket(new SCInstantGameEndPacket(_zoneInstanceId, reason, _corps1Result, _corps2Result,
-            _battlefield.RuleSet.UsesSoloRounds));
+            _battlefield.RuleSet));
         if (HasOpeningBuffSelection)
             foreach (var member in _members.Values)
                 RemoveMatchEffects(member);

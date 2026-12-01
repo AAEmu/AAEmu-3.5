@@ -16,6 +16,9 @@ public class GameRuleSet
     public bool RoundWinAllKillCorps { get; set; }
     public int VictoryRoundWinCount { get; set; }
     public int ResurrectionDelay { get; set; }
+    internal uint BonusWinner { get; init; }
+    internal uint BonusLoser { get; init; }
+    internal uint BonusNoDeath { get; init; }
 
     internal bool UsesSoloRounds => Mode == 1 && CorpsSize == 1 && RoundWinAllKillCorps &&
         PlayRoundCount > 0 && VictoryRoundWinCount > 0;

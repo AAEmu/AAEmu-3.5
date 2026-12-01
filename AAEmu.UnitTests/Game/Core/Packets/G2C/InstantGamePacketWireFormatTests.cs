@@ -122,16 +122,47 @@ public class InstantGamePacketWireFormatTests
         });
 
         var packet = new SCInstantGameEndPacket(new ZoneInstanceId(302, 302),
-            BattlefieldEndingReason.AchievementRoundWinCount, winner, loser, soloRounds: true);
+            BattlefieldEndingReason.AchievementRoundWinCount, winner, loser, CreateSoloRules());
         var body = packet.Write(new PacketStream()).GetBytes();
 
         await Assert.That(body.Length).IsEqualTo(111);
         await Assert.That(Convert.ToHexString(body)).IsEqualTo(
             "2E0100002E01000001620062005E000000060002000000" +
             "020000000002000000020100000000000002000002000000" +
-            "01C8B400006E0F0000CEFFFFFF00000000000000000000000000000000020001" +
-            "0040650100D20F00003200000000000000000000000000000002000000000002");
+            "01C8B400006E0F0000CEFFFFFF000000005A0000001000000000000000020001" +
+            "0040650100D20F00003200000000000000DC0000000700000002000000000002");
     }
+
+    [Test]
+    [Arguments(BattlefieldEndingReason.AchievementRoundWinCount, 150u, 5u, 90u, 16u)]
+    [Arguments(BattlefieldEndingReason.TimeoverCompareRoundWinCount, 0u, 0u, 0u, 0u)]
+    public async Task End_WritesObservedAchievementsForASplitMatch(BattlefieldEndingReason reason,
+        uint winnerPoints, uint winnerFlags, uint loserPoints, uint loserFlags)
+    {
+        var winner = new InstantGameTeamResult(VictoryState.Win, 159) { RoundWins = 2 };
+        winner.Members.Add(new InstantGameTeamMember { Character = new Character(null) { Id = 1 }, Kills = 2, Deaths = 1 });
+        var loser = new InstantGameTeamResult(VictoryState.Lose, 160) { RoundWins = 1 };
+        loser.Members.Add(new InstantGameTeamMember { Character = new Character(null) { Id = 2 }, Kills = 1, Deaths = 2 });
+        var packet = new SCInstantGameEndPacket(new ZoneInstanceId(302, 302), reason, winner, loser, CreateSoloRules());
+        var body = packet.Write(new PacketStream());
+
+        body.Pos = 64;
+        await Assert.That((body.ReadUInt32(), body.ReadUInt32())).IsEqualTo((winnerPoints, winnerFlags));
+        body.Pos = 96;
+        await Assert.That((body.ReadUInt32(), body.ReadUInt32())).IsEqualTo((loserPoints, loserFlags));
+    }
+
+    private static GameRuleSet CreateSoloRules() => new()
+    {
+        Mode = 1,
+        CorpsSize = 1,
+        RoundWinAllKillCorps = true,
+        PlayRoundCount = 3,
+        VictoryRoundWinCount = 2,
+        BonusWinner = 150,
+        BonusLoser = 90,
+        BonusNoDeath = 70
+    };
 
     [Test]
     public async Task RoundResult_WritesRoundWinnerTotalsAndCompletedRound()
