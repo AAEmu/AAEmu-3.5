@@ -1,0 +1,36 @@
+using AAEmu.Commons.IO;
+using AAEmu.Game.GameData;
+
+using Microsoft.Data.Sqlite;
+
+namespace AAEmu.UnitTests.Game.GameData;
+
+public class BattlefieldGameDataTests
+{
+    [Test]
+    public async Task SoloArenaLoadsBothCapturedSpawnPositions()
+    {
+        var settings = new SqliteConnectionStringBuilder
+        {
+            DataSource = Path.Combine(FileManager.AppPath, "Data", "compact.sqlite3"),
+            Mode = SqliteOpenMode.ReadOnly
+        };
+        using var compact = new SqliteConnection(settings.ConnectionString);
+        compact.Open();
+        var data = new BattlefieldGameData();
+        data.Load(compact, null);
+
+        var battlefield = data.GetBattlefield(13);
+        await Assert.That(battlefield).IsNotNull();
+        await Assert.That(battlefield.ZoneKey).IsEqualTo(302u);
+        await Assert.That(battlefield.RuleSet.Id).IsEqualTo(30u);
+        await Assert.That(battlefield.RuleSet.CorpsSize).IsEqualTo(1u);
+        await Assert.That(battlefield.Spawns).IsNotNull();
+        var first = battlefield.Spawns.Corps1Spawn;
+        var second = battlefield.Spawns.Corps2Spawn;
+        await Assert.That((first.ZoneId, first.X, first.Y, first.Z))
+            .IsEqualTo((302u, 578.133728f, 610.751526f, 300.972992f));
+        await Assert.That((second.ZoneId, second.X, second.Y, second.Z))
+            .IsEqualTo((302u, 576.601135f, 402.121735f, 303.864990f));
+    }
+}
