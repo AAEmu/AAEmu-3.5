@@ -130,6 +130,12 @@ public partial class InstantGame
         {
             character.SendPacket(new SCTeleportUnitPacket(TeleportReason.Portal, 0, spawn.X, spawn.Y, spawn.Z, heading));
         }
-        ResetCharacter(character, HasOpeningBuffSelection ? _members.GetValueOrDefault(character) : null);
+        var member = _members.GetValueOrDefault(character);
+        if (member != null && _battlefield.RuleSet is { UsesSoloRounds: true, ResetKillstreakAfterRound: true })
+        {
+            member.Killstreak = 0;
+            character.SendPacket(new SCInstantGameKillstreakResetPacket(_zoneInstanceId));
+        }
+        ResetCharacter(character, HasOpeningBuffSelection ? member : null);
     }
 }

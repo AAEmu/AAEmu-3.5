@@ -34,6 +34,16 @@ public class BattlefieldGameDataTests
     }
 
     [Test]
+    public async Task LoadsTheKillstreakResetEventFromTheRules()
+    {
+        var battlefields = LoadBattlefields();
+
+        await Assert.That(battlefields.GetBattlefield(7).RuleSet.ResetKillstreakAfterRound).IsTrue();
+        await Assert.That(battlefields.GetBattlefield(11).RuleSet.ResetKillstreakAfterRound).IsTrue();
+        await Assert.That(battlefields.GetBattlefield(13).RuleSet.ResetKillstreakAfterRound).IsFalse();
+    }
+
+    [Test]
     public async Task SoloArenaParticipationRewardsUseTheSharedFirstPlaceItem()
     {
         var battlefields = LoadBattlefields();

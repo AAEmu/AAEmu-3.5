@@ -44,7 +44,14 @@ public class BattlefieldGameData : Singleton<BattlefieldGameData>, IGameDataLoad
 
         using (var command = connection.CreateCommand())
         {
-            command.CommandText = "SELECT * FROM game_rule_sets";
+            command.CommandText = """
+                SELECT rules.*, EXISTS(
+                    SELECT 1
+                    FROM game_rule_events events
+                    WHERE events.rule_set_id = rules.id AND events.condition_id = 25 AND events.kind_id = 7
+                ) AS reset_killstreak
+                FROM game_rule_sets rules
+                """;
             command.Prepare();
             using (var sqliteReader = command.ExecuteReader())
             using (var reader = new SQLiteWrapperReader(sqliteReader))
@@ -69,7 +76,8 @@ public class BattlefieldGameData : Singleton<BattlefieldGameData>, IGameDataLoad
                         ResurrectionDelay = reader.GetInt32("time_resurrection_delay"),
                         BonusWinner = reader.GetUInt32("bonus_winner"),
                         BonusLoser = reader.GetUInt32("bonus_loser"),
-                        BonusNoDeath = reader.GetUInt32("bonus_no_death")
+                        BonusNoDeath = reader.GetUInt32("bonus_no_death"),
+                        ResetKillstreakAfterRound = reader.GetBoolean("reset_killstreak")
                     };
 
                     if (_battlefields.TryGetValue(gsr.BattlefieldId, out var battlefield))

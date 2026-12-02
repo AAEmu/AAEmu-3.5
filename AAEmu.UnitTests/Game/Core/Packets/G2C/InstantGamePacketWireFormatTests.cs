@@ -35,6 +35,15 @@ public class InstantGamePacketWireFormatTests
     }
 
     [Test]
+    public async Task KillstreakReset_WritesOnlyTheMatchIdentifiers()
+    {
+        var packet = new SCInstantGameKillstreakResetPacket(new ZoneInstanceId(302, 302));
+        var body = packet.Write(new PacketStream()).GetBytes();
+
+        await Assert.That(Convert.ToHexString(body)).IsEqualTo("2E0100002E010000");
+    }
+
+    [Test]
     public async Task Applied_WritesMatchBeforeResult()
     {
         var packet = new SCAppliedToInstantGamePacket(7, InstantCorps.Any);
