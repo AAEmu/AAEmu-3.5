@@ -5,6 +5,7 @@ using AAEmu.Game.Core.Managers.Id;
 using AAEmu.Game.Core.Managers.World;
 using AAEmu.Game.Core.Network.Connections;
 using AAEmu.Game.Core.Packets.G2C;
+using AAEmu.Game.GameData;
 using AAEmu.Game.Models;
 using AAEmu.Game.Models.Game.Char;
 using AAEmu.Game.Models.Game.DoodadObj.Static;
@@ -255,6 +256,13 @@ public class MateManager(WorldInstance parentWorldInstance)
     {
         // The 3.5 client only sends a mount request at distances strictly below 3 m.
         mate.Transform.Local.AddDistanceToFront(mate.MateType == MateType.Ride ? 2.5f : 3f);
+
+        if (mate.MateType == MateType.Ride)
+        {
+            var seats = MateGameData.Instance.GetMountSeats(mate.ModelId);
+            if (seats.Count > 0)
+                mate.SetMountSeats(seats);
+        }
 
         // TODO: For later versions, allow multiple pets if they are different types (mount, battle, skill)
         if (!_activeMates.TryAdd(owner.Id, [mate]))

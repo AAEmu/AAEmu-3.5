@@ -27,7 +27,7 @@ public sealed class Mate : Unit
     public override BaseUnitType BaseUnitType => BaseUnitType.Mate;
     public NpcTemplate Template { get; set; }
     public uint OwnerObjId { get; set; }
-    public Dictionary<AttachPointKind, MatePassengerInfo> Passengers { get; }
+    public Dictionary<AttachPointKind, MatePassengerInfo> Passengers { get; private set; }
     public override float Scale => Template.Scale;
     /// <summary>
     /// The item that this summon is from
@@ -505,13 +505,20 @@ public sealed class Mate : Unit
     public Mate()
     {
         Skills = [];
-        Passengers = [];
+        Passengers = new Dictionary<AttachPointKind, MatePassengerInfo>
+        {
+            [AttachPointKind.Driver] = new(),
+            [AttachPointKind.Passenger0] = new()
+        };
         Equipment = new MateEquipmentContainer(0, SlotType.EquipmentMate, false, this);
+    }
 
-        // TODO: Spawn this with the correct amount of seats depending on the template
-        // 2 seats by default
-        Passengers.Add(AttachPointKind.Driver, new MatePassengerInfo { _objId = 0, _reason = 0 });
-        Passengers.Add(AttachPointKind.Passenger0, new MatePassengerInfo { _objId = 0, _reason = 0 });
+    internal void SetMountSeats(IReadOnlyList<AttachPointKind> attachPoints)
+    {
+        var passengers = new Dictionary<AttachPointKind, MatePassengerInfo>(attachPoints.Count);
+        foreach (var attachPoint in attachPoints)
+            passengers.Add(attachPoint, new MatePassengerInfo());
+        Passengers = passengers;
     }
 
     /// <summary>

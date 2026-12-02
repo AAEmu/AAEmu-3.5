@@ -18,8 +18,12 @@ public class MateGameData : Singleton<MateGameData>, IGameDataLoader
     private Dictionary<uint, MountSkills> _mountSkills = [];
     private Dictionary<uint, MountAttachedSkills> _mountAttachedSkills = [];
     private Dictionary<int, MateType> _mateTypesByEquipSlotPack = [];
+    private Dictionary<uint, List<AttachPointKind>> _mountSeatsByModel = [];
 
     public MateType GetMateType(int equipSlotPackId) => _mateTypesByEquipSlotPack.GetValueOrDefault(equipSlotPackId);
+
+    internal IReadOnlyList<AttachPointKind> GetMountSeats(uint modelId) =>
+        _mountSeatsByModel.TryGetValue(modelId, out var seats) ? seats : [];
 
     /// <summary>
     /// Gets a list of pet skill Ids
@@ -175,6 +179,35 @@ public class MateGameData : Singleton<MateGameData>, IGameDataLoader
                 }
             }
         }
+
+        var mountSeatsByModel = new Dictionary<uint, List<AttachPointKind>>();
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = """
+                SELECT DISTINCT owner_id, attach_point_id
+                FROM model_bindings
+                WHERE owner_type = 'Model' AND attach_point_id BETWEEN $driver AND $lastPassenger
+                ORDER BY owner_id, attach_point_id
+                """;
+            command.Parameters.AddWithValue("$driver", (byte)AttachPointKind.Driver);
+            command.Parameters.AddWithValue("$lastPassenger", (byte)AttachPointKind.Passenger6);
+
+            using var reader = new SQLiteWrapperReader(command.ExecuteReader());
+            while (reader.Read())
+            {
+                var modelId = reader.GetUInt32("owner_id");
+                var seat = (AttachPointKind)reader.GetByte("attach_point_id");
+                if (!mountSeatsByModel.TryGetValue(modelId, out var seats))
+                {
+                    seats = [];
+                    mountSeatsByModel.Add(modelId, seats);
+                }
+
+                seats.Add(seat);
+            }
+        }
+
+        _mountSeatsByModel = mountSeatsByModel;
 
         #endregion MateTables
     }

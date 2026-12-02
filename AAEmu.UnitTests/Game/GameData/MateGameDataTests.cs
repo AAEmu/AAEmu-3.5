@@ -19,6 +19,7 @@ public class MateGameDataTests
             INSERT INTO npc_mount_skills VALUES (5430, 12);
             CREATE TABLE mount_skills (id INT, skill_id INT);
             CREATE TABLE mount_attached_skills (id INT, mount_skill_id INT, attach_point_id INT, skill_id INT);
+            CREATE TABLE model_bindings (owner_type TEXT, owner_id INT, attach_point_id INT);
             """;
         command.ExecuteNonQuery();
 
