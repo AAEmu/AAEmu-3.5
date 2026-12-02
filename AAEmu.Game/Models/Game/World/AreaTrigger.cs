@@ -26,7 +26,7 @@ public class AreaTrigger
     public uint TlId { get; set; }
     public SkillTargetRelation TargetRelation { get; set; }
     public BuffTemplate InsideBuffTemplate { get; set; }
-    public Dictionary<uint, List<EffectTemplate>> EffectsPerBuff { get; set; } = new();
+    public List<EffectTemplate> PeriodicEffects { get; } = [];
     public int TickRate { get; set; }
     private DateTime _lastTick = DateTime.MinValue;
 
@@ -114,38 +114,23 @@ public class AreaTrigger
 
     private void ApplyEffects()
     {
-        if (InsideBuffTemplate == null || Caster == null)
-        {
+        if (Caster == null || PeriodicEffects.Count == 0)
             return;
-        }
 
-        if (!EffectsPerBuff.ContainsKey(InsideBuffTemplate.BuffId))
-        {
-            return;
-        }
-
+        SkillCaster source = InsideBuffTemplate == null && Caster is Doodad
+            ? new SkillCasterUnk1(Caster.ObjId)
+            : new SkillCasterUnit(Caster.ObjId);
         var unitsToApply = SkillTargetingUtil.FilterWithRelation(TargetRelation, Caster, Units);
         foreach (var unit in unitsToApply)
         {
-            foreach (var effect in EffectsPerBuff[InsideBuffTemplate.BuffId])
+            foreach (var effect in PeriodicEffects)
             {
-                if (effect is BuffEffect buffEffect && unit.Buffs.CheckBuff(buffEffect.BuffId))
-                {
+                if (InsideBuffTemplate != null && effect is BuffEffect buffEffect && unit.Buffs.CheckBuff(buffEffect.BuffId))
                     continue;
-                }
 
-                var eff = unit.Buffs.GetEffectFromBuffId(InsideBuffTemplate.BuffId);
-                CastAction castAction = null;
-                if (eff != null)
-                {
-                    castAction = new CastBuff(eff);
-                }
-                else
-                {
-                    castAction = new CastSkill(SkillId, 0);
-                }
-
-                effect.Apply(Caster, new SkillCasterUnit(Caster.ObjId), unit, new SkillCastUnitTarget(unit.ObjId), castAction, new EffectSource(), new SkillObject(), DateTime.UtcNow);
+                var insideBuff = InsideBuffTemplate == null ? null : unit.Buffs.GetEffectFromBuffId(InsideBuffTemplate.BuffId);
+                CastAction castAction = insideBuff == null ? new CastSkill(SkillId, 0) : new CastBuff(insideBuff);
+                effect.Apply(Caster, source, unit, new SkillCastUnitTarget(unit.ObjId), castAction, new EffectSource(), new SkillObject(), DateTime.UtcNow);
             }
         }
     }

@@ -8,6 +8,8 @@ using AAEmu.Game.Core.Packets.G2C;
 using AAEmu.Game.GameData;
 using AAEmu.Game.Models;
 using AAEmu.Game.Models.Game.Char;
+using AAEmu.Game.Models.Game.DoodadObj;
+using AAEmu.Game.Models.Game.Faction;
 using AAEmu.Game.Models.Game.Skills;
 using AAEmu.Game.Models.Game.Skills.Buffs;
 using AAEmu.Game.Models.Game.Skills.Effects;
@@ -16,6 +18,8 @@ using AAEmu.Game.Models.Game.Skills.Templates;
 using AAEmu.Game.Models.Game.Team;
 using AAEmu.Game.Models.Game.Units;
 using AAEmu.Game.Models.Game.World;
+using AAEmu.Game.Models.Game.World.Zones;
+using AAEmu.Game.Models.StaticValues;
 using AAEmu.Game.Models.Tasks.Skills;
 using GameTask = AAEmu.Game.Models.Tasks.Task;
 
@@ -62,6 +66,56 @@ public class BuffAuraTests
     {
         foreach (var (field, previous) in _singletons)
             field.SetValue(null, previous);
+    }
+
+    [Test]
+    public async Task APeriodicDoodadEffectWithoutAnInsideBuffRefreshesOnlyFriendsInRange()
+    {
+        var friendly = new SystemFaction { Id = FactionsEnum.RedTeam };
+        var hostile = new SystemFaction { Id = FactionsEnum.BlueTeam };
+        var inside = PlaceUnit(1, 25);
+        inside.Faction = friendly;
+        var otherTeam = PlaceUnit(2, 26);
+        otherTeam.Faction = hostile;
+        var outside = PlaceUnit(3, 39);
+        outside.Faction = friendly;
+
+        var world = WorldManager.Instance.GetWorld(1);
+        var zones = new ZoneManager(WorldManager.Instance);
+        SetField(zones, "_zones", new Dictionary<uint, Zone>());
+        Install(zones);
+        var factions = new FactionManager(null);
+        SetField(factions, "_systemFactions", new Dictionary<FactionsEnum, SystemFaction>
+        {
+            [FactionsEnum.Neutral] = new() { Id = FactionsEnum.Neutral }
+        });
+        Install(factions);
+        var source = new Doodad { ObjId = 4, ParentWorld = world, Faction = friendly, IsVisible = true };
+        source.Transform.Local.SetPosition(24, 24, 100);
+        source.Region = world.GetRegionByPos(source.Transform.World.Position);
+        var template = Register(new BuffTemplate { Id = 7321, Duration = 12000, StackRule = BuffStackRule.Refresh });
+        var trigger = new AreaTrigger
+        {
+            Owner = source, Caster = source, TickRate = 1000, TargetRelation = SkillTargetRelation.Friendly,
+            Shape = new AreaShape { Type = AreaShapeType.Sphere, Value1 = 8 }
+        };
+        trigger.PeriodicEffects.Add(new BuffEffect { Buff = template, Chance = 100, AbLevel = 1 });
+
+        trigger.Tick(TimeSpan.Zero);
+        var applied = inside.Buffs.GetEffectFromBuffId(7321);
+        await Assert.That(applied).IsNotNull();
+        await Assert.That(applied.SkillCaster.Type).IsEqualTo(SkillCasterType.Unk1);
+        await Assert.That(applied.SkillCaster.ObjId).IsEqualTo(source.ObjId);
+        await Assert.That(otherTeam.Buffs.CheckBuff(7321)).IsFalse();
+        await Assert.That(outside.Buffs.CheckBuff(7321)).IsFalse();
+
+        var index = applied.Index;
+        var initial = applied.StartTime;
+        SetField(trigger, "_lastTick", DateTime.UtcNow.AddSeconds(-1.1));
+        trigger.Tick(TimeSpan.Zero);
+        var refreshed = inside.Buffs.GetEffectFromBuffId(7321);
+        await Assert.That(refreshed.Index).IsEqualTo(index);
+        await Assert.That(refreshed.StartTime).IsGreaterThan(initial);
     }
 
     [Test]
@@ -606,6 +660,7 @@ public class BuffAuraTests
     {
         private int _highAbilityPointsUpdates;
         public int HighAbilityPointsUpdates => Volatile.Read(ref _highAbilityPointsUpdates);
+        public override float ModelSize => 0;
 
         public override Character GetOwnerCharacter() => characterOwner;
 

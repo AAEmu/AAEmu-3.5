@@ -70,6 +70,19 @@ public class BattlefieldGameDataTests
     }
 
     [Test]
+    [Arguments(7510u, 576.349609375f, 610.666015625f, 299.9727f, 180f)]
+    [Arguments(7511u, 576.0625f, 401.15625f, 303.8652f, 0f)]
+    public async Task ArenaRespawnGuardsUseTheirCapturedPosition(uint templateId, float x, float y, float z, float yaw)
+    {
+        var path = Path.Combine(FileManager.AppPath, "Data", "Worlds", "instance_training_camp_1on1", "doodad_spawns.json");
+        var loaded = JsonHelper.TryDeserializeObject(File.ReadAllText(path), out List<DoodadSpawner> spawners, out _);
+        await Assert.That(loaded).IsTrue();
+        var guard = spawners.Single(spawner => spawner.UnitId == templateId);
+        var position = guard.Position;
+        await Assert.That((position.X, position.Y, position.Z, position.Yaw)).IsEqualTo((x, y, z, yaw));
+    }
+
+    [Test]
     public async Task LoadsTheRoundOpeningSkillFromTheRules()
     {
         var battlefields = LoadBattlefields();

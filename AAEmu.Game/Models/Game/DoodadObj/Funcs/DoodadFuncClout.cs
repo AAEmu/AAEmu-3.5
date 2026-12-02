@@ -6,6 +6,7 @@ using AAEmu.Game.Models.Game.Skills;
 using AAEmu.Game.Models.Game.Skills.Templates;
 using AAEmu.Game.Models.Game.Units;
 using AAEmu.Game.Models.Game.World;
+using AAEmu.Game.Models.StaticValues;
 using AAEmu.Game.Models.Tasks.Doodads;
 
 namespace AAEmu.Game.Models.Game.DoodadObj.Funcs;
@@ -60,7 +61,15 @@ public class DoodadFuncClout : DoodadPhaseFuncTemplate
         areaTrigger.InsideBuffTemplate = SkillManager.Instance.GetBuffTemplate(BuffId);
         areaTrigger.TargetRelation = TargetRelation;
         areaTrigger.TickRate = Tick;
-        areaTrigger.EffectsPerBuff = new Dictionary<uint, List<EffectTemplate>> { { BuffId, Effects.Select(eid => SkillManager.Instance.GetEffectTemplate(eid)).ToList() } };
+        var friendlySpawnArea = BuffId == 0 && Duration == 0 && TargetRelation == SkillTargetRelation.Friendly &&
+                                TargetBuffTagId == 0 && TargetNoBuffTagId == 0 && caster is not Character &&
+                                owner.Template.FactionId != FactionsEnum.Invalid;
+        if (friendlySpawnArea)
+            owner.Faction ??= FactionManager.Instance.GetFaction(owner.Template.FactionId);
+        if (areaTrigger.InsideBuffTemplate != null || friendlySpawnArea)
+            foreach (var effectId in Effects)
+                if (SkillManager.Instance.GetEffectTemplate(effectId) is { } effect)
+                    areaTrigger.PeriodicEffects.Add(effect);
 
         AreaTriggerManager.Instance.AddAreaTrigger(areaTrigger);
 
