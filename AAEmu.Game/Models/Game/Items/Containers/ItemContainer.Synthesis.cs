@@ -64,8 +64,13 @@ public partial class ItemContainer
         NotifyBagConsumption(owner, consumed, removed);
         owner.SendPacket(new SCItemTaskSuccessPacket(ItemTaskType.Evolving, tasks, []));
         owner.SendPacket(new SCItemEvolvingPacket(target.Id, beforeGrade, plan.Grade, added));
-        if (target.SlotType == SlotType.Equipment && plan.Grade != beforeGrade)
-            owner.UpdateGearBonuses(target, null);
+        if (target.SlotType == SlotType.Equipment)
+        {
+            if (plan.Grade != beforeGrade)
+                owner.UpdateGearBonuses(target, null);
+            else if (target.EvolvedAttributeGroupIds.ContainsAnyExcept(0u))
+                owner.RebuildGearBonuses();
+        }
         return ErrorMessageType.NoErrorMessage;
 
         bool IsSynthesisMaterial(Item item) =>

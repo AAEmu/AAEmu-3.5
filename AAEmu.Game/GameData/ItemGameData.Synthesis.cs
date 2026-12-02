@@ -9,6 +9,8 @@ namespace AAEmu.Game.GameData;
 
 public partial class ItemGameData
 {
+    private const int CloakCategoryId = 13;
+    private const int CloakMaterialCategoryId = 19;
     private const int HaslaEmeraldCategoryId = 9000001;
 
     private static readonly byte[] s_gradeOrder = [1, 0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
@@ -16,10 +18,10 @@ public partial class ItemGameData
     private readonly Dictionary<int, Category> _categories = [];
     private readonly Dictionary<(int Category, byte Grade), Grade> _grades = [];
     private readonly HashSet<(int Target, int Material, ItemImplEnum Implementation)> _materials = [];
-    private readonly HashSet<int> _stoneTargets = [];
+    private readonly HashSet<int> _synthesisTargets = [];
     private readonly Dictionary<uint, AttributeGroup> _groups = [];
     private readonly Dictionary<int, List<AttributeGroup>> _groupsByCategory = [];
-    private readonly Dictionary<(uint Group, byte Grade), int> _attributeValues = [];
+    private readonly Dictionary<(uint Group, byte Grade), (int Minimum, int Maximum)> _attributeRanges = [];
 
     private readonly record struct Category(int CurrencyId, int MaterialGradeLimit, byte MaxGrade);
     private readonly record struct Grade(int ExperienceThreshold, int Gain, int GoldMultiplier, int AttributeCount);
@@ -41,13 +43,19 @@ public partial class ItemGameData
         ReadRows("SELECT id, currency_id, material_grade_limit, max_evolving_grade FROM item_rnd_attr_categories",
             row => _categories.Add(row.GetInt32(0), new Category(row.GetInt32(1), row.GetInt32(2), row.GetByte(3))));
         command.Parameters.AddWithValue("@stoneItemImpl", (int)ItemImplEnum.Misc);
+        command.Parameters.AddWithValue("@armorItemImpl", (int)ItemImplEnum.Armor);
         command.Parameters.AddWithValue("@weaponItemImpl", (int)ItemImplEnum.Weapon);
+        command.Parameters.AddWithValue("@cloakCategory", CloakCategoryId);
+        command.Parameters.AddWithValue("@cloakMaterialCategory", CloakMaterialCategoryId);
         command.Parameters.AddWithValue("@haslaCategory", HaslaEmeraldCategoryId);
         ReadRows("""
-            SELECT m.item_rnd_attr_category_id, m.material_id, @stoneItemImpl
+            SELECT m.item_rnd_attr_category_id, m.material_id, i.impl_id
             FROM item_rnd_attr_category_materials m
             JOIN item_armors a ON a.item_rnd_attr_category_id = m.material_id
-            JOIN items i ON i.id = a.item_id AND i.impl_id = @stoneItemImpl
+            JOIN items i ON i.id = a.item_id
+            WHERE i.impl_id = @stoneItemImpl
+               OR (i.impl_id = @armorItemImpl AND m.item_rnd_attr_category_id = @cloakCategory
+                   AND m.material_id = @cloakMaterialCategory)
             UNION
             SELECT m.item_rnd_attr_category_id, m.material_id, @weaponItemImpl
             FROM item_rnd_attr_category_materials m
@@ -57,10 +65,8 @@ public partial class ItemGameData
             """, row =>
             {
                 var target = row.GetInt32(0);
-                var implementation = (ItemImplEnum)row.GetInt32(2);
-                _materials.Add((target, row.GetInt32(1), implementation));
-                if (implementation == ItemImplEnum.Misc)
-                    _stoneTargets.Add(target);
+                _materials.Add((target, row.GetInt32(1), (ItemImplEnum)row.GetInt32(2)));
+                _synthesisTargets.Add(target);
             });
         command.Parameters.Clear();
         ReadRows("""
@@ -82,8 +88,8 @@ public partial class ItemGameData
                     _groupsByCategory.Add(group.Category, groups = []);
                 groups.Add(group);
             });
-        ReadRows("SELECT group_id, grade_id, min FROM item_rnd_attr_unit_modifiers",
-            row => _attributeValues.TryAdd(((uint)row.GetInt64(0), row.GetByte(1)), row.GetInt32(2)));
+        ReadRows("SELECT group_id, grade_id, min, max FROM item_rnd_attr_unit_modifiers",
+            row => _attributeRanges.TryAdd(((uint)row.GetInt64(0), row.GetByte(1)), (row.GetInt32(2), row.GetInt32(3))));
 
         void ReadRows(string sql, Action<SqliteDataReader> read)
         {
@@ -111,7 +117,7 @@ public partial class ItemGameData
             !TryGetMaterialExperience(categoryId, target.Grade, second, out var secondGain))
             return false;
 
-        var floor = current > 0 ? _grades.GetValueOrDefault((categoryId, s_gradeOrder[current - 1])).ExperienceThreshold : 0;
+        var floor = GetExperienceFloor(categoryId, current);
         var before = (long)target.RemainingExperience;
         if (before < floor)
             before += floor;
@@ -151,8 +157,8 @@ public partial class ItemGameData
         if (limit != byte.MaxValue && (difference < Math.Min(0, limit) || difference > Math.Max(0, limit)))
             return false;
 
-        // Each Hasla weapon contributes half its catalog gain. Synthesis stones contribute their full gain.
-        experience = material.ImplId == ItemImplEnum.Weapon ? grade.Gain / 2 : grade.Gain;
+        // Equipment materials contribute half their catalog gain. Synthesis stones contribute their full gain.
+        experience = material.ImplId == ItemImplEnum.Misc ? grade.Gain : grade.Gain / 2;
         return experience > 0;
     }
 
@@ -183,7 +189,8 @@ public partial class ItemGameData
             long total = 0;
             foreach (var group in groups)
             {
-                if (group.Weight <= 0 || used.Contains(group.Attribute) || !TryGetAttribute(group, plan.Grade, out var attribute))
+                if (group.Weight <= 0 || used.Contains(group.Attribute) ||
+                    !TryGetAttribute(group, plan.Grade, plan.Experience, out var attribute, selecting: true))
                     continue;
 
                 candidates.Add((attribute, group.Weight));
@@ -211,18 +218,37 @@ public partial class ItemGameData
     internal bool TryGetSynthesisAttribute(EquipItem item, uint groupId, out SynthesisAttribute attribute)
     {
         attribute = default;
-        return item.Template is EquipItemTemplate template && _stoneTargets.Contains(template.ItemRndAttrCategoryId) &&
+        return item.Template is EquipItemTemplate template && _synthesisTargets.Contains(template.ItemRndAttrCategoryId) &&
             _groups.TryGetValue(groupId, out var group) &&
-            group.Category == template.ItemRndAttrCategoryId && TryGetAttribute(group, item.Grade, out attribute);
+            group.Category == template.ItemRndAttrCategoryId && TryGetAttribute(group, item.Grade, item.RemainingExperience, out attribute);
     }
 
-    private bool TryGetAttribute(AttributeGroup group, byte grade, out SynthesisAttribute attribute)
+    private bool TryGetAttribute(AttributeGroup group, byte grade, uint experience, out SynthesisAttribute attribute,
+        bool selecting = false)
     {
         attribute = default;
-        if (!_attributeValues.TryGetValue((group.Id, grade), out var value))
+        if (!_attributeRanges.TryGetValue((group.Id, grade), out var range))
             return false;
 
+        if (selecting && group.Category == CloakCategoryId &&
+            (range == (0, 0) || Math.Abs((long)range.Minimum) > Math.Abs((long)range.Maximum)))
+            return false;
+
+        var value = range.Minimum;
+        if (range.Minimum != range.Maximum && _grades.TryGetValue((group.Category, grade), out var current))
+        {
+            var floor = GetExperienceFloor(group.Category, Array.IndexOf(s_gradeOrder, grade));
+            var width = current.ExperienceThreshold - floor;
+            if (width > 0)
+            {
+                var progress = (float)((long)experience - floor) / width;
+                value = (int)(range.Minimum + (range.Maximum - range.Minimum) * progress);
+            }
+        }
         attribute = new SynthesisAttribute(group.Id, group.Attribute, group.Type, value);
         return true;
     }
+
+    private int GetExperienceFloor(int categoryId, int gradeIndex)
+        => gradeIndex > 0 ? _grades.GetValueOrDefault((categoryId, s_gradeOrder[gradeIndex - 1])).ExperienceThreshold : 0;
 }

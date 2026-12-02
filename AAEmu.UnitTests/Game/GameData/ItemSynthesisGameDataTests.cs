@@ -68,6 +68,73 @@ public class ItemSynthesisGameDataTests
     }
 
     [Test]
+    [Arguments(3, 393, 4, 39078u, 3, 4, 813, 9240, 0)]
+    [Arguments(4, 813, 6, 39079u, 4, 5, 1632, 22932, 1)]
+    public async Task CloakSynthesisAcceptsCapturedArmorMaterials(int grade, int before, int firstGrade,
+        uint secondTemplateId, int secondGrade, int expectedGrade, int expectedExperience, int expectedCost, int unlocked)
+    {
+        var catalog = LoadCatalog();
+        var target = Target(13, (byte)grade, (uint)before, 38679);
+        var first = Target(19, (byte)firstGrade, 0, 39079, 1);
+        var second = Target(19, (byte)secondGrade, 0, secondTemplateId, 2);
+
+        await Assert.That(catalog.TryPlanSynthesis(target, first, second, out var plan)).IsTrue();
+        await Assert.That(plan.Grade).IsEqualTo((byte)expectedGrade);
+        await Assert.That(plan.Experience).IsEqualTo((uint)expectedExperience);
+        await Assert.That(plan.Copper).IsEqualTo(expectedCost);
+        await Assert.That(plan.NewAttributes).IsEqualTo(unlocked);
+    }
+
+    [Test]
+    public async Task CloakAttributeIsReconstructedFromSavedGradeExperienceAndGroup()
+    {
+        var catalog = LoadCatalog();
+        var target = Target(13, 5, 1632, 38679);
+        target.EvolvedAttributeGroupIds[0] = 14;
+        target.EvolvedAttributeGroupIds[1] = 35;
+        var body = new PacketStream();
+        target.WriteDetails(body);
+        var restored = Target(13, target.Grade, 0, 38679);
+        restored.ReadDetails(new PacketStream(body.GetBytes()));
+
+        await Assert.That(catalog.TryGetSynthesisAttribute(restored, restored.EvolvedAttributeGroupIds[0], out var original)).IsTrue();
+        await Assert.That(original.Value).IsEqualTo(26);
+        await Assert.That(catalog.TryGetSynthesisAttribute(restored, restored.EvolvedAttributeGroupIds[1], out var added)).IsTrue();
+        await Assert.That(added.Value).IsEqualTo(14);
+    }
+
+    [Test]
+    public async Task EarlyCloakSynthesisOnlyOffersTheActiveAttributeGroup()
+    {
+        var catalog = LoadCatalog();
+        var target = Target(13, 1, 0, 38679);
+        var first = Target(19, 0, 0, 39079, 1);
+        var second = Target(19, 0, 0, 39078, 2);
+        await Assert.That(catalog.TryPlanSynthesis(target, first, second, out var plan)).IsTrue();
+        await Assert.That(plan.Grade).IsEqualTo((byte)2);
+        await Assert.That(plan.Experience).IsEqualTo(150u);
+
+        target.EvolvedAttributeGroupIds[0] = 14;
+        await Assert.That(catalog.TryPickSynthesisAttributes(target, plan, out _)).IsFalse();
+
+        target.EvolvedAttributeGroupIds[0] = 0;
+        await Assert.That(catalog.TryPickSynthesisAttributes(target, plan, out var added)).IsTrue();
+        await Assert.That(added.Count).IsEqualTo(1);
+        await Assert.That(added[0].Attribute.GroupId).IsEqualTo(14u);
+        await Assert.That(added[0].Attribute.Value).IsEqualTo(7);
+    }
+
+    [Test]
+    public async Task ExistingStoneAttributeGrowsWithinTheSameGrade()
+    {
+        var catalog = LoadCatalog();
+        var target = Target(8000012, 2, 600);
+
+        await Assert.That(catalog.TryGetSynthesisAttribute(target, 8000170, out var attribute)).IsTrue();
+        await Assert.That(attribute.Value).IsEqualTo(77);
+    }
+
+    [Test]
     public async Task MaterialMustMatchTheCategoryAndGradeLimit()
     {
         var catalog = LoadCatalog();
@@ -137,8 +204,8 @@ public class ItemSynthesisGameDataTests
         return catalog;
     }
 
-    private static EquipItem Target(int categoryId, byte grade, uint exp)
-        => new(100, new EquipItemTemplate { Id = 8001856, ItemRndAttrCategoryId = categoryId, ImplId = ItemImplEnum.Armor }, 1)
+    private static EquipItem Target(int categoryId, byte grade, uint exp, uint templateId = 8001856, ulong itemId = 100)
+        => new(itemId, new EquipItemTemplate { Id = templateId, ItemRndAttrCategoryId = categoryId, ImplId = ItemImplEnum.Armor }, 1)
         { Grade = grade, RemainingExperience = exp };
 
     private static Item Material(ulong id, int categoryId, byte grade)
