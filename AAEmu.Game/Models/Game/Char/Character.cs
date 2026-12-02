@@ -207,7 +207,6 @@ public partial class Character : Unit, ICharacter
     public List<AbilitySetInfo> AbilitySets { get; } = [];
     public byte AbilitySetFreeActivationCount { get; set; }
     public byte UsableAbilitySetSlotCount { get; set; } = 1;
-    public int ArenaDailyEntryCount { get; set; }
     public CharacterPortals Portals { get; set; }
     public CharacterFriends Friends { get; set; }
     public CharacterBlocked Blocked { get; set; }
@@ -2578,6 +2577,7 @@ public partial class Character : Unit, ICharacter
             Skills = new CharacterSkills(this);
             Skills.Load(connection);
             SkillActiveTypes.Load(connection);
+            LoadArenaVisits(connection);
             Appellations = new CharacterAppellations(this);
             Appellations.Load(connection);
             Portals = new CharacterPortals(this);

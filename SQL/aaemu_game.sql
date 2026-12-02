@@ -197,6 +197,16 @@ CREATE TABLE IF NOT EXISTS `characters` (
 ) ENGINE = InnoDB CHARACTER SET = utf8 COLLATE = utf8_general_ci COMMENT = 'Basic player character data' ROW_FORMAT = DYNAMIC;
 
 
+CREATE TABLE IF NOT EXISTS `character_arena_visits` (
+  `character_id` int unsigned NOT NULL,
+  `zone_id` int NOT NULL,
+  `battlefield_id` int unsigned NOT NULL,
+  `visit_day` date NOT NULL,
+  `visit_count` int NOT NULL,
+  PRIMARY KEY (`character_id`, `zone_id`, `battlefield_id`)
+) ENGINE=InnoDB;
+
+
 CREATE TABLE IF NOT EXISTS `completed_quests` (
   `id` int unsigned NOT NULL,
   `data` tinyblob NOT NULL,

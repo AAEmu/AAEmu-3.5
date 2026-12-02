@@ -41,6 +41,9 @@ public partial class InstantGame
     private long _lastRoundCompletedAt;
     private bool _restoringRound;
     private bool _resultsSent;
+    private bool _openingVisitsRecorded;
+
+    private bool TracksVisits => _battlefield.RuleSet.UsesSoloRounds && (_battlefield.Id is 7 or 13);
 
     public InstantGame(Battlefield battlefield)
     {
@@ -222,8 +225,13 @@ public partial class InstantGame
         var now = PacketTime();
         BroadcastPacket(new SCInstantGameStartPacket(_zoneInstanceId, now + OpeningCountdownMs, now));
 
-        if (OpeningSkillId != 0 || _battlefield.RuleSet.OpeningDoodadPhases.Count > 0)
-            After(TimeSpan.FromMilliseconds(OpeningCountdownMs), OpenFirstRound, _endGameTokenSource.Token);
+        if (TracksVisits || OpeningSkillId != 0 || _battlefield.RuleSet.OpeningDoodadPhases.Count > 0)
+            After(TimeSpan.FromMilliseconds(OpeningCountdownMs), () =>
+            {
+                var now = DateTime.UtcNow;
+                foreach (var character in OpenFirstRound())
+                    character.RecordArenaVisit((int)_battlefield.ZoneKey, _battlefield.Id, now);
+            }, _endGameTokenSource.Token);
         if (!HasOpeningBuffSelection)
             After(TimeSpan.FromSeconds(3), ResetPlayersForStart);
         After(TimeSpan.FromMinutes(_battlefield.RuleSet.TimePlaying), () =>

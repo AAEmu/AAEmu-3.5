@@ -18,8 +18,10 @@ public class QuestDailyResetTask : Task
 
     public override void Execute()
     {
+        var utcNow = DateTime.UtcNow;
         foreach (var character in WorldManager.Instance.GetAllCharacters())
         {
+            character.ResetArenaVisits(utcNow);
             character.Quests.ResetDailyQuests(true);
             TimedRewardsManager.Instance.DoDailyAccountLogin(character.AccountId);
         }

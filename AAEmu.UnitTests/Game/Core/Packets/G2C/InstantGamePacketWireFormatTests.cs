@@ -13,6 +13,24 @@ namespace AAEmu.UnitTests.Game.Core.Packets.G2C;
 public class InstantGamePacketWireFormatTests
 {
     [Test]
+    public async Task ArenaVisitPacketsMatchCapturedLoginChangeAndDailyReset()
+    {
+        var visit = new VisitCountItem { ZoneId = 302, Data = 13, Count = 2 };
+        var snapshot = new SCInstanceVisitCountsPacket(visit);
+        var change = new SCInstanceVisitCountChangePacket(visit);
+        var reset = new SCDailyResetInstanceVisitsPacket();
+
+        await Assert.That(snapshot.TypeId).IsEqualTo((ushort)0x007);
+        await Assert.That(change.TypeId).IsEqualTo((ushort)0x1FB);
+        await Assert.That(reset.TypeId).IsEqualTo((ushort)0x0F9);
+        await Assert.That(Convert.ToHexString(snapshot.Write(new PacketStream()).GetBytes()))
+            .IsEqualTo("010000002E0100000D00000002000000");
+        await Assert.That(Convert.ToHexString(change.Write(new PacketStream()).GetBytes()))
+            .IsEqualTo("2E0100000D00000002000000");
+        await Assert.That(Convert.ToHexString(reset.Write(new PacketStream()).GetBytes())).IsEqualTo("03");
+    }
+
+    [Test]
     public async Task ArenaRewardNotificationUsesCapturedMailTypeAndUnreadStatus()
     {
         var mail = new BaseMail

@@ -28,6 +28,64 @@ namespace AAEmu.UnitTests.Game.Models.Game.InstantGame;
 public class InstantGameEntryTests
 {
     [Test]
+    [Arguments(7u, true)]
+    [Arguments(13u, true)]
+    [Arguments(11u, false)]
+    public async Task OnlyCurrentSoloParticipantsGetOneVisitWhenTheOpeningCountdownEnds(uint field, bool tracked)
+    {
+        var participant = QueueCharacter(81);
+        var departed = QueueCharacter(82);
+        var game = (RuntimeInstantGame)RuntimeHelpers.GetUninitializedObject(typeof(RuntimeInstantGame));
+        var team = new InstantGameTeamResult(VictoryState.Lose, 1);
+        SetField(game, "_battlefield", new Battlefield
+        {
+            Id = field, ZoneKey = 302,
+            RuleSet = new GameRuleSet { Mode = 1, CorpsSize = 1, RoundWinAllKillCorps = true, PlayRoundCount = 3, VictoryRoundWinCount = 2 }
+        });
+        SetField(game, "_players", new List<Character> { participant });
+        SetField(game, "_members", new Dictionary<Character, InstantGameTeamMember>
+        {
+            [participant] = new() { Character = participant, Corps = team },
+            [departed] = new() { Character = departed, Corps = team }
+        });
+        SetField(game, "_round", 1);
+        SetField(game, "_roundOpensAt", long.MaxValue);
+        participant.CurrentInstantGame = game;
+        var open = typeof(RuntimeInstantGame).GetMethod("OpenFirstRound", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        await Assert.That(((List<Character>)open.Invoke(game, null)!).Count).IsEqualTo(0);
+
+        SetField(game, "_roundOpensAt", long.MinValue);
+        var visitors = (List<Character>)open.Invoke(game, null)!;
+        await Assert.That(visitors.Count).IsEqualTo(tracked ? 1 : 0);
+        if (tracked)
+            await Assert.That(visitors[0]).IsSameReferenceAs(participant);
+        await Assert.That(((List<Character>)open.Invoke(game, null)!).Count).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task LoginVisitSnapshotSeparatesFieldsAndOnlyShowsTheCurrentDay()
+    {
+        var character = new Character(null);
+        var now = new DateTime(2026, 12, 2, 23, 59, 0, DateTimeKind.Utc);
+        await Assert.That(character.GetArenaVisitCounts(now).Length).IsEqualTo(0);
+        character.LoadArenaVisitSnapshot(now.Date,
+        [
+            new VisitCountItem { ZoneId = 302, Data = 13, Count = 2 },
+            new VisitCountItem { ZoneId = 302, Data = 7, Count = 1 }
+        ]);
+
+        var visits = character.GetArenaVisitCounts(now);
+        await Assert.That(visits.Length).IsEqualTo(2);
+        await Assert.That(Array.Find(visits, item => item.Data == 13)!.Count).IsEqualTo(2);
+        await Assert.That(Array.Find(visits, item => item.Data == 7)!.Count).IsEqualTo(1);
+
+        var midnight = now.AddMinutes(1);
+        await Assert.That(character.GetArenaVisitCounts(midnight).Length).IsEqualTo(0);
+        character.ResetArenaVisits(midnight);
+        await Assert.That(character.GetArenaVisitCounts(now).Length).IsEqualTo(0);
+    }
+
+    [Test]
     public async Task DisconnectRemovesTheQueuedSessionFromEveryField()
     {
         var lobby = new InstantGameManager();

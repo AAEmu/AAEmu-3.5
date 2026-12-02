@@ -57,12 +57,21 @@ public partial class InstantGame
         }
     }
 
-    private void OpenFirstRound()
+    private List<Character> OpenFirstRound()
     {
+        List<Character> visitors = [];
         lock (_members)
         {
             if (_resultsSent)
-                return;
+                return visitors;
+
+            if (TracksVisits && !_openingVisitsRecorded && Environment.TickCount64 >= _roundOpensAt)
+            {
+                _openingVisitsRecorded = true;
+                foreach (var character in _players)
+                    if (character.IsOnline && _members.ContainsKey(character))
+                        visitors.Add(character);
+            }
 
             var openingPhases = _battlefield.RuleSet.OpeningDoodadPhases;
             if (openingPhases.Count > 0)
@@ -70,15 +79,15 @@ public partial class InstantGame
                     if (openingPhases.TryGetValue(doodad.TemplateId, out var phase) && doodad.FuncGroupId != (uint)phase)
                         doodad.DoChangePhase(null, phase);
 
-            if (OpeningSkillId == 0)
-                return;
-
-            foreach (var member in _members.Values)
-            {
-                UpdateOpeningSkillOffer(member);
-                RefreshOpeningSkillAfterCooldown(member);
-            }
+            if (OpeningSkillId != 0)
+                foreach (var member in _members.Values)
+                {
+                    UpdateOpeningSkillOffer(member);
+                    RefreshOpeningSkillAfterCooldown(member);
+                }
         }
+
+        return visitors;
     }
 
     private void UpdateOpeningSkillOffer(InstantGameTeamMember member)
