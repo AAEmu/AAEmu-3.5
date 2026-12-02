@@ -10,7 +10,8 @@ public interface IWorldManager : ILoadable
 
     void CreateStaticInstances();
 
-    WorldInstance CreateWorldInstance(WorldTemplate worldTemplate, uint channelId, bool overrideInstanceId = false, uint fixedInstanceId = 0, Character notifyPlayer = null);
+    WorldInstance CreateWorldInstance(WorldTemplate worldTemplate, uint channelId, bool overrideInstanceId = false,
+        uint fixedInstanceId = 0, Character notifyPlayer = null, int regionNeighborhoodSize = WorldManager.DefaultRegionNeighborhoodSize);
 
     WorldTemplate CreateWorldTemplate(string worldName);
 

@@ -20,6 +20,7 @@ namespace AAEmu.Game.Models.Game.InstantGame;
 public partial class InstantGame
 {
     private const int OpeningCountdownMs = 20_000;
+    private const int ArenaRegionNeighborhoodSize = 3;
     private static readonly Logger _log = LogManager.GetCurrentClassLogger();
 
     private readonly List<Character> _players;
@@ -53,7 +54,11 @@ public partial class InstantGame
         _characterCorps = new Dictionary<Character, InstantCorps>();
 
         var worldTemplate = WorldManager.Instance.GetWorldTemplateByZoneKey(_battlefield.ZoneKey);
-        _world = WorldManager.Instance.CreateWorldInstance(worldTemplate, 0);
+        var hasOpeningDoodads = _battlefield.RuleSet.OpeningDoodadPhases.Count > 0;
+        _world = WorldManager.Instance.CreateWorldInstance(worldTemplate, 0,
+            regionNeighborhoodSize: hasOpeningDoodads ? ArenaRegionNeighborhoodSize : WorldManager.DefaultRegionNeighborhoodSize);
+        if (hasOpeningDoodads)
+            _world.SpawnManager.SpawnStaticDoodads();
         _zoneInstanceId = new ZoneInstanceId(_battlefield.ZoneKey, _world.Id);
         _qualifiedId = HasOpeningBuffSelection ? ((ulong)_world.Id << 32) | PacketTime() : 1;
 
@@ -217,8 +222,8 @@ public partial class InstantGame
         var now = PacketTime();
         BroadcastPacket(new SCInstantGameStartPacket(_zoneInstanceId, now + OpeningCountdownMs, now));
 
-        if (OpeningSkillId != 0)
-            After(TimeSpan.FromMilliseconds(OpeningCountdownMs), OfferOpeningSkills, _endGameTokenSource.Token);
+        if (OpeningSkillId != 0 || _battlefield.RuleSet.OpeningDoodadPhases.Count > 0)
+            After(TimeSpan.FromMilliseconds(OpeningCountdownMs), OpenFirstRound, _endGameTokenSource.Token);
         if (!HasOpeningBuffSelection)
             After(TimeSpan.FromSeconds(3), ResetPlayersForStart);
         After(TimeSpan.FromMinutes(_battlefield.RuleSet.TimePlaying), () =>

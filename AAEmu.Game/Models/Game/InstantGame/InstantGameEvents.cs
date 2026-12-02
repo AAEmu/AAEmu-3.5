@@ -57,11 +57,20 @@ public partial class InstantGame
         }
     }
 
-    private void OfferOpeningSkills()
+    private void OpenFirstRound()
     {
         lock (_members)
         {
             if (_resultsSent)
+                return;
+
+            var openingPhases = _battlefield.RuleSet.OpeningDoodadPhases;
+            if (openingPhases.Count > 0)
+                foreach (var doodad in _world.GetAllDoodads())
+                    if (openingPhases.TryGetValue(doodad.TemplateId, out var phase) && doodad.FuncGroupId != (uint)phase)
+                        doodad.DoChangePhase(null, phase);
+
+            if (OpeningSkillId == 0)
                 return;
 
             foreach (var member in _members.Values)

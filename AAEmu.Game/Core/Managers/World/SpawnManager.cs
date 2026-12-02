@@ -956,6 +956,22 @@ public class SpawnManager(WorldInstance parentWorld)
         return spawnCount;
     }
 
+    internal void SpawnStaticDoodads()
+    {
+        var spawnStartTime = DateTime.UtcNow;
+        Logger.Info($"Spawning {DoodadSpawners.Count} Doodads in world {World}");
+        var count = 0;
+        foreach (var spawner in DoodadSpawners.Values)
+        {
+            spawner.Spawn(0);
+            count++;
+            if (count % 5000 == 0)
+                Logger.Debug($"In world {World} Doodads spawned: {count}...");
+        }
+
+        Logger.Info($"In world {World} Doodads spawned: {count} in {DateTime.UtcNow.Subtract(spawnStartTime)} ({GameService.TimeSinceStart} since server start)");
+    }
+
     public void SpawnAll()
     {
         Logger.Info("Spawning NPCs...");
@@ -964,20 +980,7 @@ public class SpawnManager(WorldInstance parentWorld)
         Logger.Info("Spawning Doodads...");
         SpawnTasks.Add(Task.Run(() =>
         {
-            var spawnStartTime = DateTime.UtcNow;
-            Logger.Info($"Spawning {DoodadSpawners.Count} Doodads in world {World}");
-            var count = 0;
-            foreach (var spawner in DoodadSpawners.Values)
-            {
-                spawner.Spawn(0);
-                count++;
-                if (count % 5000 == 0)
-                {
-                    Logger.Debug($"In world {World} Doodads spawned: {count}...");
-                }
-            }
-
-            Logger.Info($"In world {World} Doodads spawned: {count} in {DateTime.UtcNow.Subtract(spawnStartTime)} ({GameService.TimeSinceStart} since server start)");
+            SpawnStaticDoodads();
 
             // you have to wait for all the doodads to spawn before trying to initialize the fish schools
             FishSchoolManager.Instance.Load(World);

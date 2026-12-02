@@ -1,5 +1,7 @@
 using AAEmu.Commons.IO;
+using AAEmu.Commons.Utils;
 using AAEmu.Game.GameData;
+using AAEmu.Game.Models.Game.DoodadObj;
 
 using Microsoft.Data.Sqlite;
 
@@ -31,6 +33,40 @@ public class BattlefieldGameDataTests
         await Assert.That(battlefields.GetBattlefield(7).PickBuffIds.SetEquals(
             [16453u, 16454u, 16455u, 16456u, 16516u, 16517u, 16518u, 16519u])).IsTrue();
         await Assert.That(battlefields.GetBattlefield(13).PickBuffIds.Count).IsEqualTo(0);
+    }
+
+    [Test]
+    [Arguments(7u)]
+    [Arguments(13u)]
+    public async Task SoloArenaLoadsItsAuthoredGateOpening(uint fieldId)
+    {
+        var rules = LoadBattlefields().GetBattlefield(fieldId).RuleSet;
+
+        await Assert.That(rules.OpeningDoodadPhases.Count).IsEqualTo(1);
+        await Assert.That(rules.OpeningDoodadPhases.GetValueOrDefault(9472u)).IsEqualTo(26509);
+    }
+
+    [Test]
+    public async Task ArenaGateSpawnsMatchBothCapturedPositions()
+    {
+        var path = Path.Combine(FileManager.AppPath, "Data", "Worlds", "instance_training_camp_1on1", "doodad_spawns.json");
+        var loaded = JsonHelper.TryDeserializeObject(File.ReadAllText(path), out List<DoodadSpawner> spawners, out _);
+        await Assert.That(loaded).IsTrue();
+
+        var positions = new HashSet<(float X, float Y, float Z, float Yaw)>();
+        var gateCount = 0;
+        foreach (var spawner in spawners)
+        {
+            if (spawner.UnitId != 9472)
+                continue;
+            gateCount++;
+            var position = spawner.Position;
+            positions.Add((position.X, position.Y, position.Z, position.Yaw));
+        }
+
+        await Assert.That(gateCount).IsEqualTo(2);
+        await Assert.That(positions.SetEquals(
+            [(576.44921875f, 593.353515625f, 255.6758f, 180f), (576.44921875f, 417.671875f, 255.6758f, 0f)])).IsTrue();
     }
 
     [Test]

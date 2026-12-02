@@ -156,11 +156,9 @@ public class WorldManager(
     public const int CELL_HMAP_RESOLUTION = CELL_SIZE / 2;
 
     /// <summary>
-    /// REGION_NEIGHBORHOOD_SIZE (cell sector size) used for polling objects in your proximity
-    /// Was originally set to 1, recommended 3 and max 5
-    /// anything higher is overkill as you can't target it anymore in the client at that distance 
+    /// Default visibility radius measured in regions.
     /// </summary>
-    private const sbyte REGION_NEIGHBORHOOD_SIZE = 2;
+    internal const int DefaultRegionNeighborhoodSize = 2;
     // ReSharper enable InconsistentNaming
 
     /// <summary>
@@ -506,8 +504,10 @@ public class WorldManager(
     /// <param name="overrideInstanceId">Set true for static instances</param>
     /// <param name="fixedInstanceId">InstanceId to use if overrideInstanceId is set, must be lower than 100 (0x64)</param>
     /// <param name="notifyPlayer"></param>
+    /// <param name="regionNeighborhoodSize">Visibility radius measured in regions.</param>
     /// <returns>Newly created instance, or the previously instance created instance if a static instance with the same name already exists</returns>
-    public WorldInstance CreateWorldInstance(WorldTemplate worldTemplate, uint channelId, bool overrideInstanceId = false, uint fixedInstanceId = 0, Character notifyPlayer = null)
+    public WorldInstance CreateWorldInstance(WorldTemplate worldTemplate, uint channelId, bool overrideInstanceId = false,
+        uint fixedInstanceId = 0, Character notifyPlayer = null, int regionNeighborhoodSize = DefaultRegionNeighborhoodSize)
     {
         // Check if it's a Persistent single Instance like main_world
         // If it's marked as an instance or if it only has 1 zone defined, then it's a "dungeon"
@@ -531,7 +531,10 @@ public class WorldManager(
         }
 
         // Create a new instance
-        var world = new WorldInstance(worldTemplate, channelId, overrideInstanceId, overrideInstanceId ? fixedInstanceId : worldIdManager.GetNextId());
+        var world = new WorldInstance(worldTemplate, channelId, overrideInstanceId, overrideInstanceId ? fixedInstanceId : worldIdManager.GetNextId())
+        {
+            RegionNeighborhoodSize = regionNeighborhoodSize
+        };
         if (!_worlds.TryAdd(world.Id, world))
             throw new InvalidOperationException($"World instance with id {world.Id} already exists");
 
@@ -1031,7 +1034,7 @@ public class WorldManager(
     }
 
     /// <summary>
-    /// Get a list of neighbouring Regions/Sectors as defined by REGION_NEIGHBORHOOD_SIZE
+    /// Gets the neighbouring regions within the world's visibility radius.
     /// </summary>
     /// <param name="world"></param>
     /// <param name="x"></param>
@@ -1040,8 +1043,9 @@ public class WorldManager(
     public Region[] GetNeighbors(WorldInstance world, int x, int y)
     {
         var result = new List<Region>();
-        for (var a = -REGION_NEIGHBORHOOD_SIZE; a <= REGION_NEIGHBORHOOD_SIZE; a++)
-            for (var b = -REGION_NEIGHBORHOOD_SIZE; b <= REGION_NEIGHBORHOOD_SIZE; b++)
+        var radius = world.RegionNeighborhoodSize;
+        for (var a = -radius; a <= radius; a++)
+            for (var b = -radius; b <= radius; b++)
                 if (world.Template.ValidRegion(x + a, y + b) && world.Regions[x + a, y + b] != null)
                     result.Add(world.Regions[x + a, y + b]);
 

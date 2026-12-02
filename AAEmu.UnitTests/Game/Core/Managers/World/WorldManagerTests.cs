@@ -40,6 +40,27 @@ public class WorldManagerTests
 
     #endregion
 
+    [Test]
+    [Arguments(false, false)]
+    [Arguments(true, true)]
+    public async Task RegionNeighborsIncludeTheOppositeGateOnlyWithTheLargerRadius(bool arena, bool visible)
+    {
+        var manager = CreateWorldManager();
+        var template = new WorldTemplate { CellX = 1, CellY = 1 };
+        var world = new WorldInstance(template, 0, true, 100)
+        {
+            Regions = new Region[WorldManager.SECTORS_PER_CELL, WorldManager.SECTORS_PER_CELL],
+            RegionNeighborhoodSize = arena ? 3 : WorldManager.DefaultRegionNeighborhoodSize
+        };
+        var north = new Region(world, 9, 9, 302);
+        var south = new Region(world, 9, 6, 302);
+        world.Regions[9, 9] = north;
+        world.Regions[9, 6] = south;
+
+        await Assert.That(Array.IndexOf(manager.GetNeighbors(world, 9, 9), south) >= 0).IsEqualTo(visible);
+        await Assert.That(Array.IndexOf(manager.GetNeighbors(world, 9, 6), north) >= 0).IsEqualTo(visible);
+    }
+
     #region GetWorld Tests
 
     [Test]

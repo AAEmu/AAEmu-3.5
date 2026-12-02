@@ -58,6 +58,7 @@ public partial class WorldInstance(WorldTemplate template, uint channelId, bool 
     /// Collection of Region data
     /// </summary>
     public Region[,] Regions { get; set; }
+    internal int RegionNeighborhoodSize { get; init; } = WorldManager.DefaultRegionNeighborhoodSize;
 
     /// <summary>
     /// Physics handler

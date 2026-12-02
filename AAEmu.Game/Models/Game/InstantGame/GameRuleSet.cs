@@ -20,6 +20,7 @@ public class GameRuleSet
     internal uint BonusLoser { get; init; }
     internal uint BonusNoDeath { get; init; }
     internal uint OpeningKillstreakSkillId { get; init; }
+    internal Dictionary<uint, int> OpeningDoodadPhases { get; } = [];
     internal bool ResetKillstreakAfterRound { get; init; }
 
     internal bool UsesSoloRounds => Mode == 1 && CorpsSize == 1 && RoundWinAllKillCorps &&

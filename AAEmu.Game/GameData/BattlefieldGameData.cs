@@ -89,6 +89,24 @@ public class BattlefieldGameData : Singleton<BattlefieldGameData>, IGameDataLoad
 
         using (var command = connection.CreateCommand())
         {
+            command.CommandText = """
+                SELECT rules.battle_field_id, events.param1 AS doodad_id, events.param2 AS phase_id
+                FROM game_rule_events events
+                JOIN game_rule_sets rules ON rules.id = events.rule_set_id
+                JOIN doodad_func_groups phases ON phases.id = events.param2 AND phases.doodad_almighty_id = events.param1
+                WHERE events.condition_id = 1 AND events.kind_id = 1
+                ORDER BY events.id
+                """;
+            using var sqliteReader = command.ExecuteReader();
+            using var reader = new SQLiteWrapperReader(sqliteReader);
+            while (reader.Read())
+                if (_battlefields.TryGetValue(reader.GetUInt32("battle_field_id"), out var battlefield) &&
+                    battlefield.RuleSet is { UsesSoloRounds: true } rules)
+                    rules.OpeningDoodadPhases.TryAdd(reader.GetUInt32("doodad_id"), reader.GetInt32("phase_id"));
+        }
+
+        using (var command = connection.CreateCommand())
+        {
             command.CommandText = "SELECT battle_field_id, buff_id FROM battle_field_pick_buffs";
             command.Prepare();
             using var sqliteReader = command.ExecuteReader();
