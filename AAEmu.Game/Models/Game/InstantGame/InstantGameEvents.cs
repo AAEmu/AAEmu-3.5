@@ -202,34 +202,46 @@ public partial class InstantGame
     {
         lock (_members)
         {
+            var startNextRound = _battlefield.RuleSet.UsesSoloRounds && !_resultsSent;
+            if (startNextRound)
+                RestoreKiller();
             if (victim.IsOnline && _characterCorps.TryGetValue(victim, out var victimCorps))
                 RestoreAtSpawn(victim, victimCorps, resurrect: true);
-            if (restoreBoth && killer.IsOnline && _characterCorps.TryGetValue(killer, out var killerCorps))
-                RestoreAtSpawn(killer, killerCorps, resurrect: killer.IsDead);
+            if (restoreBoth && !startNextRound)
+                RestoreKiller();
             _restoringRound = false;
-            if (OpeningSkillId != 0 && !_resultsSent)
+            if (OpeningSkillId != 0 && startNextRound)
                 foreach (var member in _members.Values)
                     UpdateOpeningSkillOffer(member);
+
+            void RestoreKiller()
+            {
+                if (killer.IsOnline && _characterCorps.TryGetValue(killer, out var killerCorps))
+                    RestoreAtSpawn(killer, killerCorps, resurrect: killer.IsDead);
+            }
         }
     }
 
     private void RestoreAtSpawn(Character character, InstantCorps corps, bool resurrect)
     {
-        var spawn = GetSpawn(corps);
-        if (!resurrect)
-            character.DisabledSetPosition = true;
-        var rotation = GetSpawnRotation(spawn);
-        character.Transform.Local.SetPosition(new Vector3(spawn.X, spawn.Y, spawn.Z), rotation);
-        WorldManager.Instance.AddVisibleObject(character);
-        var heading = rotation.Z.DegToRad();
-        if (resurrect)
+        var soloRounds = _battlefield.RuleSet.UsesSoloRounds;
+        if (!soloRounds || !_resultsSent || resurrect)
         {
-            character.BroadcastPacket(new SCCharacterResurrectedPacket(character.ObjId, spawn.X, spawn.Y, spawn.Z,
-                heading), true);
-        }
-        else
-        {
-            character.SendPacket(new SCTeleportUnitPacket(TeleportReason.Portal, 0, spawn.X, spawn.Y, spawn.Z, heading));
+            var teleport = soloRounds ? !_resultsSent : !resurrect;
+            if (teleport)
+                character.DisabledSetPosition = true;
+
+            var spawn = GetSpawn(corps);
+            var rotation = GetSpawnRotation(spawn);
+            character.Transform.Local.SetPosition(new Vector3(spawn.X, spawn.Y, spawn.Z), rotation);
+            WorldManager.Instance.AddVisibleObject(character);
+            var heading = rotation.Z.DegToRad();
+            if (teleport)
+                character.SendPacket(new SCTeleportUnitPacket(soloRounds ? TeleportReason.BattleField : TeleportReason.Portal,
+                    0, spawn.X, spawn.Y, spawn.Z, heading));
+            if (resurrect)
+                character.BroadcastPacket(new SCCharacterResurrectedPacket(character.ObjId, spawn.X, spawn.Y, spawn.Z,
+                    heading), true);
         }
         var member = _members.GetValueOrDefault(character);
         if (member != null && _battlefield.RuleSet is { UsesSoloRounds: true, ResetKillstreakAfterRound: true })

@@ -318,17 +318,22 @@ public class ResurrectionOfferTests
     }
 
     [Test]
-    [Arguments(true, true, true)]
-    [Arguments(true, false, false)]
-    [Arguments(false, true, false)]
-    public async Task ArenaRestorationOnlyProtectsTheResurrectedSoloParticipant(bool solo, bool resurrect, bool protectedRevival)
+    [Arguments(true, true, false, 10)]
+    [Arguments(true, false, false, 10)]
+    [Arguments(true, true, true, -1)]
+    [Arguments(true, false, true, -1)]
+    [Arguments(false, true, false, -1)]
+    [Arguments(false, false, false, 0)]
+    public async Task ArenaRestorationFollowsTheRoundOutcome(bool solo, bool resurrect, bool final, int teleportReason)
     {
         const uint protection = (uint)BuffConstants.TeleportProtection;
         var character = MakeCharacter();
+        character.Transform.Local.SetPosition(11, 12, 13);
         character.Hp = resurrect ? 0 : 1;
         var member = new InstantGameTeamMember { Character = character };
         var match = (ArenaMatch)RuntimeHelpers.GetUninitializedObject(typeof(ArenaMatch));
         SetField(match, "_round", 2);
+        SetField(match, "_resultsSent", final);
         SetField(match, "_players", new List<Character> { character });
         SetField(match, "_characterCorps", new Dictionary<Character, InstantCorps> { [character] = InstantCorps.Corps1 });
         SetField(match, "_members", new Dictionary<Character, InstantGameTeamMember> { [character] = member });
@@ -353,6 +358,21 @@ public class ResurrectionOfferTests
             .Invoke(match, [character, InstantCorps.Corps1, resurrect]);
 
         await Assert.That(character.Hp).IsEqualTo(character.MaxHp);
+        await Assert.That(character.Transform.Local.Position).IsEqualTo(solo && final && !resurrect
+            ? new Vector3(11, 12, 13) : new Vector3(40, 50, 60));
+        await Assert.That(character.DisabledSetPosition).IsEqualTo(teleportReason >= 0);
+        var teleportIndex = session.IndexOf(SCOffsets.SCUnitTeleportPacket);
+        if (teleportReason >= 0)
+        {
+            await Assert.That(teleportIndex).IsGreaterThanOrEqualTo(0);
+            await Assert.That(session.Payload(SCOffsets.SCUnitTeleportPacket).ReadByte()).IsEqualTo((byte)teleportReason);
+            if (resurrect)
+                await Assert.That(teleportIndex).IsLessThan(session.IndexOf(SCOffsets.SCCharacterResurrectedPacket));
+        }
+        else
+            await Assert.That(teleportIndex).IsEqualTo(-1);
+
+        var protectedRevival = solo && resurrect;
         await Assert.That(character.Buffs.CheckBuff(protection)).IsEqualTo(protectedRevival);
         if (!protectedRevival)
         {
