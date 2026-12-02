@@ -650,6 +650,18 @@ public partial class ItemContainer
         }
     }
 
+    private EquipItem GetOwnedEquipmentTarget(Character owner, ulong targetId)
+    {
+        var equipment = owner.Inventory.Equipment;
+        var target = (GetOwnedBagItem(owner.Id, targetId) ?? equipment?.GetItemByItemId(targetId)) as EquipItem;
+        if (target is not { Count: 1 })
+            return null;
+
+        return IsCurrentBagSlot(target) ||
+               (equipment != null && target.OwnerId == owner.Id && target.HoldingContainer == equipment &&
+                ReferenceEquals(equipment.GetItemBySlot(target.Slot), target)) ? target : null;
+    }
+
     private Item GetOwnedBagItem(uint ownerId, ulong itemId)
     {
         if (ContainerType == SlotType.Inventory && GetItemByItemId(itemId) is { SlotType: SlotType.Inventory } item &&

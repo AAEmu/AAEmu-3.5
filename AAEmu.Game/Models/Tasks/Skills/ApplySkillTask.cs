@@ -12,9 +12,5 @@ public class ApplySkillTask(
     SkillObject skillObject)
     : Task
 {
-    public override void Execute()
-    {
-        skill.ApplyEffects(caster, casterCaster, target, targetCaster, skillObject);
-        skill.EndSkill(caster);
-    }
+    public override void Execute() => skill.ApplyEffectsAndEnd(caster, casterCaster, target, targetCaster, skillObject);
 }

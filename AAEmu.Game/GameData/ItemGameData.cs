@@ -46,6 +46,7 @@ public partial class ItemGameData : Singleton<ItemGameData>, IGameDataLoader
             }
         }
         LoadSynthesis(connection);
+        LoadSocketing(connection);
     }
 
     public void PostLoad()

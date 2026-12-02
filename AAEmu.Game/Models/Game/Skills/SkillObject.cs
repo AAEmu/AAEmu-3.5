@@ -1,5 +1,6 @@
 ﻿using AAEmu.Commons.Network;
 using AAEmu.Commons.Utils;
+using AAEmu.Game.Models.Game.Items;
 
 namespace AAEmu.Game.Models.Game.Skills;
 
@@ -14,6 +15,7 @@ public enum SkillObjectType
     Unk6 = 6,
     ItemGradeEnchantingSupport = 7,
     ItemEvolvingSupport = 9,
+    ItemSocketingSupport = 11,
     SpecialAbility = 18
 }
 
@@ -70,6 +72,9 @@ public class SkillObject : PacketMarshaler
                 break;
             case SkillObjectType.ItemEvolvingSupport:
                 obj = new SkillObjectItemEvolvingSupport();
+                break;
+            case SkillObjectType.ItemSocketingSupport:
+                obj = new SkillObjectItemSocketingSupport();
                 break;
             case SkillObjectType.SpecialAbility:
                 obj = new SkillObjectSpecialAbility();
@@ -278,4 +283,27 @@ public sealed class SkillObjectItemEvolvingSupport : SkillObject
         stream.Write(AutoUseAaPoint);
         return stream;
     }
+}
+
+public sealed class SkillObjectItemSocketingSupport : SkillObject
+{
+    public bool AutoUseAaPoint { get; set; }
+    public int Count { get; set; }
+    public bool Continuous { get; set; }
+    internal EquipItem Target { get; set; }
+
+    public SkillObjectItemSocketingSupport()
+    {
+        Flag = SkillObjectType.ItemSocketingSupport;
+    }
+
+    public override void Read(PacketStream stream)
+    {
+        AutoUseAaPoint = stream.ReadBoolean();
+        Count = stream.ReadInt32();
+        Continuous = stream.ReadBoolean();
+    }
+
+    public override PacketStream Write(PacketStream stream) =>
+        base.Write(stream).Write(AutoUseAaPoint).Write(Count).Write(Continuous);
 }

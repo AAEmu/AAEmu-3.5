@@ -106,7 +106,7 @@ public enum ItemTaskType : byte
     GradeEnchant,				// grade-enchant
     RechargeRndAttrUnitModifier,	// recharge-rnd-attr-unit-modifier
     RechargeBuff,				// recharge-buff
-    Socketing,		    		// socketing
+    Socketing = 101,			// socketing
     Evolving = 102,				// evolving
     Smelting,					// smelting
     Dyeing,						// dyeing

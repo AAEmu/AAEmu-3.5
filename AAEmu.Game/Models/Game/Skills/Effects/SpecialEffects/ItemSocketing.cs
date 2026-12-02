@@ -1,7 +1,9 @@
 ﻿using AAEmu.Game.Core.Packets.G2C;
+using AAEmu.Game.GameData;
 using AAEmu.Game.Models.Game.Char;
 using AAEmu.Game.Models.Game.Items;
 using AAEmu.Game.Models.Game.Items.Actions;
+using AAEmu.Game.Models.Game.Skills.Static;
 using AAEmu.Game.Models.Game.Units;
 using AAEmu.Game.Core.Managers;
 
@@ -10,6 +12,32 @@ namespace AAEmu.Game.Models.Game.Skills.Effects.SpecialEffects;
 public class ItemSocketing : SpecialEffectAction
 {
     protected override SpecialType SpecialEffectActionType => SpecialType.ItemSocketing;
+
+    internal static bool UsesDeterministicInstallation(uint skillId, uint materialTemplateId) =>
+        skillId == ItemGameData.OrdinarySocketingSkillId && ItemGameData.TryGetInstance(out var items) &&
+        items.IsDeterministicSocketingMaterial(materialTemplateId);
+
+    internal static SkillResult CheckUse(Character owner, SkillItem material, SkillCastTarget target, SkillObject skillObject)
+    {
+        if (target is not SkillCastItemTarget equipment || owner.Inventory?.Bag is not { } bag ||
+            GetSingleInstallation(skillObject) is not { } installation)
+            return SkillResult.InvalidTarget;
+
+        var result = bag.CheckSocketing(owner, equipment.Id, material.SkillSourceItem, out var equipItem);
+        if (result == ErrorMessageType.NoErrorMessage)
+        {
+            installation.Target = equipItem;
+            return SkillResult.Success;
+        }
+        if (result == ErrorMessageType.NotEnoughMoney)
+            return SkillResult.NeedMoney;
+        if (result == ErrorMessageType.ItemSocketsFull)
+            owner.SendErrorMessage(result);
+        return SkillResult.InvalidTarget;
+    }
+
+    private static SkillObjectItemSocketingSupport GetSingleInstallation(SkillObject skillObject) =>
+        skillObject is SkillObjectItemSocketingSupport { AutoUseAaPoint: false, Count: 1, Continuous: false } support ? support : null;
 
     public override void Execute(BaseUnit caster,
         SkillCaster casterObj,
@@ -41,6 +69,23 @@ public class ItemSocketing : SpecialEffectAction
         if (targetObj is not SkillCastItemTarget skillTargetItem)
         {
             Logger.Error($"Special effects: ItemSocketing targetObj {targetObj} is not a SkillCastItemTarget");
+            return;
+        }
+
+        if (value1 == 1 && UsesDeterministicInstallation(skill.Id, gemSkillItem.ItemTemplateId))
+        {
+            Action notify = null;
+            var installation = GetSingleInstallation(skillObject) is { Target: { } equipment } &&
+                               equipment.Id == skillTargetItem.Id && owner.Inventory?.Bag is { } bag
+                ? bag.SocketEquipment(owner, equipment, gemSkillItem.SkillSourceItem, out notify)
+                : ErrorMessageType.BagInvalidItem;
+            if (installation == ErrorMessageType.NoErrorMessage)
+                skill.AfterEnd += notify;
+            else
+            {
+                skill.Cancelled = true;
+                skill.AfterEnd += () => owner.SendErrorMessage(installation);
+            }
             return;
         }
 

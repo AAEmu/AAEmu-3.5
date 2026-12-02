@@ -53,6 +53,7 @@ public class Skill
     public bool Cancelled { get; set; } = false;
     internal int? EarlyCastingProgress { get; set; }
     public Action Callback { get; set; }
+    internal event Action AfterEnd;
     internal Action OnCast { get; set; }
 
     /// <summary>
@@ -114,9 +115,11 @@ public class Skill
             character.Abilities?.IsHighAbilityActive(Template.HighAbilityId, Template.AbilityId) != true)
             return SkillResult.InvalidSkill;
 
-        if (character != null && casterCaster is SkillItem && Template.TargetType == SkillTargetType.Item)
+        if (character != null && casterCaster is SkillItem itemCaster && Template.TargetType == SkillTargetType.Item)
         {
-            var result = Effects.SpecialEffects.ItemCapScale.CheckUse(character, Template, targetCaster);
+            var result = Effects.SpecialEffects.ItemSocketing.UsesDeterministicInstallation(Id, itemCaster.ItemTemplateId)
+                ? Effects.SpecialEffects.ItemSocketing.CheckUse(character, itemCaster, targetCaster, skillObject)
+                : Effects.SpecialEffects.ItemCapScale.CheckUse(character, Template, targetCaster);
             if (result != SkillResult.Success)
                 return result;
         }
@@ -798,7 +801,8 @@ public class Skill
         // }
 
         // Validate cast Item
-        if (caster is Character player && casterCaster is SkillItem castItem)
+        if (caster is Character player && casterCaster is SkillItem castItem &&
+            !Effects.SpecialEffects.ItemSocketing.UsesDeterministicInstallation(Id, castItem.ItemTemplateId))
         {
             var castItemTemplate = ItemManager.Instance.GetTemplate(castItem.ItemTemplateId);
             if (castItemTemplate.UseSkillAsReagent)
@@ -952,6 +956,26 @@ public class Skill
             TaskManager.Instance.Schedule(thisSkillTask, TimeSpan.FromMilliseconds(totalDelay));
         }
         else
+            ApplyEffectsAndEnd(caster, casterCaster, target, targetCaster, skillObject);
+    }
+
+    internal void ApplyEffectsAndEnd(BaseUnit caster, SkillCaster casterCaster, BaseUnit target, SkillCastTarget targetCaster,
+        SkillObject skillObject)
+    {
+        if (caster is Character { Inventory.Bag: { } bag } && casterCaster is SkillItem material &&
+            Effects.SpecialEffects.ItemSocketing.UsesDeterministicInstallation(Id, material.ItemTemplateId))
+        {
+            // The ending and item packets must reach the client before any concurrent slot change.
+            lock (bag.InventoryMutationGate)
+            {
+                Finish();
+            }
+            return;
+        }
+
+        Finish();
+
+        void Finish()
         {
             ApplyEffects(caster, casterCaster, target, targetCaster, skillObject);
             EndSkill(caster);
@@ -1236,8 +1260,10 @@ public class Skill
 
         SelectWeightedEffects(effectsToApply);
         var handlesSourceItemConsumption = false;
+        var deterministicSocketing = casterCaster is SkillItem socketingMaterial &&
+            Effects.SpecialEffects.ItemSocketing.UsesDeterministicInstallation(Id, socketingMaterial.ItemTemplateId);
         if (player != null && !TryQueueEffectItemConsumption(player, casterCaster, effectsToApply,
-                consumedItems, consumedItemTemplates, out handlesSourceItemConsumption))
+                consumedItems, consumedItemTemplates, deterministicSocketing, out handlesSourceItemConsumption))
         {
             Cancelled = true;
             return;
@@ -1306,8 +1332,13 @@ public class Skill
                 {
                     CombatHit = ResolveEffectCombatHit(caster, target, effect, diceKind, damageType)
                 };
-                effect.Template.Apply(caster, casterCaster, target, thisTargetCaster, new CastSkill(Template.Id, TlId),
+                var effectCaster = deterministicSocketing && effect.Template is BuffEffect
+                    ? new SkillCasterUnit(caster.ObjId)
+                    : casterCaster;
+                effect.Template.Apply(caster, effectCaster, target, thisTargetCaster, new CastSkill(Template.Id, TlId),
                     effectSource, skillObject, DateTime.UtcNow, packets);
+                if (deterministicSocketing && Cancelled)
+                    break;
                 if (player is { SkillCancelled: true })
                     Cancelled = true;
 
@@ -1421,7 +1452,7 @@ public class Skill
     }
 
     private bool TryQueueEffectItemConsumption(Character player, SkillCaster caster, List<(BaseUnit target, SkillEffect effect)> effects,
-        List<(Item, int)> items, List<(uint, int)> itemTemplates, out bool handlesSourceItemConsumption)
+        List<(Item, int)> items, List<(uint, int)> itemTemplates, bool deterministicSocketing, out bool handlesSourceItemConsumption)
     {
         handlesSourceItemConsumption = false;
         var castItem = Id == CharacterMates.RecoveryPotionSkillId ? null : caster as SkillItem;
@@ -1435,7 +1466,8 @@ public class Skill
             if (effect.Template == null)
                 continue;
 
-            handlesSourceItemConsumption |= effect.Template.HandlesSourceItemConsumption;
+            handlesSourceItemConsumption |= effect.Template.HandlesSourceItemConsumption ||
+                deterministicSocketing && effect.Template is SpecialEffect { SpecialEffectTypeId: SpecialType.ItemSocketing, Value1: 1 };
             sourceReagentCount = Math.Max(sourceReagentCount, effect.ConsumeItemCount);
 
             var consumesSource = castItem != null && effect.ConsumeSourceItem;
@@ -1531,6 +1563,10 @@ public class Skill
         caster.BroadcastPacket(new SCSkillEndedPacket(TlId), true);
         SkillTlIdManager.ReleaseId(TlId);
         TlId = 0;
+
+        var afterEnd = AfterEnd;
+        AfterEnd = null;
+        afterEnd?.Invoke();
 
         if (caster is Character character1 && character1.IgnoreSkillCooldowns)
             character1.ResetSkillCooldown(Template.Id, false);

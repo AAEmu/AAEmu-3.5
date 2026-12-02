@@ -23,11 +23,8 @@ public partial class ItemContainer
         List<(Item Item, byte PreviousSlot, GamePacket ExpirationSync)> removed = [];
         lock (_consumeLock)
         {
-            var equipment = owner.Inventory.Equipment;
-            target = (GetOwnedBagItem(owner.Id, targetId) ?? equipment?.GetItemByItemId(targetId)) as EquipItem;
-            if (target is not { Count: 1 } ||
-                (!IsCurrentBagSlot(target) && (equipment == null || target.OwnerId != owner.Id ||
-                    target.HoldingContainer != equipment || !ReferenceEquals(equipment.GetItemBySlot(target.Slot), target))))
+            target = GetOwnedEquipmentTarget(owner, targetId);
+            if (target == null)
                 return ErrorMessageType.BagInvalidItem;
 
             var first = GetOwnedBagItem(owner.Id, firstId);

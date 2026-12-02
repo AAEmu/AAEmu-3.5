@@ -118,6 +118,7 @@ public partial class Character : Unit, ICharacter
     public DateTime RezTime { get; set; }
     public int RezPenaltyDuration { get; set; }
     public DateTime LeaveTime { get; set; }
+    private readonly Lock _moneyLock = new();
     public long Money { get; set; }
     public long Money2 { get; set; }
     public int HonorPoint { get; set; }
@@ -1540,33 +1541,36 @@ public partial class Character : Unit, ICharacter
 
     internal bool TryChangeMoney(SlotType typeFrom, SlotType typeTo, int amount, List<ItemTask> itemTasks)
     {
-        switch (typeFrom)
+        lock (_moneyLock)
         {
-            case SlotType.Inventory:
-                if (amount > Money)
-                    return false;
-                Money -= amount;
-                itemTasks.Add(new MoneyChange(-amount));
-                break;
-            case SlotType.Bank:
-                if (amount > Money2)
-                    return false;
-                Money2 -= amount;
-                itemTasks.Add(new MoneyChangeBank(-amount));
-                break;
+            switch (typeFrom)
+            {
+                case SlotType.Inventory:
+                    if (amount > Money)
+                        return false;
+                    Money -= amount;
+                    itemTasks.Add(new MoneyChange(-amount));
+                    break;
+                case SlotType.Bank:
+                    if (amount > Money2)
+                        return false;
+                    Money2 -= amount;
+                    itemTasks.Add(new MoneyChangeBank(-amount));
+                    break;
+            }
+            switch (typeTo)
+            {
+                case SlotType.Inventory:
+                    Money += amount;
+                    itemTasks.Add(new MoneyChange(amount));
+                    break;
+                case SlotType.Bank:
+                    Money2 += amount;
+                    itemTasks.Add(new MoneyChangeBank(amount));
+                    break;
+            }
+            return true;
         }
-        switch (typeTo)
-        {
-            case SlotType.Inventory:
-                Money += amount;
-                itemTasks.Add(new MoneyChange(amount));
-                break;
-            case SlotType.Bank:
-                Money2 += amount;
-                itemTasks.Add(new MoneyChangeBank(amount));
-                break;
-        }
-        return true;
     }
 
     public bool AddMoney(SlotType moneyLocation, int amount, ItemTaskType itemTaskType = ItemTaskType.DepositMoney)
