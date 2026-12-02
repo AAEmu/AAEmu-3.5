@@ -135,6 +135,38 @@ public class ItemSynthesisGameDataTests
     }
 
     [Test]
+    [Arguments(8000012, 8001856u)]
+    [Arguments(8000002, 8001095u)]
+    public async Task StoneSynthesisUnlocksAnAttributeAvailableAtTheNewGrade(int categoryId, uint templateId)
+    {
+        var catalog = LoadCatalog();
+        var target = Target(categoryId, 0, 200, templateId);
+        var first = Material(1, 8000007, 0);
+        var second = Material(2, 8000007, 0);
+        await Assert.That(catalog.TryPlanSynthesis(target, first, second, out var plan)).IsTrue();
+        await Assert.That(catalog.TryPickSynthesisAttributes(target, plan, out var added)).IsTrue();
+
+        await Assert.That(added.Count).IsEqualTo(1);
+        await Assert.That(added[0].Attribute.Value).IsNotEqualTo(0);
+    }
+
+    [Test]
+    public async Task SavedAttributeGroupIsReadEvenWhenItsCurrentGradeIsInactive()
+    {
+        var catalog = LoadCatalog();
+        var target = Target(8000012, 2, 400);
+        target.EvolvedAttributeGroupIds[0] = 8000190;
+
+        await Assert.That(catalog.TryGetSynthesisAttribute(target, target.EvolvedAttributeGroupIds[0], out var attribute)).IsTrue();
+        await Assert.That(attribute.Value).IsEqualTo(0);
+
+        target.Grade = 10;
+        target.RemainingExperience = 18000;
+        await Assert.That(catalog.TryGetSynthesisAttribute(target, target.EvolvedAttributeGroupIds[0], out attribute)).IsTrue();
+        await Assert.That(attribute.Value).IsEqualTo(26);
+    }
+
+    [Test]
     public async Task MaterialMustMatchTheCategoryAndGradeLimit()
     {
         var catalog = LoadCatalog();

@@ -230,7 +230,7 @@ public partial class ItemGameData
         if (!_attributeRanges.TryGetValue((group.Id, grade), out var range))
             return false;
 
-        if (selecting && group.Category == CloakCategoryId &&
+        if (selecting &&
             (range == (0, 0) || Math.Abs((long)range.Minimum) > Math.Abs((long)range.Maximum)))
             return false;
 
