@@ -1,13 +1,9 @@
-﻿using AAEmu.Commons.Utils.DB;
 using AAEmu.Game.Core.Managers;
-using AAEmu.Game.Core.Managers.Id;
 using AAEmu.Game.Core.Managers.World;
 using AAEmu.Game.Core.Network.Game;
-using AAEmu.Game.Models;
 using AAEmu.Game.Models.Game.Char;
 using AAEmu.Game.Models.Game.World;
 using AAEmu.Game.Utils.DB;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -20,7 +16,9 @@ public class TestWorldManager : IWorldManager
 
     public void CreateStaticInstances() { }
 
-    public WorldInstance CreateWorldInstance(WorldTemplate worldTemplate, uint channelId, bool overrideInstanceId = false, uint fixedInstanceId = 0, Character notifyPlayer = null) => null;
+    public WorldInstance CreateWorldInstance(WorldTemplate worldTemplate, uint channelId, bool overrideInstanceId = false,
+        uint fixedInstanceId = 0, Character notifyPlayer = null,
+        int regionNeighborhoodSize = WorldManager.DefaultRegionNeighborhoodSize) => null;
 
     public WorldTemplate CreateWorldTemplate(string worldName) => null;
 
@@ -51,18 +49,6 @@ public class QuestManagerTests
         if (_managersLoaded)
             return;
 
-        // Locate Config.json in the test project directory
-        var testProjectDir = Path.GetDirectoryName(typeof(QuestManagerTests).Assembly.Location);
-        var mainConfig = Path.Combine(testProjectDir, "Config.json");
-
-        var configurationBuilder = new ConfigurationBuilder();
-        configurationBuilder.AddJsonFile(mainConfig);
-        configurationBuilder.AddUserSecrets<QuestManager>();
-        var configurationBuilderResult = configurationBuilder.Build();
-        configurationBuilderResult.Bind(AppConfiguration.Instance);
-
-        MySQL.SetConfiguration(AppConfiguration.Instance.Connections.MySQLProvider);
-
         // Configure a minimal DI container so singletons with constructor dependencies can be resolved
         var services = new ServiceCollection();
         services.AddSingleton<ITickManager, TickManager>();
@@ -80,7 +66,6 @@ public class QuestManagerTests
         AAEmu.Commons.Utils.SingletonContainer.ServiceProvider = services.BuildServiceProvider();
 
         // Loads all quests from DB
-        TaskIdManager.Instance.Initialize();
         TaskManager.Instance.Initialize();
         // ZoneManager.Instance.Load(); // Skipped in tests to avoid requiring WorldManager DI
         QuestManager.Instance.Load();
