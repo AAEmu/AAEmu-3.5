@@ -7,10 +7,6 @@ public class SCGamePointChangedPacket : GamePacket
 {
     private readonly int[,] _points;
 
-    // TODO kind:
-    // 0 - honor
-    // 1 - vocation(living)
-
     public SCGamePointChangedPacket(int[,] points) : base(SCOffsets.SCGamePointChangedPacket, 5)
     {
         _points = points;

@@ -140,6 +140,7 @@ public partial class Quest : PacketMarshaler
     /// Exp reward for this quest
     /// </summary>
     public int QuestRewardExpPool { get; set; }
+    internal int QuestRewardContributionPoint { get; set; }
 
     /// <summary>
     /// Current QuestStep, or null if the current step is invalid

@@ -28,6 +28,17 @@ public class QuestManagerTests
     }
 
     [Test]
+    public async Task Load_RegistersTheContributionRewardForTheCapturedGuildQuest()
+    {
+        var manager = CreateManager();
+        manager.Load();
+
+        var act = manager.GetActTemplate(40, "QuestActSupplyContributionPoint");
+        await Assert.That(act).IsNotNull();
+        await Assert.That(act.ParentComponent.Id).IsEqualTo(32716u);
+    }
+
+    [Test]
     public async Task AddQuestTimer_CallsTaskManagerSchedule()
     {
         var mockTaskManager = Mock.Of<ITaskManager>();

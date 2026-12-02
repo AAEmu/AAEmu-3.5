@@ -4,6 +4,7 @@ using AAEmu.Game.Core.Managers;
 using AAEmu.Game.Core.Managers.Id;
 using AAEmu.Game.Core.Packets.G2C;
 using AAEmu.Game.GameData;
+using AAEmu.Game.Models.Game.Expeditions;
 using AAEmu.Game.Models.Game.Items;
 using AAEmu.Game.Models.Game.Quests;
 using AAEmu.Game.Models.Game.Quests.Acts;
@@ -19,6 +20,9 @@ public class CharacterQuests(Character owner)
 {
     private static Logger Logger { get; } = LogManager.GetCurrentClassLogger();
     private readonly List<uint> _removed = [];
+    private readonly Lock _completionLock = new();
+
+    internal readonly record struct CompletionSaveState(ExpeditionMember Member, int ContributionPoint, (ushort Id, byte[] Body)[] Quests);
 
     private Character Owner { get; set; } = owner;
     public Dictionary<uint, Quest> ActiveQuests { get; } = [];
@@ -356,19 +360,53 @@ public class CharacterQuests(Character owner)
     /// <param name="isCompleted"></param>
     /// <returns>Returns the CompletedQuest block that was changed</returns>
     public CompletedQuest SetCompletedQuestFlag(uint questId, bool isCompleted)
+        => SetCompletedQuestFlag(questId, isCompleted, 0, out _);
+
+    internal CompletedQuest SetCompletedQuestFlag(uint questId, bool isCompleted, int contributionReward, out bool contributionAwarded)
     {
         // Calculate block and index
         var completedQuestBlockId = (ushort)(questId / 64);
         var completedQuestBlockIndex = (ushort)(questId % 64);
-        // Grab or create block
-        if (!CompletedQuests.TryGetValue(completedQuestBlockId, out var completedBlock))
+        CompletedQuest completedBlock;
+        Expedition expedition = null;
+        ExpeditionMember member = null;
+        lock (_completionLock)
         {
-            completedBlock = new CompletedQuest(completedQuestBlockId);
-            CompletedQuests.Add(completedQuestBlockId, completedBlock);
+            if (!CompletedQuests.TryGetValue(completedQuestBlockId, out completedBlock))
+            {
+                completedBlock = new CompletedQuest(completedQuestBlockId);
+                CompletedQuests.Add(completedQuestBlockId, completedBlock);
+            }
+            var award = contributionReward > 0 && isCompleted && !completedBlock.Body.Get(completedQuestBlockIndex);
+            completedBlock.Body.Set(completedQuestBlockIndex, isCompleted);
+            if (award)
+            {
+                expedition = Owner.Expedition;
+                member = expedition?.AwardContributionPoint(Owner.Id, contributionReward);
+            }
         }
-        // Set quest flag to (not) completed
-        completedBlock.Body.Set(completedQuestBlockIndex, isCompleted);
+
+        contributionAwarded = member != null;
+        if (contributionAwarded)
+            expedition.SendPacket(new SCExpeditionMemberStatusChangedPacket(member, 0));
         return completedBlock;
+    }
+
+    internal CompletionSaveState CaptureCompletionSaveState()
+    {
+        lock (_completionLock)
+        {
+            var member = Owner.Expedition?.GetMember(Owner.Id);
+            var completed = new (ushort Id, byte[] Body)[CompletedQuests.Count];
+            var index = 0;
+            foreach (var quest in CompletedQuests.Values)
+            {
+                var body = new byte[8];
+                quest.Body.CopyTo(body, 0);
+                completed[index++] = (quest.Id, body);
+            }
+            return new CompletionSaveState(member, member?.ContributionPoint ?? 0, completed);
+        }
     }
 
     /// <summary>
@@ -530,7 +568,7 @@ public class CharacterQuests(Character owner)
     /// </summary>
     /// <param name="connection"></param>
     /// <param name="transaction"></param>
-    public void Save(MySqlConnection connection, MySqlTransaction transaction)
+    internal void Save(MySqlConnection connection, MySqlTransaction transaction, CompletionSaveState completion)
     {
         if (_removed.Count > 0)
         {
@@ -555,11 +593,9 @@ public class CharacterQuests(Character owner)
             command.Transaction = transaction;
 
             command.CommandText = "REPLACE INTO completed_quests(`id`,`data`,`owner`) VALUES(@id,@data,@owner)";
-            foreach (var quest in CompletedQuests.Values)
+            foreach (var (id, body) in completion.Quests)
             {
-                command.Parameters.AddWithValue("@id", quest.Id);
-                var body = new byte[8];
-                quest.Body.CopyTo(body, 0);
+                command.Parameters.AddWithValue("@id", id);
                 command.Parameters.AddWithValue("@data", body);
                 command.Parameters.AddWithValue("@owner", Owner.Id);
                 command.ExecuteNonQuery();

@@ -10,8 +10,9 @@ public class SCCharacterGamePointsPacket(Character character) : GamePacket(SCOff
     {
         stream.Write(character.HonorPoint);
         stream.Write(character.VocationPoint);
+        stream.Write(character.Expedition?.GetMember(character.Id)?.ContributionPoint ?? 0);
 
-        for (var i = 0; i < 12; i++)
+        for (var i = 0; i < 11; i++)
             stream.Write(0); // point
         return stream;
     }

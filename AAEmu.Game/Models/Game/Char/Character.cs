@@ -1634,6 +1634,11 @@ public partial class Character : Unit, ICharacter
                 return;
         }
 
+        SendGamePointChange(kind, change);
+    }
+
+    internal void SendGamePointChange(GamePointKind kind, int change)
+    {
         int[,] points = { { (int)kind, change } };
         SendPacket(new SCGamePointChangedPacket(points));
     }
@@ -2598,6 +2603,7 @@ public partial class Character : Unit, ICharacter
 
     public bool SaveDirectlyToDatabase()
     {
+        using var saveScope = Expedition != null ? SaveManager.Instance.SaveLock.EnterScope() : default;
         // Try to save New Character
         bool saved;
         using (var sqlConnection = MySQL.CreateConnection())
@@ -2630,15 +2636,25 @@ public partial class Character : Unit, ICharacter
 
     public bool Save(MySqlConnection connection, MySqlTransaction transaction)
     {
+        var savingContribution = false;
         bool result;
         try
         {
             var (money, _, heirSelections) = Skills?.CaptureHeirStateForSave() ?? (Money, HeirExp, null);
             var progression = CaptureExperienceState();
             var unitModelParams = ModelParams.Write(new PacketStream()).GetBytes();
+            var quests = Quests;
+            var completion = quests?.CaptureCompletionSaveState();
 
             Updated = DateTime.UtcNow; // обновим время записи информации
 
+            // Guild removal updates the membership row before the character row as well.
+            if (completion is { ContributionPoint: > 0 } completed)
+            {
+                ExecuteContributionSavepoint(connection, transaction, "SAVEPOINT character_contribution");
+                savingContribution = true;
+                completed.Member.SaveContributionPoint(connection, transaction, completed.ContributionPoint);
+            }
             using (var command = connection.CreateCommand())
             {
                 command.Connection = connection;
@@ -2773,18 +2789,31 @@ public partial class Character : Unit, ICharacter
             Blocked?.Save(connection, transaction);
             Skills?.Save(connection, transaction, heirSelections);
             SkillActiveTypes.Save(connection, transaction);
-            Quests?.Save(connection, transaction);
+            if (completion.HasValue)
+                quests.Save(connection, transaction, completion.Value);
             Mates?.Save(connection, transaction);
 
+            if (savingContribution)
+                ExecuteContributionSavepoint(connection, transaction, "RELEASE SAVEPOINT character_contribution");
             result = true;
         }
         catch (Exception ex)
         {
             Logger.Error(ex);
+            if (savingContribution)
+                ExecuteContributionSavepoint(connection, transaction, "ROLLBACK TO SAVEPOINT character_contribution");
             result = false;
         }
 
         return result;
+    }
+
+    private static void ExecuteContributionSavepoint(MySqlConnection connection, MySqlTransaction transaction, string statement)
+    {
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = statement;
+        command.ExecuteNonQuery();
     }
 
     #endregion

@@ -244,6 +244,7 @@ CREATE TABLE IF NOT EXISTS `expedition_members` (
   `ability2` tinyint unsigned NOT NULL,
   `ability3` tinyint unsigned NOT NULL,
   `memo` varchar(128) CHARACTER SET utf8 COLLATE utf8_general_ci NOT NULL,
+  `contribution_point` int NOT NULL DEFAULT '0',
   PRIMARY KEY (`character_id`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8 COMMENT='Guild members';
 

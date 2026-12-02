@@ -529,7 +529,7 @@ public partial class QuestManager(ITaskManager taskManager, IZoneManager zoneMan
     /// <param name="template"></param>
     private void AddActTemplate(QuestActTemplate template)
     {
-        var detailType = template.GetType().Name;
+        var detailType = template.DetailType ?? template.GetType().Name;
         var baseAct = _actsBaseByActId.Values.FirstOrDefault(x => x.DetailId == template.DetailId && x.DetailType == detailType);
         template.ActId = baseAct?.ActId ?? 0;
         template.ParentComponent.ActTemplates.Add(template);
@@ -1763,23 +1763,8 @@ public partial class QuestManager(ITaskManager taskManager, IZoneManager zoneMan
                 }
             }
         }
-        using (var command = connection.CreateCommand())
-        {
-            command.CommandText = "SELECT * FROM quest_act_supply_honor_points";
-            command.Prepare();
-            using (var reader = new SQLiteWrapperReader(command.ExecuteReader()))
-            {
-                while (reader.Read())
-                {
-                    var actId = reader.GetUInt32("id");
-                    var parentComponent = GetComponentByActTemplate("QuestActSupplyHonorPoint", actId);
-                    if (parentComponent == null)
-                        continue;
-                    var template = new QuestActSupplyHonorPoint(parentComponent) { DetailId = actId, Point = reader.GetInt32("point") };
-                    AddActTemplate(template);
-                }
-            }
-        }
+        LoadGamePointRewards(connection, "quest_act_supply_honor_points", "QuestActSupplyHonorPoint", GamePointKind.Honor);
+        LoadGamePointRewards(connection, "quest_act_supply_contribution_points", "QuestActSupplyContributionPoint", GamePointKind.Contribution);
 
         using (var command = connection.CreateCommand())
         {
@@ -1843,23 +1828,7 @@ public partial class QuestManager(ITaskManager taskManager, IZoneManager zoneMan
                 }
             }
         }
-        using (var command = connection.CreateCommand())
-        {
-            command.CommandText = "SELECT * FROM quest_act_supply_living_points";
-            command.Prepare();
-            using (var reader = new SQLiteWrapperReader(command.ExecuteReader()))
-            {
-                while (reader.Read())
-                {
-                    var actId = reader.GetUInt32("id");
-                    var parentComponent = GetComponentByActTemplate("QuestActSupplyLivingPoint", actId);
-                    if (parentComponent == null)
-                        continue;
-                    var template = new QuestActSupplyLivingPoint(parentComponent) { DetailId = actId, Point = reader.GetInt32("point") };
-                    AddActTemplate(template);
-                }
-            }
-        }
+        LoadGamePointRewards(connection, "quest_act_supply_living_points", "QuestActSupplyLivingPoint", GamePointKind.Vocation);
 
         using (var command = connection.CreateCommand())
         {
@@ -1938,6 +1907,28 @@ public partial class QuestManager(ITaskManager taskManager, IZoneManager zoneMan
                     AddActTemplate(template);
                 }
             }
+        }
+    }
+
+    private void LoadGamePointRewards(SqliteConnection connection, string table, string detailType, GamePointKind kind)
+    {
+        _actTemplatesByDetailType.TryAdd(detailType, []);
+        using var command = connection.CreateCommand();
+        command.CommandText = $"SELECT id, point FROM {table}";
+        using var reader = new SQLiteWrapperReader(command.ExecuteReader());
+        while (reader.Read())
+        {
+            var detailId = reader.GetUInt32("id");
+            var component = GetComponentByActTemplate(detailType, detailId);
+            if (component == null)
+                continue;
+
+            AddActTemplate(new QuestActSupplyGamePoint(component, kind)
+            {
+                DetailId = detailId,
+                DetailType = detailType,
+                Point = reader.GetInt32("point")
+            });
         }
     }
 

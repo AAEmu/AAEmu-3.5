@@ -1,6 +1,8 @@
 ﻿using AAEmu.Game.Core.Packets.G2C;
+using AAEmu.Game.Models.Game.Char;
 using AAEmu.Game.Models.Game.Quests.Static;
 using AAEmu.Game.Models.Game.Units;
+using AAEmu.Game.Models.StaticValues;
 
 namespace AAEmu.Game.Models.Game.Quests;
 
@@ -64,6 +66,7 @@ public partial class Quest
         if (!QuestSteps.TryGetValue(Step, out var questStep))
             return false;
 
+        QuestRewardContributionPoint = 0;
         var res = questStep.RunComponents();
 
         // HackFix: added to account for missing Ready step on Quests that use a Score + LetItBeDone
@@ -140,13 +143,15 @@ public partial class Quest
                     // Reward is the last possible step
 
                     // Mark quest as completed
-                    var completedBlock = Owner.Quests.SetCompletedQuestFlag(TemplateId, true);
+                    var completedBlock = Owner.Quests.SetCompletedQuestFlag(TemplateId, true, QuestRewardContributionPoint, out var contributionAwarded);
                     // copy body data for packet
                     var body = new byte[8];
                     completedBlock.Body.CopyTo(body, 0);
 
                     Owner.Quests.DropQuest(TemplateId, false, false);
                     Owner.SendPacket(new SCQuestContextCompletedPacket(TemplateId, body, 0));
+                    if (contributionAwarded && Owner is Character character)
+                        character.SendGamePointChange(GamePointKind.Contribution, QuestRewardContributionPoint);
 
                     return;
                 default:

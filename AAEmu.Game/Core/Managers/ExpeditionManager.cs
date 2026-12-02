@@ -121,6 +121,7 @@ public class ExpeditionManager(IExpeditionIdManager expeditionIdManager, ITeamMa
                                 ExpeditionId = (FactionsEnum)reader.GetUInt32("expedition_id"),
                                 Role = reader.GetByte("role"),
                                 Memo = reader.GetString("memo"),
+                                ContributionPoint = reader.GetInt32("contribution_point"),
                                 LastWorldLeaveTime = reader.GetDateTime("last_leave_time"),
                                 Name = reader.GetString("name"),
                                 Level = reader.GetByte("level"),

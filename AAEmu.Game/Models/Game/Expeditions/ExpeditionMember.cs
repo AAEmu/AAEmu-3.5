@@ -47,7 +47,14 @@ public class ExpeditionMember : PacketMarshaler
             command.Connection = connection;
             command.Transaction = transaction;
 
-            command.CommandText = "REPLACE INTO expedition_members(`character_id`,`expedition_id`,`name`,`level`,`role`,`last_leave_time`,`ability1`,`ability2`,`ability3`, `memo`) VALUES (@character_id,@expedition_id,@name,@level,@role,@last_leave_time,@ability1,@ability2,@ability3,@memo)";
+            command.CommandText = """
+                INSERT INTO expedition_members(character_id, expedition_id, name, level, role, last_leave_time, ability1, ability2, ability3, memo)
+                VALUES (@character_id, @expedition_id, @name, @level, @role, @last_leave_time, @ability1, @ability2, @ability3, @memo)
+                ON DUPLICATE KEY UPDATE
+                    contribution_point = IF(expedition_id = @expedition_id, contribution_point, 0),
+                    expedition_id = @expedition_id, name = @name, level = @level, role = @role, last_leave_time = @last_leave_time,
+                    ability1 = @ability1, ability2 = @ability2, ability3 = @ability3, memo = @memo
+                """;
             command.Parameters.AddWithValue("@character_id", this.CharacterId);
             command.Parameters.AddWithValue("@expedition_id", this.ExpeditionId);
             command.Parameters.AddWithValue("@name", this.Name);
@@ -60,6 +67,20 @@ public class ExpeditionMember : PacketMarshaler
             command.Parameters.AddWithValue("@memo", this.Memo);
             command.ExecuteNonQuery();
         }
+    }
+
+    internal void SaveContributionPoint(MySqlConnection connection, MySqlTransaction transaction, int points)
+    {
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            UPDATE expedition_members SET contribution_point = @points
+            WHERE character_id = @character_id AND expedition_id = @expedition_id AND contribution_point < @points
+            """;
+        command.Parameters.AddWithValue("@points", points);
+        command.Parameters.AddWithValue("@character_id", CharacterId);
+        command.Parameters.AddWithValue("@expedition_id", (uint)ExpeditionId);
+        command.ExecuteNonQuery();
     }
 
     public override PacketStream Write(PacketStream stream)

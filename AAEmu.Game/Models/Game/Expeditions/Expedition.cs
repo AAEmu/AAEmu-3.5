@@ -30,8 +30,10 @@ public class Expedition : SystemFaction
         var character = WorldManager.Instance.GetCharacterById(member.CharacterId);
         ChatManager.Instance.GetGuildChat(this).LeaveChannel(character);
         lock (_membershipLock)
+        {
             Members.Remove(member);
-        _removedMembers.Add(member.CharacterId);
+            _removedMembers.Add(member.CharacterId);
+        }
     }
 
     public void OnCharacterLogin(Character character)
@@ -68,28 +70,44 @@ public class Expedition : SystemFaction
         return null;
     }
 
-    public ExpeditionMember GetMember(Character character)
-    {
-        foreach (var member in Members)
-            if (member.CharacterId == character.Id)
-                return member;
-        return null;
-    }
+    public ExpeditionMember GetMember(Character character) => GetMember(character.Id);
 
     public ExpeditionMember GetMember(uint characterId)
     {
         lock (_membershipLock)
-        {
-            foreach (var member in Members)
-                if (member.CharacterId == characterId)
-                    return member;
+            return FindMember(characterId);
+    }
+
+    private ExpeditionMember FindMember(uint characterId)
+    {
+        foreach (var member in Members)
+            if (member.CharacterId == characterId)
+                return member;
+        return null;
+    }
+
+    internal ExpeditionMember AwardContributionPoint(uint characterId, int points)
+    {
+        if (points <= 0)
             return null;
+
+        lock (_membershipLock)
+        {
+            var member = FindMember(characterId);
+            if (member == null || member.ContributionPoint > int.MaxValue - points)
+                return null;
+
+            member.ContributionPoint += points;
+            return member;
         }
     }
 
     public void SendPacket(GamePacket packet)
     {
-        foreach (var member in Members)
+        ExpeditionMember[] members;
+        lock (_membershipLock)
+            members = Members.ToArray();
+        foreach (var member in members)
             WorldManager.Instance.GetCharacterById(member.CharacterId)?.SendPacket(packet);
     }
 

@@ -1,12 +1,64 @@
+using AAEmu.Commons.Network;
 using AAEmu.Game.Core.Managers;
 using AAEmu.Game.Core.Managers.Id;
 using AAEmu.Game.Core.Managers.World;
+using AAEmu.Game.Core.Packets.G2C;
+using AAEmu.Game.Models.Game.Char;
 using AAEmu.Game.Models.Game.Expeditions;
 
 namespace AAEmu.UnitTests.Game.Core.Managers;
 
 public class ExpeditionManagerTests
 {
+    [Test]
+    public async Task CharacterGamePointsWritesTheCurrentMembersContribution()
+    {
+        var expedition = new Expedition();
+        var member = new ExpeditionMember { CharacterId = 91456, ContributionPoint = 10 };
+        expedition.AddMember(member);
+        var character = new Character(null) { Id = member.CharacterId, Expedition = expedition, HonorPoint = 40, VocationPoint = 55 };
+
+        var payload = new SCCharacterGamePointsPacket(character).Write(new PacketStream()).GetBytes();
+
+        await Assert.That(Convert.ToHexString(payload)).IsEqualTo("28000000370000000A000000" + new string('0', 88));
+    }
+
+    [Test]
+    public async Task ContributionAwardUsesTheCurrentGuildMember()
+    {
+        var expedition = new Expedition();
+        var recipient = new ExpeditionMember { CharacterId = 91456 };
+        var otherMember = new ExpeditionMember { CharacterId = 114289, ContributionPoint = 50 };
+        expedition.AddMember(recipient);
+        expedition.AddMember(otherMember);
+
+        await Assert.That(expedition.AwardContributionPoint(recipient.CharacterId, 10)).IsEqualTo(recipient);
+        await Assert.That(expedition.AwardContributionPoint(123, 10)).IsNull();
+        await Assert.That(recipient.ContributionPoint).IsEqualTo(10);
+        await Assert.That(otherMember.ContributionPoint).IsEqualTo(50);
+    }
+
+    [Test]
+    public async Task QuestSaveStateKeepsCompletedFlagsAndContributionFromOneSnapshot()
+    {
+        var expedition = new Expedition();
+        var member = new ExpeditionMember { CharacterId = 91456 };
+        expedition.AddMember(member);
+        var character = new Character(null) { Id = member.CharacterId, Expedition = expedition };
+        var quests = new CharacterQuests(character);
+        quests.SetCompletedQuestFlag(7662, false);
+
+        var before = quests.CaptureCompletionSaveState();
+        quests.SetCompletedQuestFlag(7662, true);
+        expedition.AwardContributionPoint(member.CharacterId, 10);
+        var after = quests.CaptureCompletionSaveState();
+
+        await Assert.That(before.ContributionPoint).IsEqualTo(0);
+        await Assert.That(before.Quests[0].Body[5]).IsEqualTo((byte)0);
+        await Assert.That(after.ContributionPoint).IsEqualTo(10);
+        await Assert.That(after.Quests[0].Body[5]).IsEqualTo((byte)0x40);
+    }
+
     [Test]
     public async Task Constructor_DoesNotCallDeps()
     {
