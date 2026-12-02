@@ -4,10 +4,10 @@ Files need to be named in the following format;
 YYYY-MM-DD_aaemu_XXXX*.sql
 
 Where YYYY-MM-DD is the date you introduced this change, and "XXXX" is either "login" or "game".
-These scripts will get executed only one time at the start of running the Login or Game server. Installed scripts get logged into a updates table to the relevant to the server it's running for.
-A server will only check and run scripts that are relevant to themselves, therefor the naming of the files is important.
+Each server applies its own scripts in ordinal filename order while holding the startup lock for the configured database. The updates table records completed scripts and failed attempts. The published server embeds the repository scripts. Installations can add new filenames under SQL/updates.
 
-For a populated database without an updates table, the updater assumes the scripts already shipped with the installation were applied.
-For a database initialized by AAEmu, the snapshot baseline is recorded in AAEmu.Commons/Utils/Updater/mysql-bootstrap-baseline.txt. Add a migration to that list only when its changes are included in the bundled schema. If a migration is outside the baseline, the updater applies it through the normal update process.
+New databases install the bundled schema and apply outstanding updates automatically. For existing databases, Connections:AutoApplyUpdates controls whether to apply pending updates without a prompt. Aspire and Docker Compose enable this for unattended startup. Compose takes the value from AAEMU_AUTO_APPLY_UPDATES when set. Start with a MySQL account that can install the schema and write the journal. Game needs ALTER and TRIGGER and Login needs REFERENCES. With binary logging enabled, Game trigger creation also depends on log_bin_trust_function_creators and the startup account's privileges.
 
-The date part is technically not required, but it is used to handle update order, so please keep it consistent.
+AAEmu.Commons/Utils/Updater/mysql-bootstrap-baseline.txt lists migrations already represented by the schema snapshots. Add a file to this list only when its changes are present in the bundled schema. A manually populated database without an updates journal can adopt that baseline when its schema contains the expected baseline tables and columns. For an older database, restore its corresponding journal or verify and migrate it before starting the server.
+
+Start a script with -- AAEmu: replay-safe when each statement can safely be repeated after an interruption. Start a script with -- AAEmu: transactional when it contains only transactional DML on InnoDB tables and no transaction control statements. Its changes and the success record then commit together. MySQL DDL commits implicitly. An interrupted or failed unmarked script requires verification before recording it as completed. Historical scripts that drop tables or switch databases require a data-preserving manual migration. Use SKIP only after verifying all listed pending scripts, or record the individually verified scripts in the updates table.

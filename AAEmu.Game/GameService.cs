@@ -3,8 +3,6 @@ using System.Diagnostics;
 using AAEmu.Commons.Cryptography;
 using AAEmu.Commons.IO;
 using AAEmu.Commons.Utils;
-using AAEmu.Commons.Utils.DB;
-using AAEmu.Commons.Utils.Updater;
 using AAEmu.Game.Core.Managers;
 using AAEmu.Game.Core.Managers.Id;
 using AAEmu.Game.Core.Managers.Stream;
@@ -47,18 +45,6 @@ public sealed class GameService : IHostedService, IDisposable
     public async Task StartAsync(CancellationToken cancellationToken)
     {
         Logger.Info("Starting daemon: AAEmu.Game");
-
-        // Check for updates
-        using (var connection = MySQL.CreateConnection(allowUserVariables: true))
-        {
-            if (!MySqlDatabaseUpdater.Run(connection, "aaemu_game", AppConfiguration.Instance.Connections.MySQLProvider.Database,
-                    AppConfiguration.Instance.Connections.AutoApplyUpdates))
-            {
-                Logger.Fatal("Failed to update database!");
-                Logger.Fatal("Press Ctrl+C to quit");
-                return;
-            }
-        }
 
         CompactDatabasePatcher.Apply(FileManager.AppPath);
 

@@ -20,9 +20,9 @@ public static class MySQL
         return CreateConnection(allowUserVariables: false);
     }
 
-    public static MySqlConnection OpenStartupConnection(string moduleName)
+    public static void InitializeStartupDatabase(string moduleName, bool autoApply)
     {
-        return MySqlSchemaBootstrap.Open(s_connectionString, moduleName);
+        MySqlSchemaBootstrap.Initialize(s_connectionString, moduleName, autoApply);
     }
 
     public static MySqlConnection CreateConnection(bool allowUserVariables)

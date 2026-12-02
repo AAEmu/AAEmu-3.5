@@ -19,6 +19,22 @@ public static class MySqlSchemaBootstrap
     /// </summary>
     public static MySqlConnection Open(string connectionString, string moduleName)
     {
+        return Open(connectionString, moduleName, out _);
+    }
+
+    public static void Initialize(string connectionString, string moduleName, bool autoApply)
+    {
+        Initialize(connectionString, moduleName, autoApply, Path.Combine(AppContext.BaseDirectory, "SQL", "updates"));
+    }
+
+    internal static void Initialize(string connectionString, string moduleName, bool autoApply, string updatesDirectory)
+    {
+        using var connection = Open(connectionString, moduleName, out var installedSchema);
+        MySqlDatabaseUpdater.Run(connection, moduleName, updatesDirectory, autoApply || installedSchema);
+    }
+
+    private static MySqlConnection Open(string connectionString, string moduleName, out bool installedSchema)
+    {
         if (moduleName is not ("aaemu_game" or "aaemu_login"))
             throw new ArgumentOutOfRangeException(nameof(moduleName));
 
@@ -29,16 +45,27 @@ public static class MySqlSchemaBootstrap
 
         builder.Database = string.Empty;
         builder.Pooling = false;
+        builder.AllowUserVariables = true;
         var connection = new MySqlConnection(builder.ConnectionString);
         try
         {
             connection.Open();
             AcquireLock(connection, database);
-            SelectDatabase(connection, database);
-            if (NeedsBootstrap(connection))
+            var created = SelectDatabase(connection, database, moduleName);
+            installedSchema = created || NeedsBootstrap(connection);
+            if (installedSchema)
+            {
+                if (!created)
+                    MySqlStartupPrivileges.CheckBootstrap(connection, database, moduleName);
                 InstallSchema(connection, moduleName, database);
+            }
 
             return connection;
+        }
+        catch (MySqlException exception) when (exception.Number is 1044 or 1045 or 1142 or 1143 or 1227 or 1419)
+        {
+            connection.Dispose();
+            throw new InvalidOperationException($"MySQL denied access while preparing database '{database}'. Check the startup account's privileges. {exception.Message}", exception);
         }
         catch
         {
@@ -58,19 +85,22 @@ public static class MySqlSchemaBootstrap
             throw new InvalidOperationException($"Could not acquire the startup lock for MySQL database '{database}'.");
     }
 
-    private static void SelectDatabase(MySqlConnection connection, string database)
+    private static bool SelectDatabase(MySqlConnection connection, string database, string moduleName)
     {
         try
         {
             connection.ChangeDatabase(database);
+            return false;
         }
         catch (MySqlException exception) when (exception.Number == UnknownDatabase)
         {
+            MySqlStartupPrivileges.CheckBootstrap(connection, database, moduleName);
             var identifier = database.Replace("`", "``", StringComparison.Ordinal);
             using var command = connection.CreateCommand();
-            command.CommandText = $"CREATE DATABASE IF NOT EXISTS `{identifier}`";
+            command.CommandText = $"CREATE DATABASE `{identifier}`";
             command.ExecuteNonQuery();
             connection.ChangeDatabase(database);
+            return true;
         }
     }
 
@@ -116,43 +146,31 @@ public static class MySqlSchemaBootstrap
 
         Logger.Info("Installing the initial MySQL schema in '{0}'.", database);
         MySqlDatabaseUpdater.CreateUpdatesTable(connection);
-        WriteRecord(connection, BootstrapRecord, installed: false);
+        MySqlDatabaseUpdater.WriteRecord(connection, BootstrapRecord, installed: false, error: string.Empty);
 
         using (var command = connection.CreateCommand())
         {
             command.CommandText = schema.ReadToEnd();
             command.ExecuteNonQuery();
-        }
-
-        using var baseline = OpenResource("mysql-bootstrap-baseline.txt");
-        var moduleToken = $"_{moduleName}";
-        while (baseline.ReadLine() is { } fileName)
-        {
-            if (fileName.Contains(moduleToken, StringComparison.Ordinal))
-                WriteRecord(connection, fileName, installed: true);
+            if (moduleName == "aaemu_game")
+            {
+                command.CommandText = "SET SESSION foreign_key_checks = DEFAULT";
+                command.ExecuteNonQuery();
+            }
         }
 
         // DDL commits implicitly. Keep the pending record until both the schema and its journal are ready.
-        WriteRecord(connection, BootstrapRecord, installed: true);
+        using var transaction = connection.BeginTransaction();
+        MySqlDatabaseUpdater.RecordBaseline(connection, moduleName, transaction);
+        MySqlDatabaseUpdater.WriteRecord(connection, BootstrapRecord, installed: true, error: string.Empty, transaction: transaction);
+        transaction.Commit();
         Logger.Info("Initial MySQL schema installed in '{0}'.", database);
     }
 
-    private static StreamReader OpenResource(string name)
+    internal static StreamReader OpenResource(string name)
     {
         var stream = typeof(MySqlSchemaBootstrap).Assembly.GetManifestResourceStream(ResourcePrefix + name)
             ?? throw new InvalidOperationException($"The bundled MySQL resource '{name}' is missing.");
         return new StreamReader(stream);
-    }
-
-    private static void WriteRecord(MySqlConnection connection, string script, bool installed)
-    {
-        using var command = connection.CreateCommand();
-        command.CommandText = """
-            REPLACE INTO `updates` (script_name, installed, install_date, last_error)
-            VALUES (@script, @installed, UTC_TIMESTAMP(), '')
-            """;
-        command.Parameters.AddWithValue("@script", script);
-        command.Parameters.AddWithValue("@installed", installed ? 1 : 0);
-        command.ExecuteNonQuery();
     }
 }

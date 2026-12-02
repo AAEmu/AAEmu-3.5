@@ -67,11 +67,11 @@ public static class Program
 
         try
         {
-            using var connection = MySQL.OpenStartupConnection("aaemu_game");
+            MySQL.InitializeStartupDatabase("aaemu_game", preBootConfig.Connections.AutoApplyUpdates);
         }
         catch (Exception ex)
         {
-            Logger.Fatal(ex, "MySQL connection failed, check your configuration!");
+            Logger.Fatal(ex, "Could not prepare the Game MySQL database.");
             LogManager.Flush();
             return 1;
         }

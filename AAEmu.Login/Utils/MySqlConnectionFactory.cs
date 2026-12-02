@@ -11,9 +11,9 @@ public class MySqlConnectionFactory(IConfiguration configuration, IOptions<DBCon
     private readonly string _connectionString =
         configuration.GetConnectionString("MySqlConnection") ?? CreateConnectionString(dbConnectionsConfig);
 
-    internal MySqlConnection OpenStartupConnection()
+    internal void InitializeStartupDatabase(bool autoApply)
     {
-        return MySqlSchemaBootstrap.Open(_connectionString, "aaemu_login");
+        MySqlSchemaBootstrap.Initialize(_connectionString, "aaemu_login", autoApply);
     }
 
     public MySqlConnection CreateConnection()

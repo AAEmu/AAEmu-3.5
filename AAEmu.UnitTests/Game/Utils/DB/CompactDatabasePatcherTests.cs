@@ -57,6 +57,93 @@ public class CompactDatabasePatcherTests
     }
 
     [Test]
+    public async Task Apply_RollsBackStatementsBeforeAnUnexpectedCommit()
+    {
+        using var files = new PatchFiles();
+        files.Execute("CREATE TABLE test_data (value INTEGER NOT NULL); INSERT INTO test_data VALUES (1);");
+        files.WritePatch("001-commit.sql", "INSERT INTO test_data VALUES (2); COMMIT;");
+
+        Exception failure = null;
+        try
+        {
+            CompactDatabasePatcher.Apply(files.Root);
+        }
+        catch (Exception ex)
+        {
+            failure = ex;
+        }
+
+        await Assert.That((long)files.Scalar("SELECT sum(value) FROM test_data")).IsEqualTo(1L);
+        await Assert.That((long)files.Scalar("SELECT count(*) FROM sql_patches_applied")).IsEqualTo(0L);
+        await Assert.That(failure?.Message).Contains("001-commit.sql");
+    }
+
+    [Test]
+    public async Task Apply_AllowsTriggerBodiesAndTransactionKeywordsInValues()
+    {
+        using var files = new PatchFiles();
+        files.Execute("CREATE TABLE test_data (value TEXT NOT NULL); CREATE TABLE history (value TEXT NOT NULL);");
+        files.WritePatch("001-trigger.sql", """
+            CREATE TRIGGER record_insert AFTER INSERT ON test_data
+            BEGIN
+                INSERT INTO history VALUES (NEW.value);
+            END;
+            INSERT INTO test_data VALUES ('COMMIT;');
+            """);
+
+        CompactDatabasePatcher.Apply(files.Root);
+
+        await Assert.That((string)files.Scalar("SELECT value FROM history")).IsEqualTo("COMMIT;");
+    }
+
+    [Test]
+    public async Task Apply_ConcurrentStartsApplyEachPatchOnceInOrder()
+    {
+        using var files = new PatchFiles();
+        files.Execute("CREATE TABLE test_data (value TEXT NOT NULL); INSERT INTO test_data VALUES ('old');");
+        files.WritePatch("002-update.sql", "UPDATE test_data SET value = value || ';second' WHERE value = 'first';");
+        files.WritePatch("001-insert.sql", "INSERT INTO test_data VALUES ('first');");
+
+        using var start = new Barrier(2);
+        await Task.WhenAll(Task.Run(Apply), Task.Run(Apply));
+
+        await Assert.That((string)files.Scalar("SELECT group_concat(value, ',') FROM (SELECT value FROM test_data ORDER BY rowid)")).IsEqualTo("old,first;second");
+        await Assert.That((long)files.Scalar("SELECT count(*) FROM sql_patches_applied")).IsEqualTo(2L);
+
+        void Apply()
+        {
+            if (!start.SignalAndWait(TimeSpan.FromSeconds(10)))
+                throw new TimeoutException("The second startup did not reach the barrier.");
+
+            CompactDatabasePatcher.Apply(files.Root);
+        }
+    }
+
+    [Test]
+    public async Task Apply_LeavesTheReadOnlyServerTableWithoutAPatchJournal()
+    {
+        using var files = new PatchFiles();
+        files.Execute("CREATE TABLE test_data (value INTEGER NOT NULL);");
+        files.WritePatch("001-insert.sql", "INSERT INTO test_data VALUES (1);");
+        using var serverTable = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = Path.Combine(files.Root, "Data", "compact.server.table.sqlite3"),
+            Pooling = false
+        }.ToString());
+        serverTable.Open();
+        using var command = serverTable.CreateCommand();
+        command.CommandText = "CREATE TABLE test_data (value INTEGER NOT NULL); INSERT INTO test_data VALUES (42);";
+        command.ExecuteNonQuery();
+
+        CompactDatabasePatcher.Apply(files.Root);
+
+        command.CommandText = "SELECT value FROM test_data;";
+        await Assert.That((long)command.ExecuteScalar()).IsEqualTo(42L);
+        command.CommandText = "SELECT count(*) FROM sqlite_schema WHERE name = 'sql_patches_applied';";
+        await Assert.That((long)command.ExecuteScalar()).IsEqualTo(0L);
+    }
+
+    [Test]
     public async Task Apply_FixesStartingSkillsUsingThePackagedPatch()
     {
         using var files = new PatchFiles();

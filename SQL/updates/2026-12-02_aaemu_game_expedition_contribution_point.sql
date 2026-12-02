@@ -1,3 +1,4 @@
+-- AAEmu: replay-safe
 SET @expedition_contribution_ddl = IF(
   EXISTS (
     SELECT 1 FROM information_schema.COLUMNS

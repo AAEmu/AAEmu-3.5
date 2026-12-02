@@ -1,1 +1,2 @@
-UPDATE aaemu_game.characters SET world_id = 0 WHERE world_id = 1;
+-- AAEmu: transactional
+UPDATE characters SET world_id = 0 WHERE world_id = 1;

@@ -2,11 +2,15 @@ using Microsoft.Data.Sqlite;
 
 using NLog;
 
+using SQLitePCL;
+
 namespace AAEmu.Game.Utils.DB;
 
 internal static class CompactDatabasePatcher
 {
     private static readonly Logger Logger = LogManager.GetCurrentClassLogger();
+    private static readonly delegate_authorizer s_denyTransactionControl = static (_, action, _, _, _, _) =>
+        action == raw.SQLITE_TRANSACTION ? raw.SQLITE_DENY : raw.SQLITE_OK;
 
     internal static void Apply(string appPath)
     {
@@ -55,7 +59,18 @@ internal static class CompactDatabasePatcher
 
                 command.Parameters.Clear();
                 command.CommandText = File.ReadAllText(patch);
-                command.ExecuteNonQuery();
+
+                // Only this runner can commit or roll back the patch and its journal entry.
+                var handle = connection.Handle;
+                SqliteException.ThrowExceptionForRC(raw.sqlite3_set_authorizer(handle, s_denyTransactionControl, null), handle);
+                try
+                {
+                    command.ExecuteNonQuery();
+                }
+                finally
+                {
+                    SqliteException.ThrowExceptionForRC(raw.sqlite3_set_authorizer(handle, (delegate_authorizer)null, null), handle);
+                }
 
                 command.CommandText = "INSERT INTO sql_patches_applied (patch_name, applied_at) VALUES ($name, CURRENT_TIMESTAMP);";
                 command.Parameters.AddWithValue("$name", name);

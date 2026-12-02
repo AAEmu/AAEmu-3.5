@@ -1,3 +1,4 @@
+-- AAEmu: replay-safe
 CREATE TABLE IF NOT EXISTS `character_arena_visits` (
   `character_id` int unsigned NOT NULL,
   `zone_id` int NOT NULL,
