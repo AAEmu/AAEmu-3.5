@@ -22,6 +22,8 @@ using AAEmu.Game.Models.Game;
 using AAEmu.Game.Models.Game.Char;
 using AAEmu.Game.Models.Game.Faction;
 using AAEmu.Game.Models.Game.Formulas;
+using AAEmu.Game.Models.Game.InstantGame;
+using AAEmu.Game.Models.Game.InstantGame.Static;
 using AAEmu.Game.Models.Game.Items;
 using AAEmu.Game.Models.Game.Items.Templates;
 using AAEmu.Game.Models.Game.NPChar;
@@ -35,6 +37,7 @@ using AAEmu.Game.Models.Game.Units.Static;
 using AAEmu.Game.Models.Game.World;
 using AAEmu.Game.Models.Game.World.Zones;
 using AAEmu.Game.Models.StaticValues;
+using ArenaMatch = AAEmu.Game.Models.Game.InstantGame.InstantGame;
 using RespawnPortal = AAEmu.Game.Models.Game.Portal;
 
 namespace AAEmu.UnitTests.Game.Models.Game.Skills.Effects.SpecialEffects;
@@ -69,7 +72,9 @@ public class ResurrectionOfferTests
         var buffData = new BuffGameData();
         SetField(buffData, "_buffModifiers", new Dictionary<uint, List<BuffModifier>>());
         Install(buffData);
-        Install(new EffectTaskManager(Mock.Of<ITaskManager>().Object));
+        var tasks = new TaskManager(null);
+        Install(tasks);
+        Install(new EffectTaskManager(tasks));
     }
 
     [After(Test)]
@@ -313,6 +318,61 @@ public class ResurrectionOfferTests
     }
 
     [Test]
+    [Arguments(true, true, true)]
+    [Arguments(true, false, false)]
+    [Arguments(false, true, false)]
+    public async Task ArenaRestorationOnlyProtectsTheResurrectedSoloParticipant(bool solo, bool resurrect, bool protectedRevival)
+    {
+        const uint protection = (uint)BuffConstants.TeleportProtection;
+        var character = MakeCharacter();
+        character.Hp = resurrect ? 0 : 1;
+        var member = new InstantGameTeamMember { Character = character };
+        var match = (ArenaMatch)RuntimeHelpers.GetUninitializedObject(typeof(ArenaMatch));
+        SetField(match, "_round", 2);
+        SetField(match, "_players", new List<Character> { character });
+        SetField(match, "_characterCorps", new Dictionary<Character, InstantCorps> { [character] = InstantCorps.Corps1 });
+        SetField(match, "_members", new Dictionary<Character, InstantGameTeamMember> { [character] = member });
+        SetField(match, "_battlefield", new Battlefield
+        {
+            RuleSet = new GameRuleSet
+            {
+                Mode = 1, CorpsSize = solo ? 1u : 2u, RoundWinAllKillCorps = true,
+                PlayRoundCount = 3, VictoryRoundWinCount = 2
+            },
+            Spawns = new BattlefieldSpawns { Corps1Spawn = new Point(40, 50, 60) }
+        });
+        character.CurrentInstantGame = match;
+        SetField(SkillManager.Instance, "_taggedSkills", new Dictionary<uint, List<uint>>());
+        SetField(SkillManager.Instance, "_buffs", new Dictionary<uint, BuffTemplate>
+        {
+            [protection] = new() { Id = protection, Duration = 1500, Kind = BuffKind.Good, SaveRuleId = 1 }
+        });
+        var session = Connect(character);
+
+        typeof(ArenaMatch).GetMethod("RestoreAtSpawn", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(match, [character, InstantCorps.Corps1, resurrect]);
+
+        await Assert.That(character.Hp).IsEqualTo(character.MaxHp);
+        await Assert.That(character.Buffs.CheckBuff(protection)).IsEqualTo(protectedRevival);
+        if (!protectedRevival)
+        {
+            await Assert.That(session.IndexOf(SCOffsets.SCBuffCreatedPacket)).IsEqualTo(-1);
+            return;
+        }
+
+        await Assert.That(session.IndexOf(SCOffsets.SCCharacterResurrectedPacket)).IsLessThan(session.IndexOf(SCOffsets.SCBuffCreatedPacket));
+        await Assert.That(session.IndexOf(SCOffsets.SCBuffCreatedPacket)).IsLessThan(session.IndexOf(SCOffsets.SCUnitPointsPacket));
+        var buffs = new List<Buff>();
+        character.Buffs.GetAllBuffs(buffs, [], [], true);
+        await Assert.That(buffs.Count).IsEqualTo(1);
+        await Assert.That(buffs[0].Duration).IsEqualTo(1500);
+        await Assert.That(buffs[0].LifetimeScope).IsSameReferenceAs(member);
+
+        match.RemovePlayer(character);
+        await Assert.That(character.Buffs.CheckBuff(protection)).IsFalse();
+    }
+
+    [Test]
     public async Task AnAliveCharactersReplyDoesNotChangeVitalsOrEmitARevival()
     {
         var character = MakeCharacter();
@@ -469,6 +529,9 @@ public class ResurrectionOfferTests
 
         public void SendPacket(byte[] packet)
         {
+            if (packet[3] == 4)
+                return;
+
             var decoded = EncryptionManager.Instance.StoCEncrypt(packet[4..]);
             var opcode = BinaryPrimitives.ReadUInt16LittleEndian(decoded.AsSpan(2));
             _packets.Add((opcode, decoded[4..]));

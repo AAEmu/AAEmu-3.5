@@ -237,6 +237,7 @@ public partial class InstantGame
             member.Killstreak = 0;
             character.SendPacket(new SCInstantGameKillstreakResetPacket(_zoneInstanceId));
         }
-        ResetCharacter(character, HasOpeningBuffSelection ? member : null);
+        var protectResurrection = resurrect && member != null && _battlefield.RuleSet.UsesSoloRounds;
+        ResetCharacter(character, HasOpeningBuffSelection || protectResurrection ? member : null, protectResurrection);
     }
 }

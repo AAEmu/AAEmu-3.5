@@ -97,7 +97,7 @@ public partial class InstantGame
 
             if (_members.TryGetValue(character, out var member))
             {
-                if (HasOpeningBuffSelection)
+                if (_battlefield.RuleSet.UsesSoloRounds)
                     RemoveMatchEffects(member);
                 if (!character.IsOnline && character.OriginFaction is { } faction)
                 {
@@ -391,15 +391,27 @@ public partial class InstantGame
         (float)MathUtil.ConvertSbyteDirectionToDegree(spawn.RotationY),
         (float)MathUtil.ConvertSbyteDirectionToDegree(spawn.RotationZ));
 
-    private static void ResetCharacter(Character character, InstantGameTeamMember preserveEffectsOf = null)
+    private static void ResetCharacter(Character character, InstantGameTeamMember preserveEffectsOf = null,
+        bool protectResurrection = false)
     {
         character.Hp = character.MaxHp;
         character.Mp = character.MaxMp;
-        character.BroadcastPacket(new SCUnitPointsPacket(character.ObjId, character.Hp, character.Mp, character.HighAbilityRsc), true);
+        var points = new SCUnitPointsPacket(character.ObjId, character.Hp, character.Mp, character.HighAbilityRsc);
+        if (!protectResurrection)
+            character.BroadcastPacket(points, true);
+
         if (preserveEffectsOf != null && character.Buffs is Buffs buffs)
             buffs.RemoveEffects(effect => !ReferenceEquals(effect.LifetimeScope, preserveEffectsOf));
         else
             character.Buffs.RemoveAllEffects();
+
+        if (protectResurrection)
+        {
+            if (character.Buffs is Buffs revivalBuffs)
+                revivalBuffs.TryAddBuff((uint)BuffConstants.TeleportProtection, character, preserveEffectsOf);
+            character.BroadcastPacket(points, true);
+        }
+
         character.ResetAllSkillCooldowns(false);
     }
 
