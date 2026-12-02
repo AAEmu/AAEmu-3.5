@@ -14,6 +14,7 @@ using AAEmu.Game.Models.Game.Skills.Templates;
 using AAEmu.Game.Models.Game.Units;
 using AAEmu.Game.Models.StaticValues;
 
+using InstantGameMatch = AAEmu.Game.Models.Game.InstantGame.InstantGame;
 using MateUnit = AAEmu.Game.Models.Game.Units.Mate;
 
 namespace AAEmu.Game.Models.Game.Skills;
@@ -28,19 +29,31 @@ public sealed class SkillAuthority(SkillAuthorityGameData data)
 
     public SkillResult Check(Character sender, SkillCaster caster, SkillCastTarget target, SkillTemplate template,
         BaseUnit mountUnit = null, bool isDefaultSkill = false) =>
-        Check(sender, caster, target, template, mountUnit, isDefaultSkill, out _, out _);
+        Check(sender, caster, target, template, mountUnit, isDefaultSkill, out _, out _, out _);
 
     internal SkillResult Check(Character sender, SkillCaster caster, SkillCastTarget target, SkillTemplate template,
-        BaseUnit mountUnit, bool isDefaultSkill, out uint mountSkillId, out AttachPointKind mountSeat)
+        BaseUnit mountUnit, bool isDefaultSkill, out uint mountSkillId, out AttachPointKind mountSeat,
+        out InstantGameMatch openingSkillMatch)
     {
         mountSkillId = 0;
         mountSeat = AttachPointKind.None;
+        openingSkillMatch = null;
         if (template == null || template.Id == 0)
             return SkillResult.InvalidSkill;
 
         switch (caster)
         {
             case SkillCasterUnit unit when unit.ObjId == sender.ObjId:
+                if (sender.CurrentInstantGame is { } match && match.OpeningSkillId == template.Id)
+                {
+                    if (target is not SkillCastUnitTarget)
+                        return SkillResult.InvalidTarget;
+                    if (template.CastingTime > 0 || template.PlotOnly)
+                        return SkillResult.InvalidSkill;
+
+                    openingSkillMatch = match;
+                    return match.CheckOpeningSkill(sender);
+                }
                 return CheckUnit(sender, target, template, isDefaultSkill);
             case SkillItem item when item.ObjId == sender.ObjId:
                 if (!item.ResolveSourceItem(sender))

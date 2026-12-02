@@ -217,6 +217,8 @@ public partial class InstantGame
         var now = PacketTime();
         BroadcastPacket(new SCInstantGameStartPacket(_zoneInstanceId, now + OpeningCountdownMs, now));
 
+        if (OpeningSkillId != 0)
+            After(TimeSpan.FromMilliseconds(OpeningCountdownMs), OfferOpeningSkills, _endGameTokenSource.Token);
         if (!HasOpeningBuffSelection)
             After(TimeSpan.FromSeconds(3), ResetPlayersForStart);
         After(TimeSpan.FromMinutes(_battlefield.RuleSet.TimePlaying), () =>

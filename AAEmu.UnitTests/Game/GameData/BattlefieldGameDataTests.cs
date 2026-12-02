@@ -34,6 +34,15 @@ public class BattlefieldGameDataTests
     }
 
     [Test]
+    public async Task LoadsTheRoundOpeningSkillFromTheRules()
+    {
+        var battlefields = LoadBattlefields();
+
+        await Assert.That(battlefields.GetBattlefield(7).RuleSet.OpeningKillstreakSkillId).IsEqualTo(32450u);
+        await Assert.That(battlefields.GetBattlefield(13).RuleSet.OpeningKillstreakSkillId).IsEqualTo(0u);
+    }
+
+    [Test]
     public async Task LoadsTheKillstreakResetEventFromTheRules()
     {
         var battlefields = LoadBattlefields();

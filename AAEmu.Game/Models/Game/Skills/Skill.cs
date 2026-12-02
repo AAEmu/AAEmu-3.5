@@ -53,6 +53,7 @@ public class Skill
     public bool Cancelled { get; set; } = false;
     internal int? EarlyCastingProgress { get; set; }
     public Action Callback { get; set; }
+    internal Action OnCast { get; set; }
 
     /// <summary>
     /// Multiplier that can be added as an additional modifier to casting times
@@ -747,6 +748,7 @@ public class Skill
 
         ConsumeMana(caster);
         RecordCooldown(unit, casterCaster);
+        OnCast?.Invoke();
 
         // if (Id == 2 || Id == 3 || Id == 4)
         // {

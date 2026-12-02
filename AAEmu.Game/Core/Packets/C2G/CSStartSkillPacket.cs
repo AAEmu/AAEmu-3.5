@@ -54,7 +54,7 @@ public class CSStartSkillPacket() : GamePacket(CSOffsets.CSStartSkillPacket, 5)
         var isDefaultSkill = skillManager.IsDefaultSkill(skillId);
         var mount = skillCaster is SkillCasterMount ? player.ParentWorld?.GetBaseUnit(skillCaster.ObjId) : null;
         var result = s_authority.Check(player, skillCaster, skillCastTarget, template, mount, isDefaultSkill,
-            out var mountSkillId, out var mountSeat);
+            out var mountSkillId, out var mountSeat, out var openingSkillMatch);
         if (result != SkillResult.Success)
         {
             Refuse(player, skillId, skillCaster, skillCastTarget, skillObject, result);
@@ -82,7 +82,9 @@ public class CSStartSkillPacket() : GamePacket(CSOffsets.CSStartSkillPacket, 5)
             ? player
             : null;
         var skill = new Skill(template, owner);
-        result = skill.Use(mount ?? player, skillCaster, skillCastTarget, skillObject, false, out var errorValue);
+        result = openingSkillMatch != null
+            ? openingSkillMatch.UseOpeningSkill(player, skill, skillCaster, skillCastTarget, skillObject, out var errorValue)
+            : skill.Use(mount ?? player, skillCaster, skillCastTarget, skillObject, false, out errorValue);
         if (result != SkillResult.Success)
         {
             Refuse(player, skillId, skillCaster, skillCastTarget, skillObject, result, errorValue);

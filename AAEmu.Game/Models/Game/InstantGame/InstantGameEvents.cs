@@ -4,6 +4,8 @@ using AAEmu.Game.Core.Managers.World;
 using AAEmu.Game.Core.Packets.G2C;
 using AAEmu.Game.Models.Game.Char;
 using AAEmu.Game.Models.Game.InstantGame.Static;
+using AAEmu.Game.Models.Game.Skills;
+using AAEmu.Game.Models.Game.Skills.Static;
 using AAEmu.Game.Models.Game.Teleport;
 using AAEmu.Game.Models.Game.Units;
 using AAEmu.Game.Utils;
@@ -12,6 +14,93 @@ namespace AAEmu.Game.Models.Game.InstantGame;
 
 public partial class InstantGame
 {
+    internal uint OpeningSkillId => _battlefield.RuleSet.UsesSoloRounds ? _battlefield.RuleSet.OpeningKillstreakSkillId : 0;
+
+    internal SkillResult CheckOpeningSkill(Character character)
+    {
+        lock (_members)
+            return CheckOpeningSkill(character, out _);
+    }
+
+    private SkillResult CheckOpeningSkill(Character character, out InstantGameTeamMember member)
+    {
+        member = null;
+        if (_round == 0 || _restoringRound || _resultsSent || Environment.TickCount64 < _roundOpensAt ||
+            !character.IsOnline || character.IsDead || !ReferenceEquals(character.CurrentInstantGame, this) ||
+            !ReferenceEquals(character.ParentWorld, _world) || !_members.TryGetValue(character, out member))
+            return SkillResult.InvalidSkill;
+
+        return member.OpeningSkillUsedRound == _round || character.Cooldowns.CheckCooldown(OpeningSkillId)
+            ? SkillResult.CooldownTime : SkillResult.Success;
+    }
+
+    internal SkillResult UseOpeningSkill(Character character, Skill skill, SkillCaster caster, SkillCastTarget target,
+        SkillObject skillObject, out uint errorValue)
+    {
+        lock (_members)
+        {
+            var result = CheckOpeningSkill(character, out var member);
+            if (result != SkillResult.Success)
+            {
+                errorValue = 0;
+                return result;
+            }
+
+            UpdateOpeningSkillOffer(member);
+            skill.OnCast = () =>
+            {
+                member.OpeningSkillUsedRound = _round;
+                UpdateOpeningSkillOffer(member);
+                RefreshOpeningSkillAfterCooldown(member);
+            };
+            return skill.Use(character, caster, target, skillObject, false, out errorValue);
+        }
+    }
+
+    private void OfferOpeningSkills()
+    {
+        lock (_members)
+        {
+            if (_resultsSent)
+                return;
+
+            foreach (var member in _members.Values)
+            {
+                UpdateOpeningSkillOffer(member);
+                RefreshOpeningSkillAfterCooldown(member);
+            }
+        }
+    }
+
+    private void UpdateOpeningSkillOffer(InstantGameTeamMember member)
+    {
+        var character = member.Character;
+        var result = CheckOpeningSkill(character, out _);
+        if (result == SkillResult.InvalidSkill)
+            return;
+
+        var enabled = result == SkillResult.Success;
+        if (enabled == member.OpeningSkillOffered)
+            return;
+
+        member.OpeningSkillOffered = enabled;
+        character.SendPacket(new SCInstantGameKillstreakPacket(_zoneInstanceId, 0, OpeningSkillId, enabled));
+    }
+
+    private void RefreshOpeningSkillAfterCooldown(InstantGameTeamMember member)
+    {
+        if (!member.Character.Cooldowns.Cooldowns.TryGetValue(OpeningSkillId, out var expiresAt))
+            return;
+
+        var delay = expiresAt - DateTime.UtcNow;
+        if (delay > TimeSpan.Zero)
+            After(delay, () =>
+            {
+                lock (_members)
+                    UpdateOpeningSkillOffer(member);
+            }, _endGameTokenSource.Token);
+    }
+
     private void AddScore(InstantCorps corps, InstantGameTeamMember scorer, int score)
     {
         var result = scorer.Corps;
@@ -109,6 +198,9 @@ public partial class InstantGame
             if (restoreBoth && killer.IsOnline && _characterCorps.TryGetValue(killer, out var killerCorps))
                 RestoreAtSpawn(killer, killerCorps, resurrect: killer.IsDead);
             _restoringRound = false;
+            if (OpeningSkillId != 0 && !_resultsSent)
+                foreach (var member in _members.Values)
+                    UpdateOpeningSkillOffer(member);
         }
     }
 

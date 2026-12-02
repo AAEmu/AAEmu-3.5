@@ -35,6 +35,17 @@ public class InstantGamePacketWireFormatTests
     }
 
     [Test]
+    [Arguments(true, "2E0100002E01000000C27E000001")]
+    [Arguments(false, "2E0100002E01000000C27E000000")]
+    public async Task KillstreakSkillAvailability_MatchesTheCapturedSlotZeroNotice(bool enabled, string expected)
+    {
+        var packet = new SCInstantGameKillstreakPacket(new ZoneInstanceId(302, 302), 0, 32450, enabled);
+        var body = packet.Write(new PacketStream()).GetBytes();
+
+        await Assert.That(Convert.ToHexString(body)).IsEqualTo(expected);
+    }
+
+    [Test]
     public async Task KillstreakReset_WritesOnlyTheMatchIdentifiers()
     {
         var packet = new SCInstantGameKillstreakResetPacket(new ZoneInstanceId(302, 302));

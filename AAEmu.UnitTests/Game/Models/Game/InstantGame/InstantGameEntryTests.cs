@@ -14,6 +14,9 @@ using AAEmu.Game.Models.Game.Char;
 using AAEmu.Game.Models.Game.Faction;
 using AAEmu.Game.Models.Game.InstantGame;
 using AAEmu.Game.Models.Game.InstantGame.Static;
+using AAEmu.Game.Models.Game.Skills;
+using AAEmu.Game.Models.Game.Skills.Static;
+using AAEmu.Game.Models.Game.Skills.Templates;
 using AAEmu.Game.Models.Game.World;
 using AAEmu.Game.Models.StaticValues;
 
@@ -117,6 +120,70 @@ public class InstantGameEntryTests
         await Assert.That(members.Count).IsEqualTo(1);
         await Assert.That(team.Members.Count).IsEqualTo(1);
 
+    }
+
+    [Test]
+    public async Task OnlyAnActiveArenaParticipantCanUseTheOpeningSkillOncePerRoundAndCooldown()
+    {
+        const uint skillId = 32450;
+        var character = QueueCharacter(1);
+        character.ObjId = 42;
+        character.Hp = 1;
+        var arena = new WorldInstance(new WorldTemplate(), 0, true, 100);
+        var manager = new WorldManager(null, null, null, null, null);
+        SetField(manager, "_worlds", new ConcurrentDictionary<uint, WorldInstance> { [100] = arena });
+        var (worldField, previousWorld) = InstallSingleton(manager);
+        try
+        {
+            character.ParentWorld = arena;
+            var game = (RuntimeInstantGame)RuntimeHelpers.GetUninitializedObject(typeof(RuntimeInstantGame));
+            SetField(game, "_world", arena);
+            SetField(game, "_battlefield", new Battlefield
+            {
+                RuleSet = new GameRuleSet
+                {
+                    CorpsSize = 1, Mode = 1, RoundWinAllKillCorps = true, PlayRoundCount = 3,
+                    VictoryRoundWinCount = 2, OpeningKillstreakSkillId = skillId
+                }
+            });
+            var member = new InstantGameTeamMember { Character = character };
+            SetField(game, "_members", new Dictionary<Character, InstantGameTeamMember> { [character] = member });
+            SetField(game, "_round", 1);
+
+            var authority = new SkillAuthority(new SkillAuthorityGameData());
+            var caster = new SkillCasterUnit(character.ObjId);
+            var target = new SkillCastUnitTarget(43);
+            var skill = new SkillTemplate { Id = skillId };
+            SkillResult Check() => authority.Check(character, caster, target, skill);
+
+            await Assert.That(Check()).IsEqualTo(SkillResult.InvalidSkill);
+            character.CurrentInstantGame = game;
+            SetField(game, "_roundOpensAt", long.MaxValue);
+            await Assert.That(Check()).IsEqualTo(SkillResult.InvalidSkill);
+
+            SetField(game, "_roundOpensAt", long.MinValue);
+            await Assert.That(Check()).IsEqualTo(SkillResult.Success);
+            member.OpeningSkillUsedRound = 1;
+            await Assert.That(Check()).IsEqualTo(SkillResult.CooldownTime);
+
+            SetField(game, "_round", 2);
+            SetField(game, "_restoringRound", true);
+            await Assert.That(Check()).IsEqualTo(SkillResult.InvalidSkill);
+            SetField(game, "_restoringRound", false);
+            character.Cooldowns.AddCooldown(skillId, 300_000);
+            await Assert.That(Check()).IsEqualTo(SkillResult.CooldownTime);
+            character.Cooldowns.RemoveCooldown(skillId);
+            await Assert.That(Check()).IsEqualTo(SkillResult.Success);
+
+            SetField(game, "_resultsSent", true);
+            await Assert.That(Check()).IsEqualTo(SkillResult.InvalidSkill);
+            character.CurrentInstantGame = null;
+            await Assert.That(Check()).IsEqualTo(SkillResult.InvalidSkill);
+        }
+        finally
+        {
+            worldField.SetValue(null, previousWorld);
+        }
     }
 
     [Test]

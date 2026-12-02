@@ -16,6 +16,8 @@ public class InstantGameTeamMember : PacketMarshaler
 
     public InstantGameTeamResult Corps { get; set; }
     internal bool HasPickedBuff { get; set; }
+    internal bool OpeningSkillOffered { get; set; }
+    internal int OpeningSkillUsedRound { get; set; }
 
     public override PacketStream Write(PacketStream stream)
     {
