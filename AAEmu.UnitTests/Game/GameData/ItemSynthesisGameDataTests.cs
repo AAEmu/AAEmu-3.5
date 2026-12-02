@@ -35,6 +35,39 @@ public class ItemSynthesisGameDataTests
     }
 
     [Test]
+    [Arguments(16000, 35522u, 9000002, 3, 17600, 73600)]
+    [Arguments(17600, 26060u, 9000002, 3, 19200, 73600)]
+    [Arguments(19200, 27334u, 9000003, 4, 21800, 119600)]
+    public async Task HaslaSynthesisCombinesTheHalfExperienceOfBothWeapons(
+        int before, uint secondTemplateId, int secondCategory, int secondGrade, int expectedExperience, int expectedCost)
+    {
+        var catalog = LoadCatalog();
+        var target = new EquipItem(100, new WeaponTemplate
+        {
+            Id = 9000463, ItemRndAttrCategoryId = 9000001, ImplId = ItemImplEnum.Weapon
+        }, 1)
+        {
+            Grade = 7, RemainingExperience = (uint)before
+        };
+        var first = new EquipItem(1, new WeaponTemplate
+        {
+            Id = 26060, ItemRndAttrCategoryId = 9000002, ImplId = ItemImplEnum.Weapon
+        }, 1) { Grade = 3 };
+        var second = new EquipItem(2, new WeaponTemplate
+        {
+            Id = secondTemplateId, ItemRndAttrCategoryId = secondCategory, ImplId = ItemImplEnum.Weapon
+        }, 1) { Grade = (byte)secondGrade };
+
+        await Assert.That(catalog.TryPlanSynthesis(target, first, Material(3, 8000007, 0), out _)).IsFalse();
+
+        await Assert.That(catalog.TryPlanSynthesis(target, first, second, out var plan)).IsTrue();
+        await Assert.That(plan.Experience).IsEqualTo((uint)expectedExperience);
+        await Assert.That(plan.Grade).IsEqualTo((byte)7);
+        await Assert.That(plan.Copper).IsEqualTo(expectedCost);
+        await Assert.That(plan.NewAttributes).IsEqualTo(0);
+    }
+
+    [Test]
     public async Task MaterialMustMatchTheCategoryAndGradeLimit()
     {
         var catalog = LoadCatalog();

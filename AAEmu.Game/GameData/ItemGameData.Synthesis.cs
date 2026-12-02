@@ -9,11 +9,13 @@ namespace AAEmu.Game.GameData;
 
 public partial class ItemGameData
 {
+    private const int HaslaEmeraldCategoryId = 9000001;
+
     private static readonly byte[] s_gradeOrder = [1, 0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 
     private readonly Dictionary<int, Category> _categories = [];
     private readonly Dictionary<(int Category, byte Grade), Grade> _grades = [];
-    private readonly HashSet<(int Target, int Material)> _materials = [];
+    private readonly HashSet<(int Target, int Material, ItemImplEnum Implementation)> _materials = [];
     private readonly HashSet<int> _stoneTargets = [];
     private readonly Dictionary<uint, AttributeGroup> _groups = [];
     private readonly Dictionary<int, List<AttributeGroup>> _groupsByCategory = [];
@@ -39,16 +41,26 @@ public partial class ItemGameData
         ReadRows("SELECT id, currency_id, material_grade_limit, max_evolving_grade FROM item_rnd_attr_categories",
             row => _categories.Add(row.GetInt32(0), new Category(row.GetInt32(1), row.GetInt32(2), row.GetByte(3))));
         command.Parameters.AddWithValue("@stoneItemImpl", (int)ItemImplEnum.Misc);
+        command.Parameters.AddWithValue("@weaponItemImpl", (int)ItemImplEnum.Weapon);
+        command.Parameters.AddWithValue("@haslaCategory", HaslaEmeraldCategoryId);
         ReadRows("""
-            SELECT DISTINCT m.item_rnd_attr_category_id, m.material_id
+            SELECT m.item_rnd_attr_category_id, m.material_id, @stoneItemImpl
             FROM item_rnd_attr_category_materials m
             JOIN item_armors a ON a.item_rnd_attr_category_id = m.material_id
             JOIN items i ON i.id = a.item_id AND i.impl_id = @stoneItemImpl
+            UNION
+            SELECT m.item_rnd_attr_category_id, m.material_id, @weaponItemImpl
+            FROM item_rnd_attr_category_materials m
+            JOIN item_weapons w ON w.item_rnd_attr_category_id = m.material_id
+            JOIN items i ON i.id = w.item_id AND i.impl_id = @weaponItemImpl
+            WHERE m.item_rnd_attr_category_id = @haslaCategory
             """, row =>
             {
                 var target = row.GetInt32(0);
-                _materials.Add((target, row.GetInt32(1)));
-                _stoneTargets.Add(target);
+                var implementation = (ItemImplEnum)row.GetInt32(2);
+                _materials.Add((target, row.GetInt32(1), implementation));
+                if (implementation == ItemImplEnum.Misc)
+                    _stoneTargets.Add(target);
             });
         command.Parameters.Clear();
         ReadRows("""
@@ -95,8 +107,8 @@ public partial class ItemGameData
         if (current < 0 || current > max ||
             !_grades.TryGetValue((categoryId, target.Grade), out var grade) || grade.GoldMultiplier < 0 ||
             !_grades.TryGetValue((categoryId, category.MaxGrade), out var cap) || cap.ExperienceThreshold <= 0 ||
-            !TryGetStoneExperience(categoryId, target.Grade, first, out var firstGain) ||
-            !TryGetStoneExperience(categoryId, target.Grade, second, out var secondGain))
+            !TryGetMaterialExperience(categoryId, target.Grade, first, out var firstGain) ||
+            !TryGetMaterialExperience(categoryId, target.Grade, second, out var secondGain))
             return false;
 
         var floor = current > 0 ? _grades.GetValueOrDefault((categoryId, s_gradeOrder[current - 1])).ExperienceThreshold : 0;
@@ -125,12 +137,11 @@ public partial class ItemGameData
         return true;
     }
 
-    private bool TryGetStoneExperience(int targetCategory, byte targetGrade, Item item, out int experience)
+    private bool TryGetMaterialExperience(int targetCategory, byte targetGrade, Item item, out int experience)
     {
         experience = 0;
-        // The captured stone path uses miscellaneous items with the synthesis category supplied by their equipment row.
-        if (item.Template is not EquipItemTemplate { ImplId: ItemImplEnum.Misc } material ||
-            !_materials.Contains((targetCategory, material.ItemRndAttrCategoryId)) ||
+        if (item.Template is not EquipItemTemplate material ||
+            !_materials.Contains((targetCategory, material.ItemRndAttrCategoryId, material.ImplId)) ||
             !_categories.TryGetValue(material.ItemRndAttrCategoryId, out var category) ||
             !_grades.TryGetValue((material.ItemRndAttrCategoryId, item.Grade), out var grade) || grade.Gain <= 0)
             return false;
@@ -140,8 +151,9 @@ public partial class ItemGameData
         if (limit != byte.MaxValue && (difference < Math.Min(0, limit) || difference > Math.Max(0, limit)))
             return false;
 
-        experience = grade.Gain;
-        return true;
+        // Each Hasla weapon contributes half its catalog gain. Synthesis stones contribute their full gain.
+        experience = material.ImplId == ItemImplEnum.Weapon ? grade.Gain / 2 : grade.Gain;
+        return experience > 0;
     }
 
     internal bool TryPickSynthesisAttributes(EquipItem item, SynthesisPlan plan, out List<(int Slot, SynthesisAttribute Attribute)> added)
