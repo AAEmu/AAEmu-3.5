@@ -13,6 +13,5 @@ public interface IDuelManager : IInitializable
     void DuelStart(Duel duel);
     void DuelCancel(Character challenged, uint challengerId, ErrorMessageType errorMessage);
     void DuelStop(uint id, DuelDetType det, uint loseId = 0);
-    bool DuelResultСheck(uint id);
     DuelDistance DuelDistanceСheck(uint id);
 }

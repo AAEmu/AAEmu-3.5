@@ -181,7 +181,7 @@ public class DuelManager : Singleton<DuelManager>, IDuelManager
                 duel.DuelEndTimerTask = new DuelEndTimerTask(duel, duel.Challenger.Id);
                 TaskManager.Instance.Schedule(duel.DuelEndTimerTask, TimeSpan.FromMinutes(DuelDurationTime));
                 _ = DuelDistanceСheck(duel.Challenger.Id);
-                _ = DuelResultСheck(duel.Challenger.Id);
+                CheckDuelResult(duel);
             }
         }
         catch (Exception e)
@@ -260,6 +260,12 @@ public class DuelManager : Singleton<DuelManager>, IDuelManager
                 if (!_duels.TryGetValue(id, out var currentDuel) || currentDuel != duel)
                     return;
 
+                if (duel.DefeatedByHit is { } defeated)
+                {
+                    det = DuelDetType.Win;
+                    loseId = defeated.Id;
+                }
+
                 Logger.Warn("DuelStop: Duel ended");
                 duel.DuelAllowed = false;
                 SendDuelResult(duel, det, loseId);
@@ -290,7 +296,8 @@ public class DuelManager : Singleton<DuelManager>, IDuelManager
         var challenged = duel.Challenged;
         var loser = loserId == challenger.Id ? challenger : loserId == challenged.Id ? challenged : null;
         var winner = loser == challenger ? challenged : challenger;
-        if (result == DuelDetType.Win && loser is { Hp: 1 } && winner.Hp > 1)
+        if (result == DuelDetType.Win && loser != null &&
+            (loser == duel.DefeatedByHit || (loser.Hp == 1 && winner.Hp > 1)))
         {
             var packet = new SCDuelEndedPacket(winner.Id, loser.Id, winner.ObjId, loser.ObjId, result);
 
@@ -321,28 +328,43 @@ public class DuelManager : Singleton<DuelManager>, IDuelManager
         }
     }
 
-    public bool DuelResultСheck(uint id)
+    internal void RecordDecisiveHit(Character loser, Character opponent)
     {
-        try
+        if (!_duels.TryGetValue(loser.Id, out var duel))
+            return;
+
+        lock (duel)
         {
-            var duel = _duels[id];
-            if (duel.Challenger.Hp <= 1 || duel.Challenged.Hp <= 1)
+            if (_duels.GetValueOrDefault(loser.Id) != duel || !loser.IsInDuel || !opponent.IsInDuel)
+                return;
+
+            if ((duel.Challenger == loser && duel.Challenged == opponent) ||
+                (duel.Challenged == loser && duel.Challenger == opponent))
+                duel.DefeatedByHit ??= loser;
+        }
+    }
+
+    internal void CheckDuelResult(Duel duel, DuelResultСheckTask task = null)
+    {
+        var id = duel.Challenger.Id;
+        lock (duel)
+        {
+            if (_duels.GetValueOrDefault(id) != duel || (task != null && duel.DuelResultСheckTask != task))
+                return;
+
+            var defeated = duel.DefeatedByHit ?? (duel.Challenger.Hp <= 1 ? duel.Challenger :
+                duel.Challenged.Hp <= 1 ? duel.Challenged : null);
+            if (defeated != null)
             {
-                duel.DuelResultСheckTask.Cancel();
+                duel.DuelResultСheckTask?.Cancel();
                 duel.DuelResultСheckTask = null;
-                return true;
+                DuelStop(id, DuelDetType.Win, defeated.Id);
+                return;
             }
 
             duel.DuelResultСheckTask = new DuelResultСheckTask(duel);
             TaskManager.Instance.Schedule(duel.DuelResultСheckTask, TimeSpan.FromMilliseconds(Delay));
         }
-        catch (Exception e)
-        {
-            // id is missing in the database
-            Logger.Warn($"DuelResultСheck: Id={id} not found in duels[], error code: {e}");
-            return false;
-        }
-        return false;
     }
 
     public DuelDistance DuelDistanceСheck(uint id)

@@ -2081,7 +2081,11 @@ public partial class Character : Unit, ICharacter
 
         if (IsInDuel)
         {
-            Hp = Math.Max(Hp - value, 1); // we don't let you die during a duel
+            var oldHp = Hp;
+            var newHp = Math.Max(oldHp - value, 1);
+            Hp = newHp;
+            if (oldHp > 1 && newHp == 1 && attacker is Character opponent)
+                DuelManager.Instance.RecordDecisiveHit(this, opponent);
             value = 0;
         }
 

@@ -17,6 +17,9 @@ public class Duel(Character challenger, Character challenged)
     public bool DuelStarted { get; set; } = false;
     public bool DuelAllowed { get; set; } = false;
 
+    // Accessed under the duel lock. Later health regeneration does not undo the result.
+    internal Character DefeatedByHit { get; set; }
+
     public void SendPacketsBoth(GamePacket packet)
     {
         // нужен когда пакеты одинаковы у обоих персонажей

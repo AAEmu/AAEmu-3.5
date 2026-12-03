@@ -17,6 +17,7 @@ using AAEmu.Game.Models.Game.Duels;
 using AAEmu.Game.Models.Game.Skills;
 using AAEmu.Game.Models.Game.Skills.Buffs;
 using AAEmu.Game.Models.Game.Skills.Templates;
+using AAEmu.Game.Models.Tasks.Duels;
 
 namespace AAEmu.UnitTests.Game.Core.Managers;
 
@@ -99,10 +100,13 @@ public class DuelManagerTests
     }
 
     [Test]
-    [Arguments(false, true)]
-    [Arguments(true, true)]
-    [Arguments(false, false)]
-    public async Task DuelStop_GivesBothParticipantsTheirOwnResultSequence(bool challengerLoses, bool defeated)
+    [Arguments(false, true, false)]
+    [Arguments(true, true, false)]
+    [Arguments(false, false, false)]
+    [Arguments(false, true, true)]
+    [Arguments(true, true, true)]
+    [Arguments(false, false, true)]
+    public async Task DuelResult_KeepsTheDefeatWhenHealthRecoversBeforeTheCheck(bool challengerLoses, bool defeated, bool recoverBeforeCheck)
     {
         EncryptionManager.Instance.Load();
         var challenger = CreateParticipant(1, 21);
@@ -139,8 +143,31 @@ public class DuelManagerTests
             Install(skills);
             Install(buffData);
             Install(new EffectTaskManager(tasks));
-            manager.DuelStop(winner.Id, DuelDetType.Win, loser.Id);
-            manager.DuelStop(loser.Id, DuelDetType.Win, loser.Id);
+            if (recoverBeforeCheck)
+            {
+                Install(manager);
+                Install(tasks);
+                var check = new DuelResultСheckTask(duel);
+                duel.DuelResultСheckTask = check;
+                loser.Hp = 100;
+                loser.ReduceCurrentHp(winner, defeated ? 150 : 30);
+                await Assert.That(loser.Hp).IsEqualTo(defeated ? 1 : 70);
+                loser.Hp += 25;
+                check.Execute();
+                if (!defeated)
+                {
+                    await Assert.That(winner.Events.Count).IsZero();
+                    await Assert.That(loser.Events.Count).IsZero();
+                    await Assert.That(winner.IsInDuel).IsTrue();
+                    await Assert.That(loser.IsInDuel).IsTrue();
+                    return;
+                }
+            }
+            else
+            {
+                manager.DuelStop(winner.Id, DuelDetType.Win, loser.Id);
+                manager.DuelStop(loser.Id, DuelDetType.Win, loser.Id);
+            }
 
             var result = $"result:{winner.Id}:{loser.Id}:1";
             if (defeated)
