@@ -168,4 +168,8 @@ public enum ItemTaskType : byte
     FamilyChangeName,			// family-change-name
     HeirSkillReset,				// heir-skill-reset
     SlaveFollow,				// slave-follow
+
+    // Bank window transfers in AAC 3.5.0.3 use these wire values.
+    BankDeposit = 0x54,
+    BankWithdrawal = 0x55,
 }

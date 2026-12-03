@@ -1539,6 +1539,25 @@ public partial class Character : Unit, ICharacter
         return true;
     }
 
+    internal void TransferBankMoney(int amount, bool deposit)
+    {
+        const uint bankTaskType = 48;
+        var source = deposit ? SlotType.Inventory : SlotType.Bank;
+        var destination = deposit ? SlotType.Bank : SlotType.Inventory;
+        var itemTasks = new List<ItemTask>(2);
+        if (!TryChangeMoney(source, destination, amount, itemTasks))
+        {
+            SendErrorMessage(ErrorMessageType.NotEnoughMoney);
+            return;
+        }
+
+        // AAC reports the wallet delta before the bank delta in both directions.
+        if (!deposit)
+            itemTasks.Reverse();
+        var reason = deposit ? ItemTaskType.BankDeposit : ItemTaskType.BankWithdrawal;
+        SendPacket(new SCItemTaskSuccessPacket(reason, itemTasks, [], bankTaskType));
+    }
+
     internal bool TryChangeMoney(SlotType typeFrom, SlotType typeTo, int amount, List<ItemTask> itemTasks)
     {
         lock (_moneyLock)

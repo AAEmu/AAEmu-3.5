@@ -1,6 +1,5 @@
 ﻿using AAEmu.Commons.Network;
 using AAEmu.Game.Core.Network.Game;
-using AAEmu.Game.Models.Game.Items;
 
 namespace AAEmu.Game.Core.Packets.C2G;
 
@@ -13,6 +12,6 @@ public class CSDepositMoneyPacket() : GamePacket(CSOffsets.CSDepositMoneyPacket,
 
         Logger.Debug("DepositMoney: amount -> {0}, aa_point -> {1}", amount, aapoint);
 
-        Connection.ActiveChar.ChangeMoney(SlotType.Inventory, SlotType.Bank, amount);
+        Connection.ActiveChar.TransferBankMoney(amount, deposit: true);
     }
 }
