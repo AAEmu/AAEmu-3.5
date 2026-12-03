@@ -31,6 +31,8 @@ public enum BuffConstants : uint
     Deterioration = 3553, // Deterioration
     TaxProtection = 3554, // Tax Protection
     Wanted = 3710, // CrimePoint >= 50
+    DuelVictory = 3879,
+    DuelDefeat = 3880,
     Contemptuous = 4832, // Pirate
     EquipDualwield = 4899,
     ScoreMemorized = 6010,

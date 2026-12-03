@@ -6,6 +6,7 @@ using AAEmu.Game.Models.Game;
 using AAEmu.Game.Models.Game.Char;
 using AAEmu.Game.Models.Game.DoodadObj;
 using AAEmu.Game.Models.Game.Duels;
+using AAEmu.Game.Models.Game.Skills;
 using AAEmu.Game.Models.Game.Units;
 using AAEmu.Game.Models.StaticValues;
 using AAEmu.Game.Models.Tasks.Duels;
@@ -17,7 +18,7 @@ namespace AAEmu.Game.Core.Managers;
 
 /// <summary>
 /// Управляет дуэлями между персонажами: вызов, начало, отслеживание расстояния/здоровья и завершение.
-/// Метод <c>Load()</c> отсутствует; данные не загружаются из compact.sqlite3 / compact.server.table.sqlite3.
+/// Шаблоны эффектов победы и поражения получаются из каталога навыков.
 /// Обрабатываемые пакеты (x2game 3.5.0.3):
 /// CSChallengeDuel_0x02B, CSStartDuel_0x00E, SCDuelChallenged_0x0BD, SCDuelStartCountdown_0x184,
 /// SCDuelStarted_0x100, SCDuelEnded_0x22A, SCDuelState_0x193.
@@ -249,54 +250,74 @@ public class DuelManager : Singleton<DuelManager>, IDuelManager
 
     public void DuelStop(uint id, DuelDetType det, uint loseId = 0)
     {
+        if (!_duels.TryGetValue(id, out var duel))
+            return;
+
         try
         {
-            Logger.Warn("DuelStop: Duel ended");
-            var duel = _duels[id];
-            duel.DuelAllowed = false;
-            duel.SendPacketsBoth(new SCDuelStatePacket(duel.Challenger.ObjId, 0));
-            duel.SendPacketsBoth(new SCDuelStatePacket(duel.Challenged.ObjId, 0));
-            // Duel is over, det 00=lose, 01=win, 02=surrender (Fled beyond the flag action border), 03=draw
-            if (det == DuelDetType.Draw)
+            lock (duel)
             {
-                duel.SendPacketChallenged(new SCDuelEndedPacket(duel.Challenger.Id, duel.Challenged.Id, duel.Challenger.ObjId, duel.Challenged.ObjId, det));
-                duel.SendPacketChallenger(new SCDuelEndedPacket(duel.Challenged.Id, duel.Challenger.Id, duel.Challenged.ObjId, duel.Challenger.ObjId, det));
-                Logger.Warn("DuelStop: Draw!");
-            }
-            else if (loseId != 0)
-            {
-                if (loseId == duel.Challenger.Id)
+                if (!_duels.TryGetValue(id, out var currentDuel) || currentDuel != duel)
+                    return;
+
+                Logger.Warn("DuelStop: Duel ended");
+                duel.DuelAllowed = false;
+                SendDuelResult(duel, det, loseId);
+                if (duel.DuelFlag != null)
                 {
-                    duel.SendPacketsBoth(new SCDuelEndedPacket(duel.Challenged.Id, duel.Challenger.Id, duel.Challenged.ObjId, duel.Challenger.ObjId, det));
-                    Logger.Warn($"DuelStop: Challenger:{duel.Challenger.Name} Lose, Challenged:{duel.Challenged.Name} Win!");
+                    duel.DuelFlag.Delete();
+                    duel.SendPacketsBoth(new SCDoodadRemovedPacket(duel.DuelFlag.ObjId));
                 }
-                else if (loseId == duel.Challenged.Id)
-                {
-                    duel.SendPacketsBoth(new SCDuelEndedPacket(duel.Challenger.Id, duel.Challenged.Id, duel.Challenger.ObjId, duel.Challenged.ObjId, det));
-                    Logger.Warn($"DuelStop: Challenger:{duel.Challenger.Name} Win, Challenged:{duel.Challenged.Name} Lose!");
-                }
+
+                RestoreFaction(duel.Challenger);
+                RestoreFaction(duel.Challenged);
+
+                duel.Challenger.IsInBattle = false;
+                duel.Challenged.IsInBattle = false;
+
+                DuelCleanUp(id);
             }
-            if (duel.DuelFlag != null)
-            {
-                duel.DuelFlag.Delete(); //Remove Flag
-                // Remove Flag
-                duel.SendPacketsBoth(new SCDoodadRemovedPacket(duel.DuelFlag.ObjId));
-            }
-
-            // restore the fraction
-            RestoreFaction(duel.Challenger);
-            RestoreFaction(duel.Challenged);
-
-            // Player cannot be attacked
-            duel.Challenger.IsInBattle = false;
-            duel.Challenged.IsInBattle = false;
-
-            DuelCleanUp(id);
         }
         catch (Exception e)
         {
-            // id is missing in the database
-            Logger.Warn($"DuelStop: Id={id} not found in duels[], error code: {e}");
+            Logger.Warn(e, "Could not finish duel for character {0}", id);
+        }
+    }
+
+    private static void SendDuelResult(Duel duel, DuelDetType result, uint loserId)
+    {
+        var challenger = duel.Challenger;
+        var challenged = duel.Challenged;
+        var loser = loserId == challenger.Id ? challenger : loserId == challenged.Id ? challenged : null;
+        var winner = loser == challenger ? challenged : challenger;
+        if (result == DuelDetType.Win && loser is { Hp: 1 } && winner.Hp > 1)
+        {
+            var packet = new SCDuelEndedPacket(winner.Id, loser.Id, winner.ObjId, loser.ObjId, result);
+
+            winner.Buffs.AddBuff((uint)BuffConstants.DuelVictory, winner);
+            duel.SendPacketsBoth(new SCDuelStatePacket(winner.ObjId, 0));
+            winner.SendPacket(packet);
+
+            loser.Buffs.AddBuff((uint)BuffConstants.DuelDefeat, loser);
+            duel.SendPacketsBoth(new SCDuelStatePacket(loser.ObjId, 0));
+            loser.SendPacket(packet);
+
+            Logger.Warn("DuelStop: Winner {0}, loser {1}", winner.Name, loser.Name);
+            return;
+        }
+
+        duel.SendPacketsBoth(new SCDuelStatePacket(challenger.ObjId, 0));
+        duel.SendPacketsBoth(new SCDuelStatePacket(challenged.ObjId, 0));
+        if (result == DuelDetType.Draw)
+        {
+            duel.SendPacketChallenged(new SCDuelEndedPacket(challenger.Id, challenged.Id, challenger.ObjId, challenged.ObjId, result));
+            duel.SendPacketChallenger(new SCDuelEndedPacket(challenged.Id, challenger.Id, challenged.ObjId, challenger.ObjId, result));
+            Logger.Warn("DuelStop: Draw!");
+        }
+        else if (loser != null)
+        {
+            duel.SendPacketsBoth(new SCDuelEndedPacket(winner.Id, loser.Id, winner.ObjId, loser.ObjId, result));
+            Logger.Warn("DuelStop: Winner {0}, loser {1}", winner.Name, loser.Name);
         }
     }
 

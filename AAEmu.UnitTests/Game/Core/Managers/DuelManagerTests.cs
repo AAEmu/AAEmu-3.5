@@ -3,14 +3,20 @@ using System.Collections.Concurrent;
 using System.Reflection;
 
 using AAEmu.Commons.Cryptography;
+using AAEmu.Commons.Network;
 using AAEmu.Commons.Network.Core;
 using AAEmu.Commons.Utils;
 using AAEmu.Game.Core.Managers;
 using AAEmu.Game.Core.Network.Connections;
+using AAEmu.Game.Core.Network.Game;
+using AAEmu.Game.GameData;
 using AAEmu.Game.Models.Game;
 using AAEmu.Game.Models.Game.Char;
 using AAEmu.Game.Models.Game.DoodadObj;
 using AAEmu.Game.Models.Game.Duels;
+using AAEmu.Game.Models.Game.Skills;
+using AAEmu.Game.Models.Game.Skills.Buffs;
+using AAEmu.Game.Models.Game.Skills.Templates;
 
 namespace AAEmu.UnitTests.Game.Core.Managers;
 
@@ -89,6 +95,133 @@ public class DuelManagerTests
             var character = new Character(null) { Id = id };
             character.Connection = new GameConnection(session.Object) { AccountId = id, ActiveChar = character };
             return character;
+        }
+    }
+
+    [Test]
+    [Arguments(false, true)]
+    [Arguments(true, true)]
+    [Arguments(false, false)]
+    public async Task DuelStop_GivesBothParticipantsTheirOwnResultSequence(bool challengerLoses, bool defeated)
+    {
+        EncryptionManager.Instance.Load();
+        var challenger = CreateParticipant(1, 21);
+        var challenged = CreateParticipant(2, 22);
+        challenger.Opponent = challenged;
+        challenged.Opponent = challenger;
+        var winner = challengerLoses ? challenged : challenger;
+        var loser = challengerLoses ? challenger : challenged;
+        loser.Hp = defeated ? 1 : 50;
+        var duel = new Duel(challenger, challenged) { DuelStarted = true };
+        var manager = new DuelManager();
+        var duels = (ConcurrentDictionary<uint, Duel>)typeof(DuelManager)
+            .GetField("_duels", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(manager)!;
+        duels[challenger.Id] = duel;
+        duels[challenged.Id] = duel;
+
+        var skills = new SkillManager(null, null);
+        SetCatalog("_buffs", new Dictionary<uint, BuffTemplate>
+        {
+            [3879] = new() { Id = 3879, Duration = 3000 },
+            [3880] = new() { Id = 3880, Duration = 3000 }
+        });
+        SetCatalog("_buffTags", new Dictionary<uint, List<uint>>());
+        SetCatalog("_buffTriggers", new Dictionary<uint, List<BuffTriggerTemplate>>());
+        SetCatalog("_skillModifiers", new Dictionary<uint, List<SkillModifier>>());
+        SetCatalog("_combatBuffs", new Dictionary<uint, List<CombatBuffTemplate>>());
+        var buffData = new BuffGameData();
+        typeof(BuffGameData).GetField("_buffModifiers", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .SetValue(buffData, new Dictionary<uint, List<BuffModifier>>());
+        var tasks = new TaskManager(Mock.Of<ITickManager>().Object);
+        var previous = new List<(FieldInfo Field, object Value)>();
+        try
+        {
+            Install(skills);
+            Install(buffData);
+            Install(new EffectTaskManager(tasks));
+            manager.DuelStop(winner.Id, DuelDetType.Win, loser.Id);
+            manager.DuelStop(loser.Id, DuelDetType.Win, loser.Id);
+
+            var result = $"result:{winner.Id}:{loser.Id}:1";
+            if (defeated)
+            {
+                var won = $"buff:3879:{winner.Id}:{winner.ObjId},state:{winner.ObjId}";
+                var lost = $"buff:3880:{loser.Id}:{loser.ObjId},state:{loser.ObjId}";
+                await Assert.That(string.Join(',', winner.Events)).IsEqualTo($"{won},{result},{lost}");
+                await Assert.That(string.Join(',', loser.Events)).IsEqualTo($"{won},{lost},{result}");
+                await Assert.That(winner.Buffs.CheckBuff(3879)).IsTrue();
+                await Assert.That(loser.Buffs.CheckBuff(3880)).IsTrue();
+                await Assert.That(tasks.GetQueueCount()).IsEqualTo(2);
+            }
+            else
+            {
+                var ordinary = $"state:{challenger.ObjId},state:{challenged.ObjId},{result}";
+                await Assert.That(string.Join(',', winner.Events)).IsEqualTo(ordinary);
+                await Assert.That(string.Join(',', loser.Events)).IsEqualTo(ordinary);
+                await Assert.That(tasks.GetQueueCount()).IsZero();
+            }
+            await Assert.That(duels.IsEmpty).IsTrue();
+            await Assert.That(winner.IsInDuel).IsFalse();
+            await Assert.That(loser.IsInDuel).IsFalse();
+        }
+        finally
+        {
+            foreach (var (field, value) in previous)
+                field.SetValue(null, value);
+        }
+
+        void SetCatalog(string name, object value) => typeof(SkillManager)
+            .GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(skills, value);
+
+        void Install<T>(T instance) where T : Singleton<T>
+        {
+            var field = typeof(Singleton<T>).GetField("s_instance", BindingFlags.Static | BindingFlags.NonPublic)!;
+            previous.Add((field, field.GetValue(null)));
+            field.SetValue(null, instance);
+        }
+    }
+
+    private static DuelParticipant CreateParticipant(uint id, uint objId)
+    {
+        var participant = new DuelParticipant { Id = id, ObjId = objId, Hp = 100, IsInDuel = true };
+        var session = Mock.Of<ISession>();
+        session.SessionId.Returns(id);
+        session.SendPacket(Any<byte[]>()).Callback(frame => participant.Record(frame));
+        participant.Connection = new GameConnection(session.Object) { AccountId = id, ActiveChar = participant };
+        return participant;
+    }
+
+    private sealed class DuelParticipant() : Character(null)
+    {
+        internal DuelParticipant Opponent { get; set; }
+        internal List<string> Events { get; } = [];
+
+        public override void BroadcastPacket(GamePacket packet, bool self)
+        {
+            Opponent.SendPacket(packet);
+            if (self)
+                SendPacket(packet);
+        }
+
+        internal void Record(byte[] frame)
+        {
+            var payload = EncryptionManager.Instance.StoCEncrypt(frame[4..]);
+            var stream = new PacketStream(payload) { Pos = 4 };
+            switch (BinaryPrimitives.ReadUInt16LittleEndian(payload.AsSpan(2)))
+            {
+                case 0x193:
+                    Events.Add($"state:{stream.ReadBc()}");
+                    break;
+                case 0x22A:
+                    Events.Add($"result:{stream.ReadUInt32()}:{stream.ReadUInt32()}:{payload[^1]}");
+                    break;
+                case 0x1EE:
+                    stream.Pos = 19;
+                    var buff = stream.ReadUInt32();
+                    stream.Pos = 8;
+                    Events.Add($"buff:{buff}:{stream.ReadUInt32()}:{stream.ReadBc()}");
+                    break;
+            }
         }
     }
 }
