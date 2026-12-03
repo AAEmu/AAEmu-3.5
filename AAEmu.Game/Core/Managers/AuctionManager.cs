@@ -116,32 +116,29 @@ public class AuctionManager(IItemManager itemManager, INameManager nameManager, 
             return;
         }
 
-        if (auctionLot.BidderName != "") // Someone has already bid on the item and we do not want to remove it
+        lock (auctionLot.MutationLock)
         {
-            Logger.Warn($"AuctionLot with ID {auctionId} has already been bid on.");
-            return;
+            if (GetAuctionLotFromId(auctionId) != auctionLot)
+                return;
+            if (auctionLot.BidderName != "") // Someone has already bid on the item and we do not want to remove it
+            {
+                Logger.Warn($"AuctionLot with ID {auctionId} has already been bid on.");
+                return;
+            }
+
+            var newItem = itemManager.Create(auctionLot.Item.TemplateId, auctionLot.Item.Count, auctionLot.Item.Grade);
+            if (newItem != null)
+            {
+                // TODO: Read this from saved data
+                var recalculatedFee = CalculateListingFee(auctionLot);
+                var cancelMail = new MailForAuction(newItem, auctionLot.ClientId, auctionLot.DirectMoney, recalculatedFee);
+                cancelMail.FinalizeForCancel();
+                cancelMail.Send();
+            }
+
+            RemoveAuctionLot(auctionLot);
+            player.SendPacket(new SCAuctionCanceledPacket(auctionLot));
         }
-
-        var moneyToSubtract = auctionLot.DirectMoney * .1f;
-        // var itemList = new Item[10].ToList();
-        var newItem = itemManager.Create(auctionLot.Item.TemplateId, auctionLot.Item.Count, auctionLot.Item.Grade);
-        if (newItem != null)
-        {
-            // itemList[0] = newItem;
-
-            // TODO: Read this from saved data
-            var recalculatedFee = CalculateListingFee(auctionLot);
-
-            var cancelMail = new MailForAuction(newItem, auctionLot.ClientId, auctionLot.DirectMoney,
-                recalculatedFee);
-            cancelMail.FinalizeForCancel();
-            cancelMail.Send();
-        }
-
-        //MailManager.Instance.SendMail(0, auctionItem.ClientName, "AuctionHouse", "Cancelled Listing", "See attached.", 1, new int[3], 0, itemList);
-
-        RemoveAuctionLot(auctionLot);
-        player.SendPacket(new SCAuctionCanceledPacket(auctionLot));
     }
 
     private AuctionLot GetAuctionLotFromId(ulong auctionId)
@@ -165,75 +162,65 @@ public class AuctionManager(IItemManager itemManager, INameManager nameManager, 
             return;
         }
 
-        if (bid.Money >= auctionLot.DirectMoney && auctionLot.DirectMoney != 0) // Buy now
+        lock (auctionLot.MutationLock)
         {
-            if (auctionLot.BidderId != 0) // send mail to person who bid if item was bought at full price.
-            {
-                var newMail = new MailForAuction(auctionLot.Item.TemplateId, auctionLot.ClientId, auctionLot.DirectMoney, 0);
-                newMail.FinalizeForBidFail(auctionLot.BidderId, auctionLot.BidMoney);
-                newMail.Send();
-            }
+            if (GetAuctionLotFromId(lot.Id) != auctionLot)
+                return;
 
-            player.SubtractMoney(SlotType.Inventory, auctionLot.DirectMoney);
-            RemoveAuctionLotSold(auctionLot, player.Name, auctionLot.DirectMoney);
-        }
-        else if (bid.Money > auctionLot.BidMoney) // Bid
-        {
-            if (auctionLot.BidderName != "" && auctionLot.BidderId != 0) // Send mail to old bidder.
-            {
-                var moneyArray = new int[3];
-                moneyArray[0] = auctionLot.BidMoney;
-
-                // TODO: Read this from saved data
-                var recalculatedFee = CalculateListingFee(auctionLot);
-
-                var cancelMail = new MailForAuction(auctionLot.Item.TemplateId, auctionLot.ClientId, auctionLot.DirectMoney, recalculatedFee);
-                cancelMail.FinalizeForBidFail(auctionLot.BidderId, auctionLot.BidMoney);
-                cancelMail.Send();
-            }
-
-            // Set info to new bidders info
-            auctionLot.BidderName = player.Name;
-            auctionLot.BidderId = player.Id;
-            auctionLot.BidWorldId = (byte)player.Transform.WorldId;
-            auctionLot.BidMoney = bid.Money;
-
-            bid.BidderName = player.Name;
-            bid.BidderId = player.Id;
-            bid.WorldId = (byte)player.Transform.WorldId;
-
-            player.SubtractMoney(SlotType.Inventory, bid.Money, ItemTaskType.Auction);
-            player.SendPacket(new SCAuctionBidPacket(bid, false, auctionLot.Item.TemplateId));
-            auctionLot.IsDirty = true;
-
-            // Обновление данных в списке AuctionLots
-            UpdateAuctionLotInList(auctionLot);
+            if (auctionLot.DirectMoney > 0 && bid.Money >= auctionLot.DirectMoney)
+                BuyOutAuctionLot(player, auctionLot);
+            else if (bid.Money > auctionLot.BidMoney)
+                ApplyAuctionBid(player, auctionLot, bid);
         }
     }
 
-    private void UpdateAuctionLotInList(AuctionLot auctionLot)
+    private void BuyOutAuctionLot(Character player, AuctionLot lot)
     {
-        if (auctionLot == null)
-        {
-            Logger.Warn("Invalid auctionItem passed to UpdateAuctionLotInList.");
+        var price = lot.DirectMoney;
+        if (lot.Item == null || itemManager.GetItemByItemId(lot.Item.Id) == null ||
+            !player.ChangeMoney(SlotType.Inventory, SlotType.None, price, ItemTaskType.Auction))
             return;
+
+        var result = new AuctionBid
+        {
+            LotId = lot.Id, WorldId = (byte)player.Transform.WorldId,
+            BidderId = player.Id, BidderName = player.Name, Money = price
+        };
+        player.SendPacket(new SCAuctionBidPacket(result, true, lot.Item.TemplateId));
+
+        if (lot.BidderId != 0)
+        {
+            var refund = new MailForAuction(lot.Item.TemplateId, lot.ClientId, price, 0);
+            refund.FinalizeForBidFail(lot.BidderId, lot.BidMoney);
+            refund.Send();
         }
 
-        var existingLot = AuctionLots.GetValueOrDefault(auctionLot.Id);
-        if (existingLot != null)
+        RemoveAuctionLotSold(lot, player.Name, price);
+    }
+
+    private void ApplyAuctionBid(Character player, AuctionLot auctionLot, AuctionBid bid)
+    {
+        if (auctionLot.BidderName != "" && auctionLot.BidderId != 0)
         {
-            // Update lot data
-            existingLot.BidderName = auctionLot.BidderName;
-            existingLot.BidderId = auctionLot.BidderId;
-            existingLot.BidWorldId = auctionLot.BidWorldId;
-            existingLot.BidMoney = auctionLot.BidMoney;
-            existingLot.Item = auctionLot.Item;
-            existingLot.IsDirty = auctionLot.IsDirty;
+            // TODO: Read this from saved data
+            var recalculatedFee = CalculateListingFee(auctionLot);
+            var refund = new MailForAuction(auctionLot.Item.TemplateId, auctionLot.ClientId, auctionLot.DirectMoney, recalculatedFee);
+            refund.FinalizeForBidFail(auctionLot.BidderId, auctionLot.BidMoney);
+            refund.Send();
         }
-        else
-        {
-            Logger.Warn($"AuctionLot with ID {auctionLot.Id} not found in the list.");
-        }
+
+        bid.BidderName = player.Name;
+        bid.BidderId = player.Id;
+        bid.WorldId = (byte)player.Transform.WorldId;
+
+        auctionLot.BidderName = bid.BidderName;
+        auctionLot.BidderId = bid.BidderId;
+        auctionLot.BidWorldId = bid.WorldId;
+        auctionLot.BidMoney = bid.Money;
+
+        player.SubtractMoney(SlotType.Inventory, bid.Money, ItemTaskType.Auction);
+        player.SendPacket(new SCAuctionBidPacket(bid, false, auctionLot.Item.TemplateId));
+        auctionLot.IsDirty = true;
     }
 
     public void GetBidAuctionLots(Character player, int page)
@@ -304,18 +291,11 @@ public class AuctionManager(IItemManager itemManager, INameManager nameManager, 
 
     private void RemoveAuctionLot(AuctionLot itemToRemove)
     {
-        var copyOfLots = AuctionLots.ToList();
-        if (!AuctionLots.ContainsKey(itemToRemove.Id))
-        {
+        if (!AuctionLots.TryRemove(new KeyValuePair<ulong, AuctionLot>(itemToRemove.Id, itemToRemove)))
             return;
-        }
 
-        auctionIdManager.ReleaseId((uint)itemToRemove.Id);
         _deletedAuctionItemIds.Add((long)itemToRemove.Id);
-        if (!AuctionLots.TryRemove(itemToRemove.Id, out _))
-        {
-            Logger.Warn($"Unable to remove Auction Lot with Id {itemToRemove?.Id}");
-        }
+        auctionIdManager.ReleaseId((uint)itemToRemove.Id);
     }
 
     public void AddAuctionLot(AuctionLot lot)
@@ -333,10 +313,15 @@ public class AuctionManager(IItemManager itemManager, INameManager nameManager, 
 
         foreach (var item in itemsToRemove)
         {
-            if (item.BidderId != 0)
-                RemoveAuctionLotSold(item, item.BidderName, item.BidMoney);
-            else
-                RemoveAuctionLotFail(item);
+            lock (item.MutationLock)
+            {
+                if (GetAuctionLotFromId(item.Id) != item)
+                    continue;
+                if (item.BidderId != 0)
+                    RemoveAuctionLotSold(item, item.BidderName, item.BidMoney);
+                else
+                    RemoveAuctionLotFail(item);
+            }
         }
     }
 

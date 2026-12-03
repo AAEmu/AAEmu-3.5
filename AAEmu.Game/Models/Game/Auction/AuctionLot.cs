@@ -7,6 +7,8 @@ namespace AAEmu.Game.Models.Game.Auction;
 [JsonObject(MemberSerialization.OptIn)]
 public class AuctionLot : PacketMarshaler
 {
+    internal Lock MutationLock { get; } = new();
+
     [JsonProperty]
     public ulong Id { get; set; }
 
