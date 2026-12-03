@@ -224,12 +224,24 @@ public class Skill
         // Unmount character if skill asks for it
         if (character is { IsRiding: true } && Template.Unmount)
         {
+            var reason = AttachUnitReason.None;
+            if (Template.SourceMount)
+            {
+                foreach (var effect in Template.Effects)
+                {
+                    if (effect.Template is not SpecialEffect { SpecialEffectTypeId: SpecialType.Blink, Value1: > 0, Value2: 0 })
+                        continue;
+
+                    reason = AttachUnitReason.MountMateForward;
+                    break;
+                }
+            }
             var mateList = character.ParentWorld.MateManager.GetActiveMates(character.Id);
             foreach (var mate in mateList)
             {
                 // TODO: Handle this better so it works for passengers as well
                 if (mate.Passengers.GetValueOrDefault(AttachPointKind.Driver)?._objId == character.ObjId)
-                    character.ParentWorld.MateManager.UnMountMate(character, mate.TlId, AttachPointKind.Driver, AttachUnitReason.None);
+                    character.ParentWorld.MateManager.UnMountMate(character, mate.TlId, AttachPointKind.Driver, reason);
             }
         }
 

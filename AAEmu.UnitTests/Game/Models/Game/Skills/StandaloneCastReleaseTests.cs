@@ -11,8 +11,11 @@ using AAEmu.Game.Core.Network.Game;
 using AAEmu.Game.Core.Packets;
 using AAEmu.Game.Core.Packets.C2G;
 using AAEmu.Game.Core.Packets.G2C;
+using AAEmu.Game.Models;
 using AAEmu.Game.Models.Game.Char;
+using AAEmu.Game.Models.Game.DoodadObj.Static;
 using AAEmu.Game.Models.Game.Models;
+using AAEmu.Game.Models.Game.NPChar;
 using AAEmu.Game.Models.Game.Skills;
 using AAEmu.Game.Models.Game.Skills.Effects;
 using AAEmu.Game.Models.Game.Skills.Effects.Enums;
@@ -24,6 +27,8 @@ using AAEmu.Game.Models.Game.World;
 using AAEmu.Game.Models.StaticValues;
 using AAEmu.Game.Models.Tasks.Skills;
 
+using MateUnit = AAEmu.Game.Models.Game.Units.Mate;
+
 namespace AAEmu.UnitTests.Game.Models.Game.Skills;
 
 [NotInParallel]
@@ -31,10 +36,13 @@ public sealed class StandaloneCastReleaseTests
 {
     private readonly List<(FieldInfo Field, object Previous)> _previous = [];
     private readonly TestCharacter _caster = new() { ObjId = 201, Level = 55 };
+    private bool _previousDebugInfo;
 
     [Before(Test)]
     public void Setup()
     {
+        _previousDebugInfo = AppConfiguration.Instance.DebugInfo;
+        AppConfiguration.Instance.DebugInfo = false;
         var skills = new SkillManager(null, null);
         SetField(skills, "_skillReagents", new Dictionary<uint, SkillReagent>());
         SetField(skills, "_skillProducts", new Dictionary<uint, SkillProduct>());
@@ -59,6 +67,7 @@ public sealed class StandaloneCastReleaseTests
         _caster.InterruptSkills();
         foreach (var (field, previous) in _previous)
             field.SetValue(null, previous);
+        AppConfiguration.Instance.DebugInfo = _previousDebugInfo;
     }
 
     [Test]
@@ -82,6 +91,42 @@ public sealed class StandaloneCastReleaseTests
         await Assert.That(effect.Applications).IsEqualTo(1);
         await Assert.That(effect.Progress).IsBetween(1, 99);
         await Assert.That(_caster.SkillTask).IsNull();
+    }
+
+    [Test]
+    [Arguments(true, true, 4)]
+    [Arguments(false, true, 0)]
+    [Arguments(true, false, 0)]
+    public async Task UseSendsTheForwardDetachOnlyForAMountSkillWithAForwardBlink(bool mountSkill, bool blink, int reason)
+    {
+        _caster.Id = 12;
+        WorldManager.Instance.TryAddCharacter(_caster);
+        var world = _caster.ParentWorld;
+        var manager = world.MateManager = new MateManager(world);
+        var mate = new MateUnit
+        {
+            ObjId = 303, TlId = 7, OwnerId = _caster.Id, OwnerObjId = _caster.ObjId,
+            ParentWorld = world, Template = new NpcTemplate { Scale = 1f }
+        };
+        SetField(manager, "_activeMates", new ConcurrentDictionary<uint, List<MateUnit>> { [_caster.Id] = [mate] });
+        manager.MountMate(new GameConnection(null) { ActiveChar = _caster }, mate.TlId,
+            AttachPointKind.Driver, AttachUnitReason.MountMateBack);
+
+        var template = CreateTemplate(5_000);
+        template.SourceMount = mountSkill;
+        template.Unmount = true;
+        if (blink)
+            template.Effects.Add(Band(new SpecialEffect { SpecialEffectTypeId = SpecialType.Blink, Value1 = 18 }, 1, 100));
+        var skill = new Skill(template);
+
+        var result = skill.Use(_caster, new SkillCasterUnit(_caster.ObjId), new SkillCastUnitTarget(_caster.ObjId), null, true, out _);
+
+        await Assert.That(result).IsEqualTo(SkillResult.Success);
+        await Assert.That(_caster.IsRiding).IsFalse();
+        var detach = _caster.DetachedPacket!.Write(new PacketStream());
+        detach.Rollback();
+        await Assert.That(detach.ReadBc()).IsEqualTo(_caster.ObjId);
+        await Assert.That(detach.ReadByte()).IsEqualTo((byte)reason);
     }
 
     [Test]
@@ -295,11 +340,14 @@ public sealed class StandaloneCastReleaseTests
         public override int MaxHp => 100;
         public override int MaxMp => 100;
         public SCSkillFiredPacket FiredPacket { get; private set; }
+        public SCUnitDetachedPacket DetachedPacket { get; private set; }
 
         public override void BroadcastPacket(GamePacket packet, bool self)
         {
             if (packet is SCSkillFiredPacket firedPacket)
                 FiredPacket = firedPacket;
+            if (packet is SCUnitDetachedPacket detachedPacket)
+                DetachedPacket = detachedPacket;
         }
     }
 
