@@ -259,7 +259,7 @@ Hero-ranking требуют восстановления раскладки по
 | Teams/friends/chat | Kick/leave/dismiss, area-invite, GM mute, каналы | partial, mute нет | `social/team/*`, `chat.rs` | **M** |
 | Duels | Countdown, shared allegiance pets/vehicles, 1 HP finish, draw | работает (недавние коммиты) | `social/duel.rs` | **S** (сверка) |
 | Crime/jury/trials | Jury selection, jail persistence, arrest notices, pirate return | каркас — заглушки | `social/trial/*`, `crime.rs` | **L** |
-| Zone conflicts | Tension 0 после рестарта | работает | `social/zone_conflict.rs` | **S** (сверка) |
+| Zone conflicts | Tension 0 после рестарта | **исправлено**: зоны со счётчиком стартуют с Tension (ранее все в Conflict) | `social/zone_conflict.rs` | **S** (сверка) |
 
 ### 4.10 Квесты и катсцены
 
@@ -547,6 +547,7 @@ Hero-ranking требуют восстановления раскладки по
 | Слияние стеков только при совпадении грейда/флагов/UCC/таймеров | `fix(items): only merge stacks that share grade, flags and timers` |
 | PvE-бонус урона по уровню (строка 20) | `feat(combat): apply the PvE damage bonus by level` |
 | UCC: несколько загрузок за сессию, очистка состояния | `fix(ucc): allow more than one crest upload per stream session` |
+| Конфликтные зоны: старт со счётчиком убийств с Tension | `fix(zones): start kill-counter conflicts at Tension` |
 | GM-почта с вложениями `/mail` | `feat(commands): add admin mail with attachments` |
 | WebAPI `GET /online` | `feat(webapi): expose the online list at /online` |
 | Кости лута: побеждает наибольший бросок | `fix(loot): award the loot dice to the highest roll` |
