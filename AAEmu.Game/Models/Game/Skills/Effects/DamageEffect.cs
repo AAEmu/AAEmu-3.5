@@ -310,8 +310,18 @@ public class DamageEffect : EffectTemplate
 
         if (UseFixedDamage)
         {
+            // Fixed damage is authored for the whole effect. On a DoT the value is paid out
+            // per tick, exactly like the stat-derived damage scaled above; assigning the raw
+            // FixedMin/FixedMax here would deal the full amount on every tick.
             min = FixedMin;
             max = FixedMax;
+
+            if (source.Buff?.TickEffects.Count > 0 && source.Buff.Duration != 0)
+            {
+                var tickRatio = (float)(source.Buff.Tick / source.Buff.Duration);
+                min *= tickRatio;
+                max *= tickRatio;
+            }
         }
 
         if (UsePercentDamage)
