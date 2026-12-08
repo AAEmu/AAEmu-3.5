@@ -35,6 +35,14 @@ public class WorldConfig
     public double AutoSaveInterval { get; set; } = 5.0;
 
     /// <summary>
+    /// Game seconds added to the wall-clock-derived game clock
+    /// (<c>game seconds = unixSeconds * 6 + GameTimeOffset</c>, modulo one game day).
+    /// The clock is continuous across restarts; change this only to shift the whole world's
+    /// time of day (e.g. 3600 = one game hour later).
+    /// </summary>
+    public double GameTimeOffset { get; set; }
+
+    /// <summary>
     /// Server-side Exp multiplier (on top of buffs)
     /// </summary>
     public double ExpRate { get; set; } = 1.0;

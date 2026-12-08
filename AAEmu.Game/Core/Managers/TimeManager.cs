@@ -3,6 +3,7 @@ using AAEmu.Game.Core.Managers.World;
 using AAEmu.Game.Core.Network.Connections;
 using AAEmu.Game.Core.Packets.G2C;
 using AAEmu.Game.Models;
+using AAEmu.Game.Models.Game;
 
 namespace AAEmu.Game.Core.Managers;
 
@@ -10,18 +11,62 @@ public class TimeManager : Singleton<TimeManager>, IObservable<float>, ITimeMana
 {
     private readonly List<IObserver<float>> _observers = [];
     private bool _work;
-    private const float MaxTime = 86400f;
-    private float _time = 43200f; // TODO 12h 00m
-    private const float TickDelay = 3600f * Speed;
 
-    private const float Speed = .0016666f;
+    /// <summary>
+    /// One game day in game seconds.
+    /// </summary>
+    private const double MaxTimeSeconds = 86400d;
+
+    /// <summary>
+    /// Game seconds advanced per real second. The historical tick
+    /// (<c>3600 * 0.0016666</c> game seconds every 10 real seconds) is one game minute per
+    /// 10 real seconds, i.e. 6 game seconds per real second.
+    /// </summary>
+    private const double GameSecondsPerRealSecond = 6d;
+
+    /// <summary>
+    /// Current game time in game seconds (<c>0..86400</c>).
+    /// </summary>
+    private double _time;
+
+    /// <summary>
+    /// Game seconds added to <c>unixSeconds * 6</c>; initialised from
+    /// <see cref="WorldConfig.GameTimeOffset"/> and moved by <see cref="Set"/>.
+    /// </summary>
+    private double _offsetSeconds;
+
     /// <summary>
     /// Current game time in hours
     /// </summary>
     /// <returns></returns>
-    public float GetTime { get => _time / 3600f; }
+    public float GetTime { get => (float)(_time / 3600d); }
 
     private float _lastTime;
+
+    private static double UnixNowSeconds() => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000d;
+
+    /// <summary>
+    /// Wall-clock-derived game time of day in game seconds.
+    /// </summary>
+    private static double GameSecondsAt(double unixSeconds, double offsetSeconds)
+    {
+        var value = unixSeconds * GameSecondsPerRealSecond + offsetSeconds;
+        value %= MaxTimeSeconds;
+        if (value < 0)
+            value += MaxTimeSeconds;
+        return value;
+    }
+
+    /// <summary>
+    /// Game day number, used to keep the day when <see cref="Set"/> moves the time of day.
+    /// </summary>
+    private static long GameDayAt(double unixSeconds, double offsetSeconds) =>
+        (long)Math.Floor((unixSeconds * GameSecondsPerRealSecond + offsetSeconds) / MaxTimeSeconds);
+
+    /// <summary>
+    /// Game day number of the current wall-clock mapping (0 = epoch).
+    /// </summary>
+    public long GetDay() => GameDayAt(UnixNowSeconds(), _offsetSeconds);
 
     public IDisposable Subscribe(IObserver<float> observer)
     {
@@ -40,23 +85,33 @@ public class TimeManager : Singleton<TimeManager>, IObservable<float>, ITimeMana
 
     public void Start()
     {
-        var curHours = DateTime.UtcNow.TimeOfDay.Hours;
-        var curMinutes = DateTime.UtcNow.TimeOfDay.Minutes;
-        _time = 12 * 3600f;
-        _lastTime = _time;
-        //_time = curHours * 3600f + curMinutes;
+        _offsetSeconds = AppConfiguration.Instance.World?.GameTimeOffset ?? 0d;
+        _time = GameSecondsAt(UnixNowSeconds(), _offsetSeconds);
+        _lastTime = GetTime;
         _work = true;
         new Thread(Tick) { Name = "TimeManagerThread" }.Start();
     }
 
     public float Get()
     {
-        return _time;
+        return (float)_time;
     }
 
+    /// <summary>
+    /// Sets the time of day while keeping the current game day.
+    /// </summary>
+    /// <param name="hours">Hours to set; normalised into <c>[0, 24)</c>.</param>
     public void Set(float hours)
     {
-        _time = hours * 3600f;
+        if (!float.IsFinite(hours))
+            return;
+
+        hours = (hours % 24f + 24f) % 24f;
+
+        var unix = UnixNowSeconds();
+        var day = GameDayAt(unix, _offsetSeconds);
+        _offsetSeconds = day * MaxTimeSeconds + hours * 3600d - unix * GameSecondsPerRealSecond;
+        _time = GameSecondsAt(unix, _offsetSeconds);
     }
 
     public void Stop()
@@ -68,9 +123,9 @@ public class TimeManager : Singleton<TimeManager>, IObservable<float>, ITimeMana
     {
         while (_work)
         {
-            _time += TickDelay * 10;
-            if (_time > MaxTime)
-                _time -= MaxTime;
+            // The clock is a function of the wall clock, so it stays continuous across
+            // restarts and does not drift with process uptime.
+            _time = GameSecondsAt(UnixNowSeconds(), _offsetSeconds);
 
             new Thread(Push) { Name = "TimeManagerPushThread" }.Start();
             Thread.Sleep(10000);

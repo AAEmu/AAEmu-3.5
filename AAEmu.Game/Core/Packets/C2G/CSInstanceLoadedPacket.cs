@@ -1,4 +1,5 @@
 ﻿using AAEmu.Commons.Network;
+using AAEmu.Game.Core.Managers;
 using AAEmu.Game.Core.Network.Game;
 using AAEmu.Game.Core.Packets.G2C;
 
@@ -13,7 +14,7 @@ public class CSInstanceLoadedPacket() : GamePacket(CSOffsets.CSInstanceLoadedPac
 
         Connection.SendPacket(new SCUnitStatePacket(Connection.ActiveChar));
         // Connection.SendPacket(new SCCooldownsPacket(Connection.ActiveChar));
-        Connection.SendPacket(new SCDetailedTimeOfDayPacket(12f));
+        Connection.SendPacket(new SCDetailedTimeOfDayPacket(TimeManager.Instance.GetTime));
 
         Connection.ActiveChar.DisabledSetPosition = false;
 
