@@ -22,6 +22,7 @@ public sealed class SkillAuthorityGameData : Singleton<SkillAuthorityGameData>, 
     {
         public HashSet<uint> SlashSkills { get; } = [];
         public HashSet<(uint OwnerId, uint SkillId)> NpcInteractions { get; } = [];
+        public Dictionary<uint, List<uint>> NpcInteractionSets { get; } = [];
         public HashSet<(uint OwnerId, uint SkillId)> SlaveInteractions { get; } = [];
         public HashSet<uint> HousingRebuildSkills { get; } = [];
         public HashSet<uint> ComboTargets { get; } = [];
@@ -39,6 +40,10 @@ public sealed class SkillAuthorityGameData : Singleton<SkillAuthorityGameData>, 
 
     internal bool IsNpcInteraction(uint setId, uint skillId) =>
         Volatile.Read(ref _data).NpcInteractions.Contains((setId, skillId));
+
+    /// <summary>The authored interaction skills of a set, in data order (empty for set 0).</summary>
+    internal IReadOnlyList<uint> GetNpcInteractionSkills(uint setId) =>
+        setId == 0 ? [] : Volatile.Read(ref _data).NpcInteractionSets.GetValueOrDefault(setId) ?? [];
 
     internal bool IsSlaveInteraction(uint templateId, uint skillId) =>
         Volatile.Read(ref _data).SlaveInteractions.Contains((templateId, skillId));
@@ -86,8 +91,17 @@ public sealed class SkillAuthorityGameData : Singleton<SkillAuthorityGameData>, 
     {
         var data = new Data();
         Read(connection, "SELECT skill_id FROM slash_commands WHERE skill_id > 0", row => data.SlashSkills.Add(Id(row, 0)));
-        Read(connection, "SELECT npc_interaction_set_id, skill_id FROM npc_interactions WHERE skill_id > 0",
-            row => data.NpcInteractions.Add((Id(row, 0), Id(row, 1))));
+        Read(connection, "SELECT npc_interaction_set_id, skill_id FROM npc_interactions WHERE skill_id > 0 ORDER BY id",
+            row =>
+            {
+                var setId = Id(row, 0);
+                var skillId = Id(row, 1);
+                data.NpcInteractions.Add((setId, skillId));
+                if (!data.NpcInteractionSets.TryGetValue(setId, out var skills))
+                    data.NpcInteractionSets[setId] = skills = [];
+                if (!skills.Contains(skillId))
+                    skills.Add(skillId);
+            });
         Read(connection, "SELECT slave_id, skill_id FROM slave_interaction_skills WHERE skill_id > 0",
             row => data.SlaveInteractions.Add((Id(row, 0), Id(row, 1))));
         Read(connection, "SELECT skill_id FROM housing_rebuildings WHERE skill_id > 0",

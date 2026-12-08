@@ -1,6 +1,7 @@
 ﻿using AAEmu.Commons.Network;
 using AAEmu.Game.Core.Network.Game;
 using AAEmu.Game.Core.Packets.G2C;
+using AAEmu.Game.GameData;
 using AAEmu.Game.Models.Game.Skills;
 using AAEmu.Game.Models.Game.Units;
 using AAEmu.Game.Models.StaticValues;
@@ -34,9 +35,11 @@ public class CSStartInteractionPacket() : GamePacket(CSOffsets.CSStartInteractio
             // 0 is the intended default or else quests go wonky
 
             var option = SkillAuthority.GetNpcMenuSkill(npc.Template);
+            var authored = SkillAuthorityGameData.Instance.GetNpcInteractionSkills(
+                (uint)npc.Template.NpcInteractionSetId);
 
             Connection.ActiveChar.SendPacket(new SCNpcInteractionSkillListPacket(npcObjId, objId, extraInfo,
-                pickId, mouseButton, modifierKeys, [option]));
+                pickId, mouseButton, modifierKeys, NpcInteractionRules.BuildSkillList(option, authored)));
         }
 
         var slave = Connection.ActiveChar?.ParentWorld?.GetUnit(npcObjId);
