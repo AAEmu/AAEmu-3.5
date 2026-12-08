@@ -793,6 +793,39 @@ public partial class ItemContainer
             return AcquireDefaultItemCore(taskType, templateId, amountToAdd, gradeToAdd, out newItemsList, out updatedItemsList, crafterId, preferredSlot, prepareNewItem);
     }
 
+    /// <summary>
+    /// Enforces the authored <see cref="ItemTemplate.PickupLimit"/> across the character's
+    /// bag, warehouse and equipment. A limit of 0 or less means "unlimited".
+    /// </summary>
+    private bool CheckPickupLimit(ItemTemplate template, int amountToAdd)
+    {
+        if (template.PickupLimit <= 0 || amountToAdd <= 0)
+            return true;
+        if (ContainerType is not (SlotType.Inventory or SlotType.Bank or SlotType.Equipment))
+            return true;
+
+        var inventory = Owner?.Inventory;
+        if (inventory == null)
+            return true;
+
+        long held = Items.Where(i => i.TemplateId == template.Id).Sum(i => (long)i.Count);
+        if (ContainerType != SlotType.Inventory)
+            held += inventory.Bag?.Items.Where(i => i.TemplateId == template.Id).Sum(i => (long)i.Count) ?? 0;
+        if (ContainerType != SlotType.Bank)
+            held += inventory.Warehouse?.Items.Where(i => i.TemplateId == template.Id).Sum(i => (long)i.Count) ?? 0;
+        if (ContainerType != SlotType.Equipment)
+            held += inventory.Equipment?.Items.Where(i => i.TemplateId == template.Id).Sum(i => (long)i.Count) ?? 0;
+
+        if (held + amountToAdd <= template.PickupLimit)
+            return true;
+
+        Logger.Warn(
+            "Pickup limit refused: owner={0}, template={1}, held={2}, add={3}, limit={4}",
+            Owner?.Name ?? OwnerId.ToString(), template.Id, held, amountToAdd, template.PickupLimit);
+        Owner?.SendErrorMessage(ErrorMessageType.ItemPickupLimit);
+        return false;
+    }
+
     private bool AcquireDefaultItemCore(ItemTaskType taskType, uint templateId, int amountToAdd, int gradeToAdd, out List<Item> newItemsList, out List<Item> updatedItemsList, uint crafterId, int preferredSlot, Action<Item> prepareNewItem)
     {
         newItemsList = [];
@@ -807,6 +840,11 @@ public partial class ItemContainer
         if (template == null)
         {
             return false; // Invalid item templateId
+        }
+
+        if (!CheckPickupLimit(template, amountToAdd))
+        {
+            return false;
         }
 
         var totalFreeSpaceForThisItem = currentItems.Count * template.MaxCount - currentTotalItemCount + FreeSlotCount * template.MaxCount;
