@@ -502,3 +502,24 @@ Hero-ranking требуют восстановления раскладки по
 8. Перед реализацией осад/рейтингов — восстановить тела `SCDominionData` (порядок
    `TerritoryData`/`SiegeTimers`) и `SCHeroRankingList` по 3.5-дампу; до этого писать
    только серверное состояние и БД.
+
+---
+
+## 12. Статус выполнения
+
+Сделано и закоммичено:
+
+| Шаг | Коммит |
+|---|---|
+| План портирования | `docs(plan): add Rust 1.2 to 3.5 port plan` |
+| Мировые часы от wall clock + `World.GameTimeOffset` | `fix(time): derive the game clock from the wall clock` |
+| Разбиение fixed-урона DoT по тикам | `fix(skills): split fixed damage across DoT ticks` |
+| Проверка уровня/пола при экипировке | `fix(inventory): enforce equipment level and gender requirements` |
+| Лимит `pickup_limit` | `feat(items): enforce authored pickup limits` |
+| Полный `SCWorldQueue` + пакеты scheduled events | `feat(packets): complete world queue and add scheduled event packets` |
+| Eligibility регрейда и `max_enchantable_grade` | `fix(skills): validate regrade eligibility and grade caps` |
+| Частичные стеки в трейде + отмена по смерти/дистанции | `fix(trade): honor partial stacks and cancel invalid trades` |
+
+Следующие шаги: `GM/WebAPI pack` (Фаза 0), затем ядро достижений
+(`character_records`/`character_achievements`, evaluator, снапшот при входе,
+продюсеры level/ability/quest/item) — Фаза 1.
