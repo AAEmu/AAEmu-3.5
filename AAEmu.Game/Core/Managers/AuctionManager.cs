@@ -189,8 +189,16 @@ public class AuctionManager(IItemManager itemManager, INameManager nameManager, 
     private void BuyOutAuctionLot(Character player, AuctionLot lot)
     {
         var price = lot.DirectMoney;
-        if (lot.Item == null || itemManager.GetItemByItemId(lot.Item.Id) == null ||
-            !player.ChangeMoney(SlotType.Inventory, SlotType.None, price, ItemTaskType.Auction))
+        if (lot.Item == null || itemManager.GetItemByItemId(lot.Item.Id) == null)
+            return;
+
+        // A bidder buying out its own lot already has its bid escrowed: charge only the
+        // difference and do not send a refund mail to yourself.
+        var selfOutbid = AuctionBidRules.IsSelfOutbid(player.Id, lot.BidderId, lot.BidMoney);
+        var debit = AuctionBidRules.DebitFor(price, player.Id, lot.BidderId, lot.BidMoney);
+
+        // Take the money before anything is removed; a refused debit aborts the buyout.
+        if (debit > 0 && !player.SubtractMoney(SlotType.Inventory, debit, ItemTaskType.DepositMoney))
             return;
 
         var result = new AuctionBid
@@ -200,7 +208,7 @@ public class AuctionManager(IItemManager itemManager, INameManager nameManager, 
         };
         player.SendPacket(new SCAuctionBidPacket(result, true, lot.Item.TemplateId));
 
-        if (lot.BidderId != 0)
+        if (lot.BidderId != 0 && !selfOutbid)
         {
             var refund = new MailForAuction(lot.Item.TemplateId, lot.ClientId, price, 0);
             refund.FinalizeForBidFail(lot.BidderId, lot.BidMoney);
@@ -212,7 +220,17 @@ public class AuctionManager(IItemManager itemManager, INameManager nameManager, 
 
     private void ApplyAuctionBid(Character player, AuctionLot auctionLot, AuctionBid bid)
     {
-        if (auctionLot.BidderName != "" && auctionLot.BidderId != 0)
+        // Raising your own bid only costs the difference; the earlier amount is already
+        // escrowed, so it must not be mailed back to the same bidder.
+        var selfOutbid = AuctionBidRules.IsSelfOutbid(player.Id, auctionLot.BidderId, auctionLot.BidMoney);
+        var debit = AuctionBidRules.DebitFor(bid.Money, player.Id, auctionLot.BidderId, auctionLot.BidMoney);
+
+        // Take the money first. Without it the lot must not record the bid (the old code
+        // updated the lot and answered success even when the debit failed).
+        if (debit > 0 && !player.SubtractMoney(SlotType.Inventory, debit, ItemTaskType.Auction))
+            return;
+
+        if (auctionLot.BidderName != "" && auctionLot.BidderId != 0 && !selfOutbid)
         {
             // TODO: Read this from saved data
             var recalculatedFee = CalculateListingFee(auctionLot);
@@ -230,7 +248,6 @@ public class AuctionManager(IItemManager itemManager, INameManager nameManager, 
         auctionLot.BidWorldId = bid.WorldId;
         auctionLot.BidMoney = bid.Money;
 
-        player.SubtractMoney(SlotType.Inventory, bid.Money, ItemTaskType.Auction);
         player.SendPacket(new SCAuctionBidPacket(bid, false, auctionLot.Item.TemplateId));
         auctionLot.IsDirty = true;
     }
