@@ -40,7 +40,7 @@ public class CharacterFriends(Character owner)
             return;
         }
 
-        FriendMananger.Instance.RemoveFromAllFriends(value.Id);
+        FriendMananger.Instance.RemoveFromAllFriends(value.Id, value.Owner);
         FriendsIdList.Remove(friend.CharacterId);
         _removedFriends.Add(friend.CharacterId);
         Owner.SendPacket(new SCDeleteFriendPacket(friend.CharacterId, true, name, 0));

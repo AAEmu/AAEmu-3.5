@@ -14,7 +14,8 @@ namespace AAEmu.Game.Core.Managers;
 public class FriendMananger : Singleton<FriendMananger>, IFriendManager
 {
     private static Logger Logger { get; } = LogManager.GetCurrentClassLogger();
-    private Dictionary<uint, FriendTemplate> _allFriends; // temp id, template
+    // The friends table key is (id, owner): the same id may exist for several owners.
+    private Dictionary<(uint Id, uint Owner), FriendTemplate> _allFriends;
 
     public void Load()
     {
@@ -37,7 +38,7 @@ public class FriendMananger : Singleton<FriendMananger>, IFriendManager
                             FriendId = reader.GetUInt32("friend_id"),
                             Owner = reader.GetUInt32("owner")
                         };
-                        _allFriends.Add(template.Id, template);
+                        _allFriends[(template.Id, template.Owner)] = template;
                     }
                 }
             }
@@ -48,12 +49,12 @@ public class FriendMananger : Singleton<FriendMananger>, IFriendManager
 
     public void AddToAllFriends(FriendTemplate template)
     {
-        _allFriends.TryAdd(template.Id, template);
+        _allFriends.TryAdd((template.Id, template.Owner), template);
     }
 
-    public void RemoveFromAllFriends(uint id)
+    public void RemoveFromAllFriends(uint id, uint owner)
     {
-        _allFriends.Remove(id);
+        _allFriends.Remove((id, owner));
     }
 
     public void SendStatusChange(Character unit, bool forOnline, bool boolean)
