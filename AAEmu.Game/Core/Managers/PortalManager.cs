@@ -392,9 +392,16 @@ public class PortalManager(ILocalizationManager localizationManager, IWorldManag
 
     public static void UsePortal(Character character, uint objId)
     {
-        // TODO - Cooldown between portals
         var portalInfo = (Models.Game.Units.Portal)character.ParentWorld.GetNpc(objId);
         if (portalInfo == null) return;
+
+        // Native reuse rule: reject a concurrent teleport (a load screen is pending) and any
+        // use within 10 s of the previous one.
+        if (!PortalRules.CanUse(character.DisabledSetPosition, DateTime.UtcNow, character.PortalUseAvailableAt))
+        {
+            character.SendErrorMessage(ErrorMessageType.CannotReusePortalInDelayTime);
+            return;
+        }
 
         //have Overburdened buff cannot UsePortal
         if (character.Buffs.CheckBuffTag((uint)BuffConstants.TagOverburdened))
@@ -403,11 +410,18 @@ public class PortalManager(ILocalizationManager localizationManager, IWorldManag
             return;
         }
 
-        character.DisabledSetPosition = true;
-        // TODO - UnitPortalUsed
-        // TODO - Maybe need unitState?
-        if (portalInfo.TeleportPosition.InstanceId != character.Transform.InstanceId)
+        character.PortalUseAvailableAt = DateTime.UtcNow + PortalRules.ReuseCooldown;
+
+        // The gate's "someone went through" effect; the client looks the id up in its unit
+        // table, so it is the portal NPC (bystanders see it too).
+        portalInfo.BroadcastPacket(new SCUnitPortalUsedPacket(portalInfo.ObjId), true);
+
+        var crossesInstance = portalInfo.TeleportPosition.InstanceId != character.Transform.InstanceId;
+        if (crossesInstance)
         {
+            // Only a cross-instance transfer waits for CSInstanceLoadedPacket to clear the
+            // movement lock; a same-instance teleport would otherwise freeze the character.
+            character.DisabledSetPosition = true;
             character.SendPacket(
                 new SCLoadInstancePacket(
                     portalInfo.TeleportPosition.WorldId,

@@ -1399,6 +1399,8 @@ public partial class Character : Unit, ICharacter
     /// This time is used to decide if a user lost connection
     /// </summary>
     public DateTime LastPacketActivityTime { get; set; } = DateTime.UtcNow;
+    /// <summary>Earliest time this character may use a portal again (native 10 s reuse).</summary>
+    public DateTime PortalUseAvailableAt { get; set; } = DateTime.MinValue;
 
     public Character(UnitCustomModelParams modelParams)
     {
