@@ -198,19 +198,19 @@ public class DuelManager : Singleton<DuelManager>, IDuelManager
         foreach (var mate in world.GetAllMates())
         {
             if (mate.OwnerObjId == owner.ObjId)
-                SetFaction(mate, factionId);
+                ApplyFaction(mate, factionId);
         }
 
         foreach (var slave in world.GetAllSlaves())
         {
             if (slave.OwnerObjId == owner.ObjId)
-                SetFaction(slave, factionId);
+                ApplyFaction(slave, factionId);
         }
     }
 
     /// <summary>
     /// Restores the owner's dependents to the owner's real faction. A pet summoned during the
-    /// duel spawned with the team faction and has no saved entry, so it is set directly.
+    /// duel spawned with the team faction and is covered too.
     /// </summary>
     private void RestoreDependentsFaction(Character owner)
     {
@@ -220,21 +220,26 @@ public class DuelManager : Singleton<DuelManager>, IDuelManager
 
         foreach (var mate in world.GetAllMates())
         {
-            if (mate.OwnerObjId != owner.ObjId)
-                continue;
-            lock (_factionLock)
-                SaveFactions.Remove(mate.ObjId, out _);
-            mate.SetFaction(owner.Faction.Id);
+            if (mate.OwnerObjId == owner.ObjId)
+                ApplyFaction(mate, owner.Faction.Id);
         }
 
         foreach (var slave in world.GetAllSlaves())
         {
-            if (slave.OwnerObjId != owner.ObjId)
-                continue;
-            lock (_factionLock)
-                SaveFactions.Remove(slave.ObjId, out _);
-            slave.SetFaction(owner.Faction.Id);
+            if (slave.OwnerObjId == owner.ObjId)
+                ApplyFaction(slave, owner.Faction.Id);
         }
+    }
+
+    /// <summary>
+    /// Sets a dependent's faction without saving an original: pets, mates and vehicles copy the
+    /// owner's faction when they spawn, so the owner's saved faction is their original.
+    /// </summary>
+    private static void ApplyFaction(Unit unit, FactionsEnum factionId)
+    {
+        if (unit?.Faction == null || unit.Faction.Id == factionId)
+            return;
+        unit.SetFaction(factionId);
     }
 
     public void DuelStart(Duel duel)
