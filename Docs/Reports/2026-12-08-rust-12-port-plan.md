@@ -248,7 +248,7 @@ Hero-ranking требуют восстановления раскладки по
 |---|---|---|---|---|
 | Placement/deco checks | Полные проверки footprint/категорий/оверлапа, декор-кап, `CSStartInteraction` | налоги/продажа работают; **placement-проверок и декор-капа нет**, `CSStartInteraction` знает только NPC/Mate | `housing/*` | **S–M** |
 | Taxes/sales | Prepaid период, grace, advance, late fees, appraisal difference | зрелый | `housing/*`, SQL `housings_sale_certificates_paid` | **S–M** |
-| Building HP / Burning decay | Персистентное HP и видимое выгорание | нет (`House.MaxHp` есть, HP не сохраняется) | `housing/*`, SQL `housing_health` | **S–M** |
+| Building HP / Burning decay | Персистентное HP и видимое выгорание | **HP сделано**: таблица `housing_health`, загрузка/сохранение, кламп; выгорание — нет | `housing/*`, SQL `housing_health` | **S–M** |
 
 ### 4.9 Социалка
 
@@ -560,6 +560,7 @@ Hero-ranking требуют восстановления раскладки по
 | Публичный транспорт: посадка/высадка пассажиров | `feat(transfers): implement public transport boarding` |
 | События: баннеры allow-list `game_schedules` | `feat(events): announce allow-listed scheduled events` |
 | Верфи: персистентность стапелей и прогресса | `feat(shipyards): persist placed shipyards and their build progress` |
+| Дома: персистентное HP (`housing_health`) | `feat(housing): persist building health` |
 | GM-почта с вложениями `/mail` | `feat(commands): add admin mail with attachments` |
 | WebAPI `GET /online` | `feat(webapi): expose the online list at /online` |
 | Кости лута: побеждает наибольший бросок | `fix(loot): award the loot dice to the highest roll` |
