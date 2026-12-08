@@ -389,6 +389,36 @@ public class Inventory
             return SplitOrMoveItemExCore(taskType, sourceContainer, targetContainer, fromItemId, fromType, fromSlot, toItemId, toType, toSlot, count);
     }
 
+    /// <summary>
+    /// Checks the authored player-equipment requirements of an item.
+    /// </summary>
+    /// <returns><c>true</c> when the item may be equipped; on refusal the client gets the
+    /// matching error message.</returns>
+    private bool CheckEquipRequirements(Item item)
+    {
+        if (item?.Template is not { } template || Owner is not Character character)
+            return true;
+
+        var reason = ErrorMessageType.NoErrorMessage;
+        if (template.LevelRequirement > 0 && character.Level < template.LevelRequirement)
+            reason = ErrorMessageType.LevelLowToEquip;
+        else if (template.LevelLimit > 0 && character.Level > template.LevelLimit)
+            reason = ErrorMessageType.LevelHighToEquip;
+        else if (template.CharGender != 0 && template.CharGender != (byte)character.Gender)
+            reason = ErrorMessageType.NoMatchGenderToEquip;
+
+        if (reason == ErrorMessageType.NoErrorMessage)
+            return true;
+
+        Logger.Warn(
+            "Equip refused: character={0} level={1} gender={2}, item={3} ({4}) levelReq={5} levelLimit={6} itemGender={7}, reason={8}",
+            character.Name, character.Level, character.Gender, item.Id, item.TemplateId,
+            template.LevelRequirement, template.LevelLimit, template.CharGender, reason);
+
+        Owner.SendErrorMessage(reason);
+        return false;
+    }
+
     private bool SplitOrMoveItemExCore(ItemTaskType taskType, ItemContainer sourceContainer, ItemContainer targetContainer, ulong fromItemId, SlotType fromType, byte fromSlot, ulong toItemId, SlotType toType, byte toSlot, int count)
     {
         Logger.Trace($"SplitOrMoveItem({fromItemId} {fromType}:{fromSlot} => {toItemId} {toType}:{toSlot} - {count})");
@@ -529,6 +559,17 @@ public class Inventory
             // and targetContainer is always the player inventory. It does not need to be overriden.
             // sourceContainer = Equipment;
         }
+
+        // Player equipment requirements (minimum/maximum level and gender). Mate and slave
+        // equipment use their own rules and are not checked here.
+        Item itemToEquip = null;
+        if (fromItemId == 0 && fromType == SlotType.Equipment && toType != SlotType.Equipment)
+            itemToEquip = itemInTargetSlot;
+        else if (fromType != SlotType.Equipment && toType == SlotType.Equipment)
+            itemToEquip = fromItem;
+
+        if (itemToEquip != null && !CheckEquipRequirements(itemToEquip))
+            return false;
 
         // Check some conditions when we are not equipping into an empty slot
         if (action != SwapAction.doEquipInEmptySlot && fromItem == null)
