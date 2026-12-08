@@ -257,7 +257,7 @@ Hero-ranking требуют восстановления раскладки по
 | Guild rename/sponsor/rank checks | Полный набор | rename/спонсор — нет | `social/expedition/*` | **M** |
 | Families | Титул, 8-местный лимит, offline removal | в целом работает | `social/family.rs` | **S** |
 | Teams/friends/chat | Kick/leave/dismiss, area-invite, GM mute, каналы | partial, mute нет | `social/team/*`, `chat.rs` | **M** |
-| Duels | Countdown, shared allegiance pets/vehicles, 1 HP finish, draw | работает (недавние коммиты) | `social/duel.rs` | **S** (сверка) |
+| Duels | Countdown, shared allegiance pets/vehicles, 1 HP finish, draw | **сверено/дополнено**: обратный отсчёт, 1 HP, ничья уже были; добавлены валидация запроса/дистанции и фракция питомцев/транспорта | `social/duel.rs` | **S** (сверка) |
 | Crime/jury/trials | Jury selection, jail persistence, arrest notices, pirate return | каркас — заглушки | `social/trial/*`, `crime.rs` | **L** |
 | Zone conflicts | Tension 0 после рестарта | **исправлено**: зоны со счётчиком стартуют с Tension (ранее все в Conflict) | `social/zone_conflict.rs` | **S** (сверка) |
 
@@ -551,6 +551,7 @@ Hero-ranking требуют восстановления раскладки по
 | Салон красоты: валидация причёски, сертификат, лысина | `fix(beauty-salon): validate hair and consume the certificate first` |
 | Музыка: лимиты композиции, проверка текста и владения | `feat(music): enforce composition limits and song text rules` |
 | Аукцион: разница self-outbid, оплата до записи ставки | `fix(auction): charge the delta on a self-outbid and require payment first` |
+| Дуэли: валидация запроса/дистанции, фракция питомцев | `fix(duels): validate requests and share the duel faction with pets` |
 | GM-почта с вложениями `/mail` | `feat(commands): add admin mail with attachments` |
 | WebAPI `GET /online` | `feat(webapi): expose the online list at /online` |
 | Кости лута: побеждает наибольший бросок | `fix(loot): award the loot dice to the highest roll` |
