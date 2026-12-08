@@ -40,6 +40,7 @@ public class Dungeon
     public HashSet<Character> EnterRequests { get; } = [];
     private bool _isTeamOwned;
     private readonly Dictionary<uint, bool> _rooms;
+    private bool _indunEventsRegistered;
     //private static Dictionary<uint, Dictionary<uint, int>> _attempts; // <ownerId, <zoneGroupId, attempts>> - dungeon attempts used
     //private const int FreeAttempts = 3;  // free attempts
     //private const int ExtraAttempts = 2; // additional attempts
@@ -617,6 +618,12 @@ public class Dungeon
 
     public void RegisterIndunEvents()
     {
+        // StartInstance registers before the loading task and the loader registers again after
+        // the spawns; without the guard every handler is subscribed twice and fires twice.
+        if (_indunEventsRegistered)
+            return;
+
+        _indunEventsRegistered = true;
         Logger.Info($"Registering Indun Events...");
         foreach (var ev in IndunGameData.Instance.GetIndunEvents(_indunZone.ZoneGroupId))
         {
@@ -626,6 +633,10 @@ public class Dungeon
 
     private void UnregisterIndunEvents()
     {
+        if (!_indunEventsRegistered)
+            return;
+
+        _indunEventsRegistered = false;
         Logger.Info($"Unregistering Indun Events...");
         foreach (var ev in IndunGameData.Instance.GetIndunEvents(_indunZone.ZoneGroupId))
         {
