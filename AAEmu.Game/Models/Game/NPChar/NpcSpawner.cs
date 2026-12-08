@@ -809,7 +809,9 @@ public class NpcSpawner : Spawner<Npc>
     /// </summary>
     public void SpawnAll(bool beginning = false)
     {
-        if (IsSpawningScheduleEnabled())
+        // IsSpawningScheduleEnabled() returns true when spawning is allowed; the check used to
+        // be inverted, so spawners without a schedule (and any /spawn) were skipped.
+        if (!IsSpawningScheduleEnabled())
             return;
 
         DoSpawn();
@@ -1504,35 +1506,24 @@ public class NpcSpawner : Spawner<Npc>
 
         try
         {
-            // Creates the NPC
-            var npc = NpcManager.Instance.Create(ParentWorld, 0, npcTemplate.MemberId);
-            if (npc == null)
-            {
-                Logger.Warn($"Failed to create NPC from template {npcTemplate.SpawnerId}:{npcTemplate.MemberId}");
-                return null;
-            }
-            // Spawns the NPC
+            // Spawns the NPC. NpcSpawnerNpc.Spawn creates each unit itself, so pre-creating one
+            // here only leaked an object id (the second one was the real spawn).
             var spawned = npcTemplate.Spawn(this, ownerId);
             if (spawned == null || spawned.Count == 0)
             {
                 Logger.Warn($"No NPCs spawned from template {npcTemplate.SpawnerId}:{npcTemplate.MemberId}");
                 return null;
             }
-            // Adds the spawned NPC to the list
-            if (spawned.Count > 0)
+            // SpawnOne already spawned every member of the outcome (a group returns all of them),
+            // so track each one and do not call Spawn() a second time on the first.
+            var spawnedNpc = spawned[0];
+            lock (_spawnLock) // Synchronizes access to the list
             {
-                var spawnedNpc = spawned.First();
-                lock (_spawnLock) // Synchronizes access to the list
-                {
-                    AddNpcToSpawned(spawnedNpc.Spawner.SpawnerId, spawnedNpc);
-                }
-
-                spawnedNpc.Spawn();
-
-                return spawnedNpc;
+                foreach (var member in spawned)
+                    AddNpcToSpawned(member.Spawner.SpawnerId, member);
             }
-            Logger.Warn($"Failed to retrieve spawned NPC from template {npcTemplate.SpawnerId}:{npcTemplate.MemberId}");
-            return null;
+
+            return spawnedNpc;
         }
         catch (Exception ex)
         {
