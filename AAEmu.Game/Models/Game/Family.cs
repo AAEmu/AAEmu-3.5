@@ -7,6 +7,9 @@ namespace AAEmu.Game.Models.Game;
 
 public class Family : PacketMarshaler
 {
+    /// <summary>Native maximum number of family members.</summary>
+    public const int MaxMembers = 8;
+
     private readonly List<uint> _removedMembers = [];
 
     public uint Id { get; init; }

@@ -95,9 +95,51 @@ public class FamilyManager(IWorldManager worldManager, IChatManager chatManager,
     /// <param name="title"></param>
     public void InviteToFamily(Character inviter, string invitedCharacterName, string title)
     {
+        if (inviter == null)
+            return;
+
         var invited = worldManager.GetCharacter(invitedCharacterName);
-        if (invited is { Family: 0 })
-            invited.SendPacket(new SCFamilyInvitationPacket(inviter.Id, inviter.Name, 1, title));
+        if (invited == null)
+        {
+            inviter.SendErrorMessage(ErrorMessageType.FamilyInviteOffline);
+            return;
+        }
+
+        if (ReferenceEquals(invited, inviter))
+        {
+            inviter.SendErrorMessage(ErrorMessageType.FamilySelf);
+            return;
+        }
+
+        if (invited.Family != 0)
+        {
+            inviter.SendErrorMessage(ErrorMessageType.FamilyOtherFamily);
+            return;
+        }
+
+        if (inviter.Family != 0)
+        {
+            if (!_families.TryGetValue(inviter.Family, out var family))
+            {
+                inviter.SendErrorMessage(ErrorMessageType.FamilyNotExist);
+                return;
+            }
+
+            var inviterMember = family.GetMember(inviter);
+            if (inviterMember?.Role != 1)
+            {
+                inviter.SendErrorMessage(ErrorMessageType.FamilyNotOwner);
+                return;
+            }
+
+            if (!FamilyRules.HasRoom(family.Members.Count))
+            {
+                inviter.SendErrorMessage(ErrorMessageType.FamilyMaximum);
+                return;
+            }
+        }
+
+        invited.SendPacket(new SCFamilyInvitationPacket(inviter.Id, inviter.Name, 1, title));
     }
 
     /// <summary>
@@ -109,24 +151,44 @@ public class FamilyManager(IWorldManager worldManager, IChatManager chatManager,
     /// <param name="title"></param>
     public void ReplyToInvite(uint invitorId, Character invitedChar, bool join, string title)
     {
-        if (!join)
+        if (!join || invitedChar == null)
             return;
 
+        if (invitedChar.Family != 0)
+        {
+            invitedChar.SendErrorMessage(ErrorMessageType.FamilyAlready);
+            return;
+        }
+
         var invitor = worldManager.GetCharacterById(invitorId);
-        if (invitor == null) return;
+        if (invitor == null)
+        {
+            invitedChar.SendErrorMessage(ErrorMessageType.FamilyNoInvitor);
+            return;
+        }
 
         if (invitor.Family == 0)
         {
             CreateFamily(invitor, invitedChar, title);
+            return;
         }
-        else
-        {
-            var family = _families[invitor.Family];
 
-            AddFamilyMember(family, invitedChar, title);
-            family.SendPacket(new SCFamilyMemberAddedPacket(family, family.Members.Count - 1));
-            SaveFamily(family);
+        // The inviter may have lost the family (or it filled up) while the invite was open.
+        if (!_families.TryGetValue(invitor.Family, out var family))
+        {
+            invitedChar.SendErrorMessage(ErrorMessageType.FamilyNotExist);
+            return;
         }
+
+        if (!FamilyRules.HasRoom(family.Members.Count))
+        {
+            invitedChar.SendErrorMessage(ErrorMessageType.FamilyMaximum);
+            return;
+        }
+
+        AddFamilyMember(family, invitedChar, title);
+        family.SendPacket(new SCFamilyMemberAddedPacket(family, family.Members.Count - 1));
+        SaveFamily(family);
     }
 
     private Family CreateFamily(Character invitor, Character invitedChar, string invitedCharTitle)
@@ -161,6 +223,9 @@ public class FamilyManager(IWorldManager worldManager, IChatManager chatManager,
     /// </remarks>
     private void AddFamilyMember(Family family, Character character, string title = null)
     {
+        if (!FamilyRules.HasRoom(family.Members.Count))
+            return;
+
         var isOwner = family.Members.Count == 0;
         var ownerFlag = (byte)(isOwner ? 1 : 0);
         if (isOwner || title == null) title = "";
@@ -204,8 +269,14 @@ public class FamilyManager(IWorldManager worldManager, IChatManager chatManager,
     /// <param name="character"></param>
     public void OnCharacterLogout(Character character)
     {
-        var family = _families[character.Family];
+        if (character == null || character.Family == 0)
+            return;
+        if (!_families.TryGetValue(character.Family, out var family))
+            return;
+
         var member = family.GetMember(character);
+        if (member == null)
+            return;
         member.Character = null;
 
         chatManager.GetFamilyChat(family.Id)?.LeaveChannel(character);
@@ -218,7 +289,15 @@ public class FamilyManager(IWorldManager worldManager, IChatManager chatManager,
     /// <param name="character"></param>
     public void LeaveFamily(Character character)
     {
-        var family = _families[character.Family];
+        if (character == null || character.Family == 0)
+            return;
+
+        if (!_families.TryGetValue(character.Family, out var family))
+        {
+            character.Family = 0;
+            return;
+        }
+
         character.Family = 0;
         family.RemoveMember(character);
         _familyMembers.Remove(character.Id);
@@ -266,11 +345,12 @@ public class FamilyManager(IWorldManager worldManager, IChatManager chatManager,
     /// <param name="kickedId"></param>
     public void KickMember(Character kicker, uint kickedId)
     {
-        if (kicker.Family == 0) return;
-        var family = _families[kicker.Family];
+        if (kicker == null || kicker.Family == 0 || !_families.TryGetValue(kicker.Family, out var family))
+            return;
 
         var kickerMember = family.GetMember(kicker);
-        if (kickerMember.Role != 1) return; // Only the steward can kick
+        if (kickerMember?.Role != 1) return; // Only the steward can kick
+        if (family.Members.All(m => m.Id != kickedId)) return;
 
         // Load kicked character
         var kickedCharacter = worldManager.GetCharacterById(kickedId);
@@ -313,13 +393,17 @@ public class FamilyManager(IWorldManager worldManager, IChatManager chatManager,
     /// <param name="newTitle"></param>
     public void ChangeTitle(Character owner, uint memberId, string newTitle)
     {
-        if (owner.Family == 0) return;
-        var family = _families[owner.Family];
+        if (owner == null || owner.Family == 0 || !_families.TryGetValue(owner.Family, out var family))
+            return;
 
         var ownerMember = family.GetMember(owner);
-        if (ownerMember.Role != 1) return; // Only the steward can change titles
+        if (ownerMember?.Role != 1) return; // Only the steward can change titles
 
-        var member = _familyMembers[memberId];
+        if (!_familyMembers.TryGetValue(memberId, out var member))
+            return;
+        if (family.Members.All(m => m.Id != memberId))
+            return;
+
         member.Title = newTitle;
 
         family.SendPacket(new SCFamilyTitleChangedPacket(family.Id, memberId, newTitle));
@@ -332,13 +416,18 @@ public class FamilyManager(IWorldManager worldManager, IChatManager chatManager,
     /// <param name="memberId"></param>
     public void ChangeOwner(Character previousOwner, uint memberId)
     {
-        if (previousOwner.Family == 0) return;
-        var family = _families[previousOwner.Family];
+        if (previousOwner == null || previousOwner.Family == 0 ||
+            !_families.TryGetValue(previousOwner.Family, out var family))
+            return;
 
         var previousOwnerMember = family.GetMember(previousOwner);
-        if (previousOwnerMember.Role != 1) return; // Only the steward can change owner
+        if (previousOwnerMember?.Role != 1) return; // Only the steward can change owner
 
-        var member = _familyMembers[memberId];
+        if (!_familyMembers.TryGetValue(memberId, out var member))
+            return;
+        if (family.Members.All(m => m.Id != memberId))
+            return;
+
         member.Role = 1;
         previousOwnerMember.Role = 0;
 
