@@ -347,6 +347,9 @@ public abstract class Behavior
 
     public void UpdateAggroHelp(Unit abuser, int radius = 200)
     {
+        if (abuser == null)
+            return;
+
         bool needHelp;
         var npcs = WorldManager.GetAround<Npc>(Ai.Owner, Ai.Owner.Template.AttackStartRangeScale * radius);
         if (npcs == null)
@@ -354,8 +357,11 @@ public abstract class Behavior
             return;
         }
 
+        var attackerIsNpc = abuser is Npc;
         foreach (var npc in npcs
-                     .Where(npc => !npc.IsInBattle && npc.Template.AcceptAggroLink)
+                     .Where(npc => !npc.IsInBattle &&
+                                   NpcHelpRules.CanAnswer(npc.Template, attackerIsNpc,
+                                       npc.GetRelationStateTo(abuser) == RelationState.Friendly))
                      .Where(npc => npc.GetDistanceTo(Ai.Owner) <= npc.Template.AggroLinkHelpDist))
         {
             if (NpcGroupAggroRules.SameSpawnedPack(Ai.Owner, npc))
