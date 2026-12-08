@@ -544,15 +544,21 @@ Hero-ranking требуют восстановления раскладки по
 | Полный набор групп из 10.x (382/1568 вместо 158/571) | `data(spawn): restore the full NPC group set from the 10.x game database` |
 | Патчер серверных таблиц + стартовый патч групп | `feat(spawn): apply server-table startup patches from SQL`, `data(spawn): ship the complete 10.x NPC group set as a startup patch` |
 
+Также сделано:
+
+| Шаг | Коммит |
+|---|---|
+| Групповой спавн с формациями (`formation_offset_*`, поворот по yaw) | `feat(spawn): spawn NPC groups with their authored formations` |
+
 Осталось (P1–P3):
 
-1. Групповой спавн: формации (`formation_offset_*`), лидер/`is_move_leader`,
-   `formation_tension`, шаринг агро по `aggro_rule_id`, респавн группы по
-   `enable_respawn`; сейчас `SpawnNpcGroup` просто вызывает `SpawnNpc`.
+1. Группы: шаринг агро по `aggro_rule_id`, `enable_respawn` (пока группа
+   целиком переспавнивается через min-population/orchestrator), учёт группы
+   как одного слота для спавнеров с `maxPopulation > 1`, `formation_tension`.
 2. `save_indun`: персистентность состояния данжевых спавнеров.
 3. `test_radius_npc`: переразброс точек внутри area-плейсмента.
-4. Spawn/despawn-эффекты (`npc_spawner_spawn_effects`) привязать к событию
-   спавна.
+4. Spawn/despawn-эффекты (`npc_spawner_spawn_effects`) — проверить, что
+   skill-путь `NpcSpawnerSpawnEffect` покрывает все authored-случаи.
 5. Диагностика/сравнение наборов спавна по образцу `SpawnSetComparator`.
 
 Источник данных: `compact.server.table.sqlite3` (патчится из
