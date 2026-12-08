@@ -525,6 +525,9 @@ Hero-ranking требуют восстановления раскладки по
 | Продюсеры уровней способностей | `feat(achievements): report ability levels on ability experience changes` |
 | Продюсеры playtime/gold/quest/kill/item/skill/labor/regrade + индекс записей | `feat(achievements): wire the main gameplay producers` |
 | Тесты правил оценки достижений | `test(achievements): cover the achievement evaluation rules` |
+| Продюсеры крафта, предметов, аукциона, дуэлей, вступления в группы, living points | `feat(achievements): track crafting, items, auction, duels and enrollment` |
+| Кости лута: побеждает наибольший бросок | `fix(loot): award the loot dice to the highest roll` |
+| Аукцион: сортировка «истекает» по `EndTime` | `fix(auction): sort the expiry view by the actual expiry time` |
 
 Следующие шаги: рантайм полосы событий (`account_schedule_items`, тик, клейм),
 затем остальные продюсеры достижений (золото, квесты, предметы, крафт) и
