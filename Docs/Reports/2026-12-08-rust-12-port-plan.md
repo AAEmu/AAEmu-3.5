@@ -203,7 +203,7 @@ Hero-ranking требуют восстановления раскладки по
 
 | Пункт | Что берём | Наш C# | Rust | Оценка |
 |---|---|---|---|---|
-| NPC groups | Формации, лидер, шаринг агро, возврат после боя, респавн недостающих, city guards assist | формации — заглушка | `ai/*` (54 тыс.), `npcs/*` | **M–L** |
+| NPC groups | Формации, лидер, шаринг агро, возврат после боя, респавн недостающих, city guards assist | формации — заглушка; шаринг агро, `aggro_link_special_ignore_npc_attacker` и «дружелюбный не помогает» — сделаны | `ai/*` (54 тыс.), `npcs/*` | **M–L** |
 | A* | Кумулятивная g-стоимость, приоритетная очередь open-set, cross-sector links | **баг** `PathNode.cs:265` + линейный open-set | `ai/*`, `world/*` | **M** |
 | Funnel smoothing | String-pull вместо только Douglas–Peucker | нет | `ai/*` | **M** |
 | Collision/water | Точечно: течения в hull physics, наклонная вода, density | partial | `physics/*`, `world/*` | **L** (низкий приоритет) |
@@ -556,6 +556,7 @@ Hero-ranking требуют восстановления раскладки по
 | Осады: серверный недельный календарь фаз + `/siege` | `feat(sieges): add the weekly siege calendar and a /siege command` |
 | Семьи: лимит 8 и защита от устаревших lookup'ов | `fix(families): enforce the eight-member limit and guard stale lookups` |
 | Арены: `UnearnedWin` при опустевшей команде | `feat(arenas): finish a match with an unearned win when a corps empties` |
+| AI: ограничения призыва на помощь по `aggro_link_*` | `fix(ai): honor the aggro-link attacker restrictions` |
 | GM-почта с вложениями `/mail` | `feat(commands): add admin mail with attachments` |
 | WebAPI `GET /online` | `feat(webapi): expose the online list at /online` |
 | Кости лута: побеждает наибольший бросок | `fix(loot): award the loot dice to the highest roll` |
