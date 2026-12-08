@@ -234,7 +234,7 @@ Hero-ranking требуют восстановления раскладки по
 
 | Пункт | Что берём | Наш C# | Rust | Оценка |
 |---|---|---|---|---|
-| Stack merge | Учитывать флаги/UCC/bind при слиянии | только `TemplateId+Grade` | `economy/inventory/*` | **S** |
+| Stack merge | Учитывать флаги/UCC/bind при слиянии | **сделано**: `ItemStackRules.CanMerge` (шаблон/грейд/флаги/UCC/таймеры) | `economy/inventory/*` | **S** |
 | Pickup limits / equip reqs | `pickup_limit`, `level_limit`, `char_gender` | загружаются, не проверяются | `economy/inventory/character.rs` | **S** |
 | Fish to empty slot / glider restore | Поведение | partial | `economy/*` | **S** |
 | Regrade/lunagem/lunafrost | Eligibility guard, socket limits, Lunafrost | partial, Lunafrost нет | `economy/item_effects/*` | **M** |
@@ -544,6 +544,7 @@ Hero-ranking требуют восстановления раскладки по
 | Утечка item id при обычном loot-гранте | `fix(loot): stop leaking an item id on every non-tradepack loot grant` |
 | Инстанс: списание входного предмета один раз | `fix(indun): charge the entry item once when a dungeon is created` |
 | Скиллы: загрузка сохранённых значений без переучивания | `fix(skills): load saved skills as stored instead of re-learning them` |
+| Слияние стеков только при совпадении грейда/флагов/UCC/таймеров | `fix(items): only merge stacks that share grade, flags and timers` |
 | GM-почта с вложениями `/mail` | `feat(commands): add admin mail with attachments` |
 | WebAPI `GET /online` | `feat(webapi): expose the online list at /online` |
 | Кости лута: побеждает наибольший бросок | `fix(loot): award the loot dice to the highest roll` |
