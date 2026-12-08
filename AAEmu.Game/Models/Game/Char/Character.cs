@@ -1659,6 +1659,8 @@ public partial class Character : Unit, ICharacter
                 var vocMul = GetAttribute(UnitAttribute.LivingPointGainMul, 0f) + 100f;
                 change = (int)Math.Round(change * (vocMul / 100f));
                 VocationPoint += change;
+                if (change > 0)
+                    AchievementManager.Instance.ReportLivingPoints(this, change);
                 break;
             default:
                 Logger.Error($"ChangeGamePoints - Unknown Game Point Type {kind}");
@@ -1941,6 +1943,7 @@ public partial class Character : Unit, ICharacter
             {
                 ItemId = item.TemplateId
             });
+            AchievementManager.Instance.ReportItemUsed(this, item.TemplateId);
         }
     }
 
@@ -1957,6 +1960,7 @@ public partial class Character : Unit, ICharacter
             {
                 ItemId = item.TemplateId
             });
+            AchievementManager.Instance.ReportItemUsed(this, item.TemplateId);
         }
     }
 
@@ -1973,6 +1977,7 @@ public partial class Character : Unit, ICharacter
             {
                 ItemId = itemTemplate
             });
+            AchievementManager.Instance.ReportItemUsed(this, itemTemplate);
         }
     }
 

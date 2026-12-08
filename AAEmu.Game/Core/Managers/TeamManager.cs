@@ -5,6 +5,7 @@ using AAEmu.Game.Core.Managers.Id;
 using AAEmu.Game.Core.Managers.World;
 using AAEmu.Game.Core.Packets.G2C;
 using AAEmu.Game.Models.Game;
+using AAEmu.Game.Models.Game.Achievement.Enums;
 using AAEmu.Game.Models.Game.Faction;
 using AAEmu.Game.Models.Game.Units;
 using AAEmu.Game.Models.Game.Char;
@@ -220,6 +221,8 @@ public class TeamManager(IWorldManager worldManager, IChatManager chatManager, I
                 target.InParty = true;
                 target.SendPacket(new SCTeamPingPosPacket(activeTeam.PingState));
                 activeTeam.BroadcastPacket(new SCTeamMemberJoinedPacket(activeTeam.Id, newTeamMember, party), target.Id);
+                AchievementManager.Instance.ReportEnrollment(target,
+                    activeTeam.IsParty ? CharRecordKind.EnrollParty : CharRecordKind.EnrollRaidGroup);
 
                 // Make sure team-mates outside render distance learn each other's ObjId
                 RefreshTeamMemberObjIds(activeTeam, target);

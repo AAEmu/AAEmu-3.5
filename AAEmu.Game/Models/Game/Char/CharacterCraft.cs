@@ -279,9 +279,10 @@ public class CharacterCraft(Character owner)
             }
 
             // Check if we're crafting a trade pack, if so, try to remove currently equipped backpack slot
+            var crafted = false;
             if (ItemManager.Instance.IsAutoEquipTradePack(product.ItemId) == false)
             {
-                Owner.Inventory.Bag.AcquireDefaultItem(ItemTaskType.CraftActSaved, product.ItemId, product.Amount, gradeToUse, Owner.Id);
+                crafted = Owner.Inventory.Bag.AcquireDefaultItem(ItemTaskType.CraftActSaved, product.ItemId, product.Amount, gradeToUse, Owner.Id);
             }
             else
             {
@@ -291,6 +292,14 @@ public class CharacterCraft(Character owner)
                     CancelCraft();
                     return;
                 }
+
+                crafted = true;
+            }
+
+            if (crafted)
+            {
+                var craftedGrade = gradeToUse >= 0 ? gradeToUse : (template?.FixedGrade ?? 0);
+                AchievementManager.Instance.ReportCrafted(Owner, product.ItemId, craftedGrade, product.Amount);
             }
         }
 

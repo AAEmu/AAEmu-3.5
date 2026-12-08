@@ -302,6 +302,7 @@ public class DuelManager : Singleton<DuelManager>, IDuelManager
             var packet = new SCDuelEndedPacket(winner.Id, loser.Id, winner.ObjId, loser.ObjId, result);
 
             winner.Buffs.AddBuff((uint)BuffConstants.DuelVictory, winner);
+            AchievementManager.Instance.ReportDuelWon(winner);
             duel.SendPacketsBoth(new SCDuelStatePacket(winner.ObjId, 0));
             winner.SendPacket(packet);
 
@@ -324,6 +325,7 @@ public class DuelManager : Singleton<DuelManager>, IDuelManager
         else if (loser != null)
         {
             duel.SendPacketsBoth(new SCDuelEndedPacket(winner.Id, loser.Id, winner.ObjId, loser.ObjId, result));
+            AchievementManager.Instance.ReportDuelWon(winner);
             Logger.Warn("DuelStop: Winner {0}, loser {1}", winner.Name, loser.Name);
         }
     }

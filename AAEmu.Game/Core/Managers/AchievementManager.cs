@@ -349,6 +349,102 @@ public class AchievementManager : Singleton<AchievementManager>
         return moved;
     }
 
+    /// <summary>Reports a crafted product: the item type and the implementation/grade pair.</summary>
+    public int ReportCrafted(Character character, uint itemId, int grade, int count, bool sendPackets = true)
+    {
+        if (character == null || itemId == 0 || count <= 0)
+            return 0;
+
+        var moved = 0;
+        foreach (var record in AchievementGameData.Instance.GetRecordsOfKindAndValue(
+                     CharRecordKind.MakeItemType, (int)itemId))
+        {
+            if (record.Value2 >= 0 && record.Value2 != grade)
+                continue;
+
+            moved += Report(character, record.Id, character.Records.Get(record.Id) + count, sendPackets);
+        }
+
+        var itemTemplate = ItemManager.Instance.GetTemplate(itemId);
+        var implId = itemTemplate == null ? 0 : (int)itemTemplate.ImplId;
+        if (implId != 0)
+        {
+            foreach (var record in AchievementGameData.Instance.GetRecordsOfKindAndValue(
+                         CharRecordKind.MakeItemImpl, implId))
+            {
+                if (record.Value2 >= 0 && record.Value2 != grade)
+                    continue;
+
+                moved += Report(character, record.Id, character.Records.Get(record.Id) + count, sendPackets);
+            }
+        }
+
+        return moved;
+    }
+
+    /// <summary>Reports one successful item use.</summary>
+    public int ReportItemUsed(Character character, uint itemId, bool sendPackets = true)
+    {
+        if (character == null || itemId == 0)
+            return 0;
+
+        var moved = 0;
+        foreach (var record in AchievementGameData.Instance.GetRecordsOfKindAndValue(
+                     CharRecordKind.UseItem, (int)itemId))
+            moved += Report(character, record.Id, character.Records.Get(record.Id) + 1, sendPackets);
+        return moved;
+    }
+
+    /// <summary>Reports a won auction lot (kind <c>AuctionBuy</c>).</summary>
+    public int ReportAuctionBought(Character character, bool sendPackets = true) =>
+        ReportCounter(character, CharRecordKind.AuctionBuy, sendPackets);
+
+    /// <summary>Reports a lot sold to a buyer (kind <c>AuctionSold</c>).</summary>
+    public int ReportAuctionSold(Character character, bool sendPackets = true) =>
+        ReportCounter(character, CharRecordKind.AuctionSold, sendPackets);
+
+    /// <summary>Reports a duel victory (kind <c>WinDuel</c>).</summary>
+    public int ReportDuelWon(Character character, bool sendPackets = true) =>
+        ReportCounter(character, CharRecordKind.WinDuel, sendPackets);
+
+    /// <summary>
+    /// Reports joining a party, raid, family or expedition. The record is a state flag (1), not a
+    /// counter, so repeated joins do not inflate it.
+    /// </summary>
+    public int ReportEnrollment(Character character, CharRecordKind kind, bool sendPackets = true)
+    {
+        if (character == null)
+            return 0;
+
+        var moved = 0;
+        foreach (var record in AchievementGameData.Instance.GetRecordsOfKind(kind))
+            moved += Report(character, record.Id, 1, sendPackets);
+        return moved;
+    }
+
+    /// <summary>Reports vocation/living points gained together with their context.</summary>
+    public int ReportLivingPoints(Character character, int amount, bool sendPackets = true)
+    {
+        if (character == null || amount <= 0)
+            return 0;
+
+        var moved = 0;
+        foreach (var record in AchievementGameData.Instance.GetRecordsOfKind(CharRecordKind.GetLifePoint))
+            moved += Report(character, record.Id, character.Records.Get(record.Id) + amount, sendPackets);
+        return moved;
+    }
+
+    private int ReportCounter(Character character, CharRecordKind kind, bool sendPackets)
+    {
+        if (character == null)
+            return 0;
+
+        var moved = 0;
+        foreach (var record in AchievementGameData.Instance.GetRecordsOfKind(kind))
+            moved += Report(character, record.Id, character.Records.Get(record.Id) + 1, sendPackets);
+        return moved;
+    }
+
     /// <summary>Re-evaluates one achievement, storing what it found and telling the client about it.</summary>
     public RefreshResult Refresh(Character character, uint achievementId, bool sendPackets = true)
     {

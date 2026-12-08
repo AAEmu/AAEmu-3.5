@@ -4,6 +4,7 @@ using AAEmu.Game.Core.Managers.Id;
 using AAEmu.Game.Core.Managers.World;
 using AAEmu.Game.Core.Packets.G2C;
 using AAEmu.Game.Models.Game;
+using AAEmu.Game.Models.Game.Achievement.Enums;
 using AAEmu.Game.Models.Game.Char;
 
 using NLog;
@@ -170,6 +171,7 @@ public class FamilyManager(IWorldManager worldManager, IChatManager chatManager,
         character.Family = family.Id;
 
         chatManager.GetFamilyChat(family.Id)?.JoinChannel(character);
+        AchievementManager.Instance.ReportEnrollment(character, CharRecordKind.EnrollFamily);
     }
 
     /// <summary>

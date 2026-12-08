@@ -8,6 +8,7 @@ using AAEmu.Game.Core.Managers.World;
 using AAEmu.Game.Core.Network.Connections;
 using AAEmu.Game.Core.Packets.G2C;
 using AAEmu.Game.Models;
+using AAEmu.Game.Models.Game.Achievement.Enums;
 using AAEmu.Game.Models.Game;
 using AAEmu.Game.Models.Game.Char;
 using AAEmu.Game.Models.Game.Expeditions;
@@ -294,6 +295,7 @@ public class ExpeditionManager(IExpeditionIdManager expeditionIdManager, ITeamMa
 
         chatManager.GetGuildChat(expedition).JoinChannel(owner);
         SendExpeditionInfo(owner);
+        AchievementManager.Instance.ReportEnrollment(owner, CharRecordKind.EnrollGuild);
         // owner.Save(); // Moved to SaveMananger
 
         foreach (var m in validMembers)
@@ -306,6 +308,7 @@ public class ExpeditionManager(IExpeditionIdManager expeditionIdManager, ITeamMa
 
             invited.Expedition = expedition;
             expedition.AddMember(newMember);
+            AchievementManager.Instance.ReportEnrollment(invited, CharRecordKind.EnrollGuild);
 
             invited.BroadcastPacket(
                 new SCUnitExpeditionChangedPacket(invited.ObjId, invited.Id, "", invited.Name, 0, (uint)expedition.Id, false),

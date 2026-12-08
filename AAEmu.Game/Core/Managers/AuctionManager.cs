@@ -4,8 +4,10 @@ using System.Text;
 using AAEmu.Commons.Utils;
 using AAEmu.Commons.Utils.DB;
 using AAEmu.Game.Core.Managers.Id;
+using AAEmu.Game.Core.Managers.World;
 using AAEmu.Game.Core.Packets.G2C;
 using AAEmu.Game.Models.Game;
+using AAEmu.Game.Models.Game.Achievement.Enums;
 using AAEmu.Game.Models.Game.Auction;
 using AAEmu.Game.Models.Game.Auction.Templates;
 using AAEmu.Game.Models.Game.Char;
@@ -71,6 +73,16 @@ public class AuctionManager(IItemManager itemManager, INameManager nameManager, 
             }
 
             RemoveAuctionLot(itemToRemove);
+
+            // Auction achievements: credit the online buyer and seller. Offline parties are paid
+            // by mail and catch up from their character state at the next entry.
+            var buyerCharacter = WorldManager.Instance.GetAllCharacters().FirstOrDefault(c => c.Name == buyer);
+            if (buyerCharacter != null)
+                AchievementManager.Instance.ReportAuctionBought(buyerCharacter);
+
+            var sellerCharacter = WorldManager.Instance.GetCharacterById(itemToRemove.ClientId);
+            if (sellerCharacter != null)
+                AchievementManager.Instance.ReportAuctionSold(sellerCharacter);
         }
     }
 
