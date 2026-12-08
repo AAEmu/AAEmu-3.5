@@ -5,6 +5,7 @@ using AAEmu.Game.Models;
 using AAEmu.Game.Models.Game;
 using AAEmu.Game.Models.Game.Char;
 using AAEmu.Game.Models.Game.Indun;
+using AAEmu.Game.Models.Game.Items;
 using AAEmu.Game.Models.Game.Team;
 using AAEmu.Game.Models.Game.World;
 using AAEmu.Game.Models.Game.World.Zones;
@@ -333,8 +334,10 @@ public class IndunManager(ITickManager tickManager, IWorldManager worldManager, 
             return false;
         }
         
-        // Check item requirement
-        if (dungeonZone is { ItemId: > 0 } && !PortalManager.CheckItemAndRemove(character, dungeonZone.ItemId, 1))
+        // Check item requirement. Checking is read-only here; the item is consumed once when
+        // the instance is actually created (CreateDungeonInstance), not on every verification.
+        if (dungeonZone is { ItemId: > 0 } &&
+            !character.Inventory.CheckItems(SlotType.Inventory, dungeonZone.ItemId, 1))
         {
             Logger.Info($"[IndunManager] Player does not have the required item to create a new dungeon, characterId: {character.Id}, zoneGroupId: {dungeonZone.ZoneGroupId}, item: {dungeonZone.ItemId}");
             character.SendErrorMessage(ErrorMessageType.EnterInstReqItem, dungeonZone.ItemId);
@@ -370,6 +373,15 @@ public class IndunManager(ITickManager tickManager, IWorldManager worldManager, 
         // Check requirements such as level, item, etc
         if (!VerifyDungeonEnterRequirements(dungeonZone, character, team))
         {
+            return false;
+        }
+
+        // Consume the entry item exactly once, now that a new instance is really being created.
+        if (dungeonZone is { ItemId: > 0 } &&
+            !PortalManager.CheckItemAndRemove(character, dungeonZone.ItemId, 1))
+        {
+            Logger.Info($"[IndunManager] Required item disappeared before creation, characterId: {character.Id}, zoneGroupId: {dungeonZone.ZoneGroupId}, item: {dungeonZone.ItemId}");
+            character.SendErrorMessage(ErrorMessageType.EnterInstReqItem, dungeonZone.ItemId);
             return false;
         }
 
