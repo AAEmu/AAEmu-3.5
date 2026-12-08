@@ -501,6 +501,29 @@ public class AchievementManager : Singleton<AchievementManager>
         return moved;
     }
 
+    /// <summary>
+    /// Reports honor gained in a conflict zone. Only the zone-conflict records (<c>value1 = 0</c>)
+    /// match; a record may name a zone group in <c>value2</c> (0 = any zone).
+    /// </summary>
+    public int ReportHonorGained(Character character, int amount, uint zoneGroupId, bool sendPackets = true)
+    {
+        if (character == null || amount <= 0)
+            return 0;
+
+        var moved = 0;
+        foreach (var record in AchievementGameData.Instance.GetRecordsOfKind(CharRecordKind.GetHonorPoint))
+        {
+            if (record.Value1 != 0)
+                continue;
+            if (record.Value2 != 0 && record.Value2 != (int)zoneGroupId)
+                continue;
+
+            moved += Report(character, record.Id, character.Records.Get(record.Id) + amount, sendPackets);
+        }
+
+        return moved;
+    }
+
     /// <summary>Reports a completed specialty (trade pack) sale.</summary>
     public int ReportSpecialtySold(Character character, uint packItemId, uint destinationNpcId,
         bool sendPackets = true)

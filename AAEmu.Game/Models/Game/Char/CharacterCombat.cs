@@ -290,6 +290,7 @@ public partial class Character
             if (killerHonor > 0)
             {
                 killer.ChangeGamePoints(GamePointKind.Honor, killerHonor);
+                AchievementManager.Instance.ReportHonorGained(killer, killerHonor, victimZone?.GroupId ?? 0);
                 killer.HonorGainedInCombat += (uint)killerHonor;
                 Logger.Debug($"PvP Kill: {killer.Name} killed {Name} in {zoneState} zone — {killerHonor} honor (killer share)");
             }
@@ -300,6 +301,7 @@ public partial class Character
                 foreach (var assistant in onlineAssists)
                 {
                     assistant.ChangeGamePoints(GamePointKind.Honor, assistHonor);
+                    AchievementManager.Instance.ReportHonorGained(assistant, assistHonor, victimZone?.GroupId ?? 0);
                     assistant.HonorGainedInCombat += (uint)assistHonor;
                     Logger.Debug($"PvP Assist: {assistant.Name} assisted {killer.Name} killing {Name} — {assistHonor} honor");
                     assistant.BroadcastPacket(new SCUnitPvPPointsChangedPacket(assistant.ObjId, 0, (int)assistant.HonorGainedInCombat), true);
@@ -312,6 +314,7 @@ public partial class Character
             if (honor > 0)
             {
                 killer.ChangeGamePoints(GamePointKind.Honor, honor);
+                AchievementManager.Instance.ReportHonorGained(killer, honor, victimZone?.GroupId ?? 0);
                 killer.HonorGainedInCombat += (uint)honor;
                 Logger.Debug($"PvP Solo Kill: {killer.Name} killed {Name} in {zoneState} zone — {honor} honor");
             }
