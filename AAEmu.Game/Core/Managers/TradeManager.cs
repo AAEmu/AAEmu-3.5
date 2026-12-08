@@ -1,13 +1,25 @@
-﻿using AAEmu.Commons.Utils;
+﻿using System.Numerics;
+
+using AAEmu.Commons.Utils;
 using AAEmu.Game.Core.Managers.Id;
 using AAEmu.Game.Core.Managers.World;
 using AAEmu.Game.Core.Packets.G2C;
+using AAEmu.Game.Models.Game;
 using AAEmu.Game.Models.Game.Char;
 using AAEmu.Game.Models.Game.Items;
 using AAEmu.Game.Models.Game.Items.Actions;
 using NLog;
 
 namespace AAEmu.Game.Core.Managers;
+
+/// <summary>
+/// One item offered in a trade together with the number of units actually offered.
+/// </summary>
+public class TradeOffer
+{
+    public Item Item { get; init; }
+    public int Amount { get; init; }
+}
 
 public class TradeTemplate
 {
@@ -18,8 +30,8 @@ public class TradeTemplate
     public bool LockTarget { get; set; }
     public bool OkOwner { get; set; }
     public bool OkTarget { get; set; }
-    public List<Item> OwnerItems { get; set; }
-    public List<Item> TargetItems { get; set; }
+    public List<TradeOffer> OwnerItems { get; set; }
+    public List<TradeOffer> TargetItems { get; set; }
     public int OwnerMoneyPutup { get; set; }
     public int TargetMoneyPutup { get; set; }
 }
@@ -28,6 +40,13 @@ public class TradeManager(ITradeIdManager tradeIdManager, IWorldManager worldMan
 {
     private static Logger Logger { get; } = LogManager.GetCurrentClassLogger();
     private readonly Dictionary<uint, TradeTemplate> _trades = [];
+
+    /// <summary>
+    /// Maximum distance between the two trade partners before the trade is cancelled.
+    /// </summary>
+    private const float TradeRange = 10f;
+
+    private bool _distanceCheckSubscribed;
 
     private uint GetTradeId(uint objId)
     {
@@ -95,6 +114,7 @@ public class TradeManager(ITradeIdManager tradeIdManager, IWorldManager worldMan
 
         };
         _trades.Add(nextId, template);
+        EnsureDistanceCheck();
 
         Logger.Info("Trade Id:{4} started between {0}({1}) - {2}({3}).", owner.Name, owner.ObjId, target.Name, target.ObjId, nextId);
         owner.SendPacket(new SCTradeStartedPacket(target.ObjId));
@@ -115,43 +135,134 @@ public class TradeManager(ITradeIdManager tradeIdManager, IWorldManager worldMan
         var target = worldManager.GetCharacterByObjId(_trades[tradeId].TargetObjId);
         _trades.Remove(tradeId);
 
-        Logger.Info("Trade Id:{4} between {0}({1}) - {2}({3}) is canceled.", owner.Name, owner.ObjId, target.Name, target.ObjId, tradeId);
-        var causedByMe = owner.ObjId.Equals(objId);
-        owner.SendPacket(new SCTradeCanceledPacket(reason, causedByMe));
-        target.SendPacket(new SCTradeCanceledPacket(reason, !causedByMe));
+        Logger.Info("Trade Id:{4} between {0}({1}) - {2}({3}) is canceled.",
+            owner?.Name ?? "?", owner?.ObjId ?? 0, target?.Name ?? "?", target?.ObjId ?? 0, tradeId);
+        var causedByMe = owner?.ObjId.Equals(objId) ?? false;
+        owner?.SendPacket(new SCTradeCanceledPacket(reason, causedByMe));
+        target?.SendPacket(new SCTradeCanceledPacket(reason, !causedByMe));
+    }
+
+    /// <summary>
+    /// Starts the one-second proximity/death check the first time a trade begins.
+    /// </summary>
+    private void EnsureDistanceCheck()
+    {
+        if (_distanceCheckSubscribed)
+            return;
+        _distanceCheckSubscribed = true;
+        TickManager.Instance.OnTick.Subscribe(CheckTradeValidity, TimeSpan.FromSeconds(1));
+    }
+
+    /// <summary>
+    /// Cancels trades whose partners went offline, died, changed instance or moved apart.
+    /// </summary>
+    private void CheckTradeValidity(TimeSpan delta)
+    {
+        if (_trades.Count == 0)
+            return;
+
+        foreach (var (tradeId, trade) in _trades.ToArray())
+        {
+            var owner = worldManager.GetCharacterByObjId(trade.OwnerObjId);
+            var target = worldManager.GetCharacterByObjId(trade.TargetObjId);
+            if (owner == null || target == null || owner.IsDead || target.IsDead)
+            {
+                CancelTrade(owner?.ObjId ?? trade.OwnerObjId, 0, tradeId);
+                continue;
+            }
+
+            if (owner.Transform.InstanceId != target.Transform.InstanceId ||
+                Vector3.Distance(owner.Transform.World.Position, target.Transform.World.Position) > TradeRange)
+            {
+                Logger.Info("Trade Id:{0} canceled, partners are too far apart or in different instances.", tradeId);
+                CancelTrade(owner.ObjId, 0, tradeId);
+            }
+        }
     }
 
     public void AddItem(Character character, SlotType slotType, byte slot, int amount)
     {
         var tradeId = GetTradeId(character.ObjId);
-        var item = character.Inventory.GetItem(slotType, slot);
-        if (tradeId != 0 && item.Count >= amount)
-        {
-            var isOwnerWhoAdd = _trades[tradeId].OwnerObjId.Equals(character.ObjId);
-            var owner = worldManager.GetCharacterByObjId(_trades[tradeId].OwnerObjId);
-            var target = worldManager.GetCharacterByObjId(_trades[tradeId].TargetObjId);
-            if (isOwnerWhoAdd)
-            {
-                Logger.Info("Trade Id:{0} {1}({2}) added item ({3}-{4}) Amount: {5}.", tradeId, owner.Name, owner.ObjId, slotType, slot, amount);
-                _trades[tradeId].OwnerItems.Add(item);
-                owner.SendPacket(new SCTradeItemPutupPacket(slotType, slot, amount));
-                target.SendPacket(new SCOtherTradeItemPutupPacket(item));
-            }
-            else
-            {
-                Logger.Info("Trade Id:{0} {1}({2}) added item ({3}-{4}) Amount: {5}.", tradeId, target.Name, target.ObjId, slotType, slot, amount);
-                _trades[tradeId].TargetItems.Add(item);
-                owner.SendPacket(new SCOtherTradeItemPutupPacket(item));
-                target.SendPacket(new SCTradeItemPutupPacket(slotType, slot, amount));
-            }
+        if (tradeId == 0)
+            return;
 
-            // If trade was Locked, unlock both
-            UnlockTrade(owner, target, tradeId);
+        var item = character.Inventory.GetItem(slotType, slot);
+        if (item == null)
+        {
+            CancelTrade(character.ObjId, 0, tradeId);
+            return;
+        }
+
+        // A bag right-click sends 0 for "the whole stack"; a drag sends the picked amount.
+        var offeredAmount = amount == 0 ? item.Count : amount;
+
+        if (slotType != SlotType.Inventory || item.ItemFlags.HasFlag(ItemFlag.SoulBound))
+        {
+            if (item.ItemFlags.HasFlag(ItemFlag.SoulBound))
+                character.SendErrorMessage(ErrorMessageType.TradeSoulBoundItem);
+            CancelTrade(character.ObjId, 0, tradeId);
+            return;
+        }
+
+        if (offeredAmount <= 0 || offeredAmount > item.Count)
+        {
+            CancelTrade(character.ObjId, 0, tradeId);
+            return;
+        }
+
+        var isOwnerWhoAdd = _trades[tradeId].OwnerObjId.Equals(character.ObjId);
+        var owner = worldManager.GetCharacterByObjId(_trades[tradeId].OwnerObjId);
+        var target = worldManager.GetCharacterByObjId(_trades[tradeId].TargetObjId);
+        if (owner == null || target == null)
+        {
+            CancelTrade(character.ObjId, 0, tradeId);
+            return;
+        }
+
+        var offer = new TradeOffer { Item = item, Amount = offeredAmount };
+        if (isOwnerWhoAdd)
+        {
+            Logger.Info("Trade Id:{0} {1}({2}) added item ({3}-{4}) Amount: {5}.", tradeId, owner.Name, owner.ObjId, slotType, slot, offeredAmount);
+            _trades[tradeId].OwnerItems.Add(offer);
+            owner.SendPacket(new SCTradeItemPutupPacket(slotType, slot, offeredAmount));
+            target.SendPacket(new SCOtherTradeItemPutupPacket(ShownItem(item, offeredAmount)));
         }
         else
         {
-            CancelTrade(character.ObjId, 0, tradeId); // TODO - Reason
+            Logger.Info("Trade Id:{0} {1}({2}) added item ({3}-{4}) Amount: {5}.", tradeId, target.Name, target.ObjId, slotType, slot, offeredAmount);
+            _trades[tradeId].TargetItems.Add(offer);
+            owner.SendPacket(new SCOtherTradeItemPutupPacket(ShownItem(item, offeredAmount)));
+            target.SendPacket(new SCTradeItemPutupPacket(slotType, slot, offeredAmount));
         }
+
+        // If trade was Locked, unlock both
+        UnlockTrade(owner, target, tradeId);
+    }
+
+    /// <summary>
+    /// Builds the item the other partner sees for a (possibly partial) offer, so the UI shows
+    /// the offered quantity instead of the whole stack.
+    /// </summary>
+    private static Item ShownItem(Item item, int amount)
+    {
+        if (amount == item.Count)
+            return item;
+
+        return new Item(item.WorldId, item.Id, item.Template, amount)
+        {
+            Grade = item.Grade,
+            ItemFlags = item.ItemFlags,
+            CreateTime = item.CreateTime,
+            LifespanMins = item.LifespanMins,
+            MadeUnitId = item.MadeUnitId,
+            UnpackTime = item.UnpackTime,
+            UnsecureTime = item.UnsecureTime,
+            ChargeUseSkillTime = item.ChargeUseSkillTime,
+            ExpirationTime = item.ExpirationTime,
+            DetailType = item.DetailType,
+            Slot = item.Slot,
+            SlotType = item.SlotType
+        };
     }
 
     public void AddMoney(Character character, int moneyAmount)
@@ -195,20 +306,33 @@ public class TradeManager(ITradeIdManager tradeIdManager, IWorldManager worldMan
             var isOwnerWhoAdd = _trades[tradeId].OwnerObjId.Equals(character.ObjId);
             var owner = worldManager.GetCharacterByObjId(_trades[tradeId].OwnerObjId);
             var target = worldManager.GetCharacterByObjId(_trades[tradeId].TargetObjId);
+            if (owner == null || target == null)
+            {
+                CancelTrade(character.ObjId, 0, tradeId);
+                return;
+            }
+
+            var offers = isOwnerWhoAdd ? _trades[tradeId].OwnerItems : _trades[tradeId].TargetItems;
+            var offer = offers.FirstOrDefault(o => ReferenceEquals(o.Item, item));
+            if (offer == null)
+            {
+                // Not currently offered (already taken down): keep the trade consistent.
+                CancelTrade(character.ObjId, 0, tradeId);
+                return;
+            }
+
+            offers.Remove(offer);
+            var shown = ShownItem(item, offer.Amount);
             if (isOwnerWhoAdd)
             {
-                Logger.Info("Trade Id:{0} {1}({2}) tookdown item ({3}-{4}).", tradeId, owner.Name, owner.ObjId, slotType, slot);
-                if (_trades[tradeId].OwnerItems.Count <= 1) _trades[tradeId].OwnerItems.Clear();
-                else _trades[tradeId].OwnerItems.Remove(item);
+                Logger.Info("Trade Id:{0} {1}({2}) tookdown item ({3}-{4}) Amount: {5}.", tradeId, owner.Name, owner.ObjId, slotType, slot, offer.Amount);
                 owner.SendPacket(new SCTradeItemTookdownPacket(slotType, slot));
-                target.SendPacket(new SCOtherTradeItemTookdownPacket(item));
+                target.SendPacket(new SCOtherTradeItemTookdownPacket(shown));
             }
             else
             {
-                Logger.Info("Trade Id:{0} {1}({2}) tookdown item ({3}-{4}).", tradeId, target.Name, target.ObjId, slotType, slot);
-                if (_trades[tradeId].TargetItems.Count <= 1) _trades[tradeId].TargetItems.Clear();
-                else _trades[tradeId].TargetItems.Remove(item);
-                owner.SendPacket(new SCOtherTradeItemTookdownPacket(item));
+                Logger.Info("Trade Id:{0} {1}({2}) tookdown item ({3}-{4}) Amount: {5}.", tradeId, target.Name, target.ObjId, slotType, slot, offer.Amount);
+                owner.SendPacket(new SCOtherTradeItemTookdownPacket(shown));
                 target.SendPacket(new SCTradeItemTookdownPacket(slotType, slot));
             }
 
@@ -325,6 +449,15 @@ public class TradeManager(ITradeIdManager tradeIdManager, IWorldManager worldMan
             return;
         }
 
+        // Preflight every offer before any money or item moves: the source stacks must still
+        // exist in the giver's bag with at least the offered amount.
+        if (!ValidateOffers(tradeInfo.OwnerItems) || !ValidateOffers(tradeInfo.TargetItems))
+        {
+            CancelTrade(owner.ObjId, 0, tradeId);
+            Logger.Error($"Trade Id:{tradeId} aborted, an offered item disappeared or shrank before the trade completed.");
+            return;
+        }
+
         var hasErrors = 0;
         var tasksOwner = new List<ItemTask>();
         var tasksTarget = new List<ItemTask>();
@@ -348,36 +481,16 @@ public class TradeManager(ITradeIdManager tradeIdManager, IWorldManager worldMan
         }
 
         // Handle Items from Owner
-        if (tradeInfo.OwnerItems.Count > 0)
+        foreach (var offer in tradeInfo.OwnerItems)
         {
-            foreach (var item in tradeInfo.OwnerItems)
-            {
-                if (target.Inventory.Bag.AddOrMoveExistingItem(ItemTaskType.Invalid, item))
-                {
-                    tasksOwner.Add(new ItemRemove(item));
-                    tasksTarget.Add(new ItemAdd(item));
-                }
-                else
-                {
-                    hasErrors++;
-                }
-            }
+            if (MoveOfferToBag(target, offer, tasksOwner, tasksTarget) != 0)
+                hasErrors++;
         }
         // Handle Items from Target
-        if (tradeInfo.TargetItems.Count > 0)
+        foreach (var offer in tradeInfo.TargetItems)
         {
-            foreach (var item in tradeInfo.TargetItems)
-            {
-                if (owner.Inventory.Bag.AddOrMoveExistingItem(ItemTaskType.Invalid, item))
-                {
-                    tasksTarget.Add(new ItemRemove(item));
-                    tasksOwner.Add(new ItemAdd(item));
-                }
-                else
-                {
-                    hasErrors++;
-                }
-            }
+            if (MoveOfferToBag(owner, offer, tasksTarget, tasksOwner) != 0)
+                hasErrors++;
         }
 
         // Trade complete, remove ID and send item task packets
@@ -389,5 +502,84 @@ public class TradeManager(ITradeIdManager tradeIdManager, IWorldManager worldMan
         {
             Logger.Error($"{hasErrors}item(s) could not be trade for tradeId: {tradeId} between {owner.Name} ({owner.Id}) and {target.Name} ({target.Id}), possible exploit or modified client!");
         }
+    }
+
+    /// <summary>
+    /// Checks that every offered stack still exists in the giver's bag with the offered amount.
+    /// </summary>
+    private static bool ValidateOffers(IEnumerable<TradeOffer> offers)
+    {
+        foreach (var offer in offers)
+        {
+            var item = offer.Item;
+            if (item?.HoldingContainer == null ||
+                item.HoldingContainer.ContainerType != SlotType.Inventory ||
+                offer.Amount <= 0 ||
+                item.Count < offer.Amount)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Moves one (possibly partial) offer from the giver's bag to the receiver's bag.
+    /// </summary>
+    /// <returns>0 on success, -1 when the move failed.</returns>
+    private static int MoveOfferToBag(Character receiver, TradeOffer offer,
+        List<ItemTask> giverTasks, List<ItemTask> receiverTasks)
+    {
+        var item = offer.Item;
+        if (item?.HoldingContainer == null || offer.Amount <= 0 || item.Count < offer.Amount)
+            return -1;
+
+        if (offer.Amount == item.Count)
+        {
+            if (!receiver.Inventory.Bag.AddOrMoveExistingItem(ItemTaskType.Trade, item))
+                return -1;
+            giverTasks.Add(new ItemRemove(item));
+            receiverTasks.Add(new ItemAdd(item));
+            return 0;
+        }
+
+        var split = ItemManager.Instance.Create(item.TemplateId, offer.Amount, item.Grade);
+        if (split == null)
+        {
+            Logger.Error($"Trade split failed for item template {item.TemplateId} x{offer.Amount}.");
+            return -1;
+        }
+
+        split.ItemFlags = item.ItemFlags;
+        split.CreateTime = item.CreateTime;
+        split.LifespanMins = item.LifespanMins;
+        split.MadeUnitId = item.MadeUnitId;
+        split.UnpackTime = item.UnpackTime;
+        split.UnsecureTime = item.UnsecureTime;
+        split.ChargeUseSkillTime = item.ChargeUseSkillTime;
+        split.ExpirationTime = item.ExpirationTime;
+        split.DetailType = item.DetailType;
+
+        if (!receiver.Inventory.Bag.AddOrMoveExistingItem(ItemTaskType.Trade, split))
+        {
+            ItemManager.Instance.ReleaseId(split.Id);
+            return -1;
+        }
+
+        var sourceContainer = item.HoldingContainer;
+        item.Count -= offer.Amount;
+        if (item.Count <= 0)
+        {
+            sourceContainer.RemoveItem(ItemTaskType.Trade, item, true);
+            giverTasks.Add(new ItemRemove(item));
+        }
+        else
+        {
+            giverTasks.Add(new ItemCountUpdate(item, -offer.Amount));
+        }
+
+        receiverTasks.Add(new ItemAdd(split));
+        return 0;
     }
 }

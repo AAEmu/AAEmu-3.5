@@ -60,6 +60,9 @@ public partial class Character
 
     public override void DoDie(BaseUnit killer, KillReason killReason)
     {
+        // A dead character cannot keep trading.
+        TradeManager.Instance.CancelTrade(ObjId, 0);
+
         lock (_resurrectionLock)
         {
             _deathInProgress = true;
