@@ -529,6 +529,7 @@ Hero-ranking требуют восстановления раскладки по
 | Продюсеры смертей (PvP/PvE), wanted-убийств, ремонта и постройки дома | `feat(achievements): track deaths, wanted kills, repairs and housing` |
 | Продюсеры продажи specialty-паков и эмоций NPC | `feat(achievements): track specialty sales and NPC emotions` |
 | Продюсер очков чести в конфликтных зонах | `feat(achievements): credit zone-conflict honor gains` |
+| Dominion: персистентность территорий, налог, `/dominion` | `feat(dominion): persist territory ownership and wire tax changes` |
 | GM-почта с вложениями `/mail` | `feat(commands): add admin mail with attachments` |
 | WebAPI `GET /online` | `feat(webapi): expose the online list at /online` |
 | Кости лута: побеждает наибольший бросок | `fix(loot): award the loot dice to the highest roll` |
