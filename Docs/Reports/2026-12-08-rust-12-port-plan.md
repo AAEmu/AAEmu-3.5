@@ -527,3 +527,35 @@ Hero-ranking требуют восстановления раскладки по
 Следующие шаги: рантайм полосы событий (`account_schedule_items`, тик, клейм),
 затем остальные продюсеры достижений (золото, квесты, предметы, крафт) и
 ранги (Фаза 2–3).
+
+---
+
+## 13. Спавн NPC (по мотивам ArcheageZones)
+
+Архитектура уже портирована: `SpawnManager`, `ClientNpcSpawnerLoader`,
+`NpcSpawner` с окнами, шаблоны `npc_spawners`/`npc_spawner_npcs`, зональный
+`ZoneNpcSpawnOrchestrator`. Переписывать с нуля не нужно.
+
+Выполнено:
+
+| Шаг | Коммит |
+|---|---|
+| Фиксированная модель населения `maxPopulation` + `destroyTime` | `fix(spawn): use the authored population model and destroy window` |
+| Полный набор групп из 10.x (382/1568 вместо 158/571) | `data(spawn): restore the full NPC group set from the 10.x game database` |
+| Патчер серверных таблиц + стартовый патч групп | `feat(spawn): apply server-table startup patches from SQL`, `data(spawn): ship the complete 10.x NPC group set as a startup patch` |
+
+Осталось (P1–P3):
+
+1. Групповой спавн: формации (`formation_offset_*`), лидер/`is_move_leader`,
+   `formation_tension`, шаринг агро по `aggro_rule_id`, респавн группы по
+   `enable_respawn`; сейчас `SpawnNpcGroup` просто вызывает `SpawnNpc`.
+2. `save_indun`: персистентность состояния данжевых спавнеров.
+3. `test_radius_npc`: переразброс точек внутри area-плейсмента.
+4. Spawn/despawn-эффекты (`npc_spawner_spawn_effects`) привязать к событию
+   спавна.
+5. Диагностика/сравнение наборов спавна по образцу `SpawnSetComparator`.
+
+Источник данных: `compact.server.table.sqlite3` (патчится из
+`SQL/patches/server/startup`); 10.x `game_decrypted.sqlite3` — источник
+полных групп и оракул для `.g`-геометрии. 10.x `npc_spawners.g` напрямую не
+использовать: ID/координаты 10.x не совпадают с 3.5.
