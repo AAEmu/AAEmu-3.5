@@ -519,7 +519,11 @@ Hero-ranking требуют восстановления раскладки по
 | Полный `SCWorldQueue` + пакеты scheduled events | `feat(packets): complete world queue and add scheduled event packets` |
 | Eligibility регрейда и `max_enchantable_grade` | `fix(skills): validate regrade eligibility and grade caps` |
 | Частичные стеки в трейде + отмена по смерти/дистанции | `fix(trade): honor partial stacks and cancel invalid trades` |
+| Ядро достижений: таблицы, правила, состояние, evaluator, снапшот при входе | `feat(achievements): add record state, evaluator and world-entry snapshot` |
+| GM-команда `/achievement` (`/ach`) | `feat(commands): add achievement GM command` |
+| Переименование `ScheduleItem.ItemTemplateId` → `ScheduleId` | `refactor(schedule-items): rename the wire type field to schedule id` |
+| Продюсеры уровней способностей | `feat(achievements): report ability levels on ability experience changes` |
 
-Следующие шаги: `GM/WebAPI pack` (Фаза 0), затем ядро достижений
-(`character_records`/`character_achievements`, evaluator, снапшот при входе,
-продюсеры level/ability/quest/item) — Фаза 1.
+Следующие шаги: рантайм полосы событий (`account_schedule_items`, тик, клейм),
+затем остальные продюсеры достижений (золото, квесты, предметы, крафт) и
+ранги (Фаза 2–3).
