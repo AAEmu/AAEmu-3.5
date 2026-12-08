@@ -179,7 +179,7 @@ Hero-ranking требуют восстановления раскладки по
 | Dungeon rules & mentoring | Лимиты эпохи, возвратные забеги, mentor/mentee, парные сундуки, Gilda | нет | `instances/mentoring.rs`, `dungeon.rs` | **S–M** |
 | Arenas & battlefields | Next Room, forfeit при опустевшей команде, корректное распределение очков и ranking-выплаты | раунды/матчмейкинг и Next Room работают; forfeit по `time_unearned_win` сделан; ranking-выплаты — нет | `instances/instant_game.rs` (2,4 тыс.) | **S–M** (сверка) |
 | World bosses | Приёмы: egg-driven spawn, наследование агро, sea-range visibility | нет | `instances/encounters/{red_dragon,kraken}`, npcs | **S** каждый (контент 3.5 отдельно) |
-| Rifts / seasonal events | Планировщик волн/целей + баннеры | нет; **провод `SCScheduledEventStarted/Ended` подтверждён** | `npcs/schedule_events.rs`, doodad-скрипты | **M–L** |
+| Rifts / seasonal events | Планировщик волн/целей + баннеры | баннеры `SCScheduledEventStarted/Ended` по allow-list `game_schedules` сделаны; волны/цели — нет | `npcs/schedule_events.rs`, doodad-скрипты | **M–L** |
 | TowerDef (не в документе, но в Rust) | Runtime 99 сценариев, волны, цели, награды | только пакеты | `instances/tower_def.rs` (1,8 тыс.) | **M** |
 
 ### 4.3 Бой, скиллы, баффы, смерть
@@ -558,6 +558,7 @@ Hero-ranking требуют восстановления раскладки по
 | Арены: `UnearnedWin` при опустевшей команде | `feat(arenas): finish a match with an unearned win when a corps empties` |
 | AI: ограничения призыва на помощь по `aggro_link_*` | `fix(ai): honor the aggro-link attacker restrictions` |
 | Публичный транспорт: посадка/высадка пассажиров | `feat(transfers): implement public transport boarding` |
+| События: баннеры allow-list `game_schedules` | `feat(events): announce allow-listed scheduled events` |
 | GM-почта с вложениями `/mail` | `feat(commands): add admin mail with attachments` |
 | WebAPI `GET /online` | `feat(webapi): expose the online list at /online` |
 | Кости лута: побеждает наибольший бросок | `fix(loot): award the loot dice to the highest roll` |
