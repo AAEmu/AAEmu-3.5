@@ -252,6 +252,10 @@ public partial class QuestManager
     {
         owner.Events?.OnLevelUp(owner, new OnLevelUpArgs());
 
+        // Level and ability-level achievements are read straight off character state.
+        if (owner is Character levelCharacter)
+            AchievementManager.Instance.ReportCharacterProgress(levelCharacter);
+
         // Added for quest In the Footsteps of Gods and Heroes ( 5967 ), get all abilities (classes) to 50
         owner.Events?.OnAbilityLevelUp(owner, new OnAbilityLevelUpArgs());
 

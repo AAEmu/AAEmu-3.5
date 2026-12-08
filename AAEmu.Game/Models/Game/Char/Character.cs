@@ -1402,6 +1402,7 @@ public partial class Character : Unit, ICharacter
 
     public Character(UnitCustomModelParams modelParams)
     {
+        InitializeAchievementState();
         SkillActiveTypes = new CharacterSkillActiveTypes(this);
         _options = [];
         _hostilePlayers = new ConcurrentDictionary<uint, DateTime>();
@@ -2618,6 +2619,8 @@ public partial class Character : Unit, ICharacter
             Quests.CheckDailyResetAtLogin();
             Mates = new CharacterMates(this);
             Mates.Load(connection);
+            Records.Load(connection);
+            Achievements.Load(connection);
 
             LoadActionSlots(connection);
         }
@@ -2819,6 +2822,8 @@ public partial class Character : Unit, ICharacter
             if (completion.HasValue)
                 quests.Save(connection, transaction, completion.Value);
             Mates?.Save(connection, transaction);
+            Records?.Save(connection, transaction);
+            Achievements?.Save(connection, transaction);
 
             if (savingContribution)
                 ExecuteContributionSavepoint(connection, transaction, "RELEASE SAVEPOINT character_contribution");

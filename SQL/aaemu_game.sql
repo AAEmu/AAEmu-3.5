@@ -485,6 +485,21 @@ CREATE TABLE IF NOT EXISTS `character_heir_skills` (
   PRIMARY KEY (`owner`,`heir_group_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8 COMMENT='Selected Heir skills';
 
+CREATE TABLE IF NOT EXISTS `character_records` (
+  `owner`     int unsigned NOT NULL COMMENT 'Character whose record this is',
+  `record_id` int unsigned NOT NULL COMMENT 'CharRecords.Id from game data',
+  `value`     bigint NOT NULL DEFAULT 0 COMMENT 'Highest value the engine reported for this record',
+  PRIMARY KEY (`owner`, `record_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='Per-character achievement record values';
+
+CREATE TABLE IF NOT EXISTS `character_achievements` (
+  `owner`          int unsigned NOT NULL COMMENT 'Character whose progress this is',
+  `achievement_id` int unsigned NOT NULL COMMENT 'Achievements.Id from game data',
+  `amount`         int NOT NULL DEFAULT 0 COMMENT 'How far the character has got',
+  `completed_at`   datetime DEFAULT NULL COMMENT 'When it was earned; NULL while in progress',
+  PRIMARY KEY (`owner`, `achievement_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='Per-character achievement progress';
+
 
 CREATE TABLE IF NOT EXISTS `uccs` (
   `id` int NOT NULL AUTO_INCREMENT,

@@ -33,6 +33,10 @@ public class CSNotifyInGamePacket() : GamePacket(CSOffsets.CSNotifyInGamePacket,
 
         Connection.ActiveChar.UpdateGearBonuses(null, null);
 
+        // Achievements are pushed, never requested: resolve the state the engine can prove on its
+        // own, re-evaluate everything, then send the list the client opens its window from.
+        AchievementManager.Instance.OnEnterWorld(Connection.ActiveChar);
+
         Logger.Info($"NotifyInGame: {Connection.ActiveChar?.Name} ({Connection.ActiveChar?.Id})");
     }
 }
