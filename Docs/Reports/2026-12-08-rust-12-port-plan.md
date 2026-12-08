@@ -528,6 +528,8 @@ Hero-ranking требуют восстановления раскладки по
 | Продюсеры крафта, предметов, аукциона, дуэлей, вступления в группы, living points | `feat(achievements): track crafting, items, auction, duels and enrollment` |
 | Кости лута: побеждает наибольший бросок | `fix(loot): award the loot dice to the highest roll` |
 | Аукцион: сортировка «истекает» по `EndTime` | `fix(auction): sort the expiry view by the actual expiry time` |
+| Полоса событий: `account_schedule_items`, тик, клейм, HUD | `feat(schedule-items): add the account event timer runtime` |
+| Тесты правил полосы событий | `test(schedule-items): cover the term, claim and reset rules` |
 
 Следующие шаги: рантайм полосы событий (`account_schedule_items`, тик, клейм),
 затем остальные продюсеры достижений (золото, квесты, предметы, крафт) и
