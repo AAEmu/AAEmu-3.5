@@ -15,6 +15,9 @@ public class SCUnitMovementsPacket((uint id, MoveType type)[] movements)
         foreach (var (id, type) in movements)
         {
             stream.WriteBc(id);
+            // Each entry carries the move-type discriminator before the movement body, same
+            // as SCOneUnitMovementPacket.
+            stream.Write((byte)type.Type);
             stream.Write(type);
         }
 
