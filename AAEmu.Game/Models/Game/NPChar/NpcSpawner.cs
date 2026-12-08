@@ -11,6 +11,7 @@ using AAEmu.Game.Models.Game.Items.Containers;
 using AAEmu.Game.Models.Game.Skills.Effects;
 using AAEmu.Game.Models.Game.Units;
 using AAEmu.Game.Models.Game.World;
+using AAEmu.Game.Models.Game.World.Transform;
 using AAEmu.Game.Models.Tasks.World;
 using AAEmu.Game.Services;
 
@@ -104,12 +105,107 @@ public class NpcSpawner : Spawner<Npc>
     /// <summary>ArcheageZones population: no player-radius spawn/despawn in <see cref="Update"/>.</summary>
     public bool ZonePopulationManaged { get; set; }
 
+    /// <summary>Authored placement this spawner was created from, when it came from the client <c>.g</c>.</summary>
+    public NpcSpawnerPlacement Placement { get; set; }
+
+    /// <summary>World offset of the placement's zone-local coordinates (origin cell * cell size).</summary>
+    public float PlacementOriginX { get; set; }
+    public float PlacementOriginY { get; set; }
+
     public NpcSpawnerTemplate Template { get; set; }
     public List<NpcSpawnerNpc> SpawnableNpcs { get; set; } = []; // List of NPCs that can be spawned
     public ConcurrentDictionary<uint, List<Npc>> SpawnedNpcs { get; set; } = new(); // <SpawnerId, List of spawned NPCs>
     private readonly DateTime _lastSpawnTime = DateTime.MinValue;
     private readonly Dictionary<int, SpawnerPlayerCountCache> _playerCountCache = new();
     private readonly Dictionary<int, SpawnerPlayerInRadiusCache> _playerInRadiusCache = new();
+
+    /// <summary>
+    /// Chooses the spawn point of one announcement. Area placements with a positive
+    /// <c>test_radius_npc</c> re-draw the point while one of the placement's own NPCs stands
+    /// inside that radius (ArcheageZones <c>SpacedSpawnPoint</c>); everything else keeps the
+    /// authored placement point.
+    /// </summary>
+    public WorldSpawnPosition PickSpawnPosition()
+    {
+        if (Placement == null || Template is not { TestRadiusNpc: > 0f })
+            return Position;
+
+        var isArea = Placement.AreaType == NpcSpawnAreaType.Area && Placement.Triangles.Count > 0;
+        var isMultiPoint = Placement.AreaType == NpcSpawnAreaType.Point && Placement.Points.Count > 1;
+        if (!isArea && !isMultiPoint)
+            return Position;
+
+        var radiusSquared = Template.TestRadiusNpc * Template.TestRadiusNpc;
+        for (var attempt = 0; attempt < 30; attempt++)
+        {
+            Vector3 local;
+            float yaw;
+            if (isArea)
+            {
+                local = PickTriangle(Placement.Triangles).RandomPoint();
+                yaw = Position.Yaw;
+            }
+            else
+            {
+                var point = Placement.Points[Random.Shared.Next(Placement.Points.Count)];
+                local = point.Position;
+                yaw = point.ZRot;
+            }
+
+            var x = local.X + PlacementOriginX;
+            var y = local.Y + PlacementOriginY;
+            if (HasLiveNpcWithin(x, y, radiusSquared))
+                continue;
+
+            return new WorldSpawnPosition
+            {
+                X = x,
+                Y = y,
+                Z = local.Z,
+                Yaw = yaw,
+                WorldId = Position.WorldId,
+                ZoneId = Position.ZoneId
+            };
+        }
+
+        return Position;
+    }
+
+    private bool HasLiveNpcWithin(float x, float y, float radiusSquared)
+    {
+        if (!SpawnedNpcs.TryGetValue(SpawnerId, out var list) || list.Count == 0)
+            return false;
+
+        lock (list)
+        {
+            foreach (var npc in list)
+            {
+                if (npc is not { IsDead: false })
+                    continue;
+
+                var dx = npc.Transform.World.Position.X - x;
+                var dy = npc.Transform.World.Position.Y - y;
+                if (dx * dx + dy * dy < radiusSquared)
+                    return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static SpawnAreaTriangle PickTriangle(IReadOnlyList<SpawnAreaTriangle> triangles)
+    {
+        var total = triangles.Sum(triangle => triangle.Rate > 0f ? triangle.Rate : 1f);
+        var roll = (float)Random.Shared.NextDouble() * total;
+        foreach (var triangle in triangles)
+        {
+            roll -= triangle.Rate > 0f ? triangle.Rate : 1f;
+            if (roll <= 0f)
+                return triangle;
+        }
+
+        return triangles[0];
+    }
 
     /// <summary>
     /// Initializes the list of SpawnableNpcs based on Template.Npcs.

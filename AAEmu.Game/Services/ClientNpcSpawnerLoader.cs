@@ -168,7 +168,10 @@ public static class ClientNpcSpawnerLoader
                     FollowPath = placement.Paths.Count > 0 ? placement.Paths[0].PathName : string.Empty,
                     PathPointNo = placement.Paths.Count > 0 ? placement.Paths[0].PointNo : 0,
                     PlacementSpawnLocal = new Vector3(local.X, local.Y, local.Z),
-                    PlacementAnchorLocal = new Vector3(anchorLocal.X, anchorLocal.Y, anchorLocal.Z)
+                    PlacementAnchorLocal = new Vector3(anchorLocal.X, anchorLocal.Y, anchorLocal.Z),
+                    Placement = placement,
+                    PlacementOriginX = originX,
+                    PlacementOriginY = originY
                 };
                 spawner.InitializeSpawnableNpcs(template);
                 spawner.NpcSpawnerIds.Add(placement.SpawnerType);

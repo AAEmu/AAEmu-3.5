@@ -93,7 +93,7 @@ public class NpcSpawnerNpc : Spawner<Npc>
     /// group members carry their slot in <c>npc_group_members.formation_offset_*</c>).
     /// </summary>
     private Npc SpawnOne(NpcSpawner npcSpawner, uint npcId, Vector3 formationOffset, uint ownerId = 0,
-        long groupSpawnToken = 0)
+        long groupSpawnToken = 0, WorldSpawnPosition basePosition = null)
     {
         var npc = NpcManager.Instance.Create(npcSpawner.ParentWorld, 0, npcId);
         if (npc == null)
@@ -108,7 +108,7 @@ public class NpcSpawnerNpc : Spawner<Npc>
 
         npc.RegisterNpcEvents();
 
-        var spawnPosition = BuildSpawnPosition(npcSpawner.Position, formationOffset);
+        var spawnPosition = BuildSpawnPosition(basePosition ?? npcSpawner.PickSpawnPosition(), formationOffset);
         Logger.Trace($"Spawn npc templateId {npcId} objId {npc.ObjId} from spawnerId {NpcSpawnerTemplateId} at Position: {spawnPosition}");
 
         var settleOnGround = false;
@@ -209,9 +209,6 @@ public class NpcSpawnerNpc : Spawner<Npc>
     /// </summary>
     private static WorldSpawnPosition BuildSpawnPosition(WorldSpawnPosition anchor, Vector3 offset)
     {
-        if (offset == Vector3.Zero)
-            return anchor;
-
         var cos = MathF.Cos(anchor.Yaw);
         var sin = MathF.Sin(anchor.Yaw);
         var position = anchor.Clone();
@@ -236,11 +233,13 @@ public class NpcSpawnerNpc : Spawner<Npc>
         }
 
         var groupSpawnToken = Interlocked.Increment(ref s_groupSpawnToken);
+        // The whole group shares one anchor point, so its formation stays together.
+        var basePosition = npcSpawner.PickSpawnPosition();
         var npcs = new List<Npc>(members.Count);
         foreach (var member in members.OrderBy(m => m.Id))
         {
             var offset = new Vector3(member.FormationOffsetX, member.FormationOffsetY, member.FormationOffsetZ);
-            var npc = SpawnOne(npcSpawner, (uint)member.NpcId, offset, ownerId, groupSpawnToken);
+            var npc = SpawnOne(npcSpawner, (uint)member.NpcId, offset, ownerId, groupSpawnToken, basePosition);
             if (npc == null)
             {
                 Logger.Warn($"Npc {member.NpcId} of group {groupId} from spawner Id {npcSpawner.Id} not exist at db.");
