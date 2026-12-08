@@ -1203,6 +1203,16 @@ public class Inventory
                 isBank ? (byte)Owner.NumBankSlots : Owner.NumInventorySlots
             )
         );
+
+        // Money was deducted above but the MoneyChange task was never sent, so the client
+        // kept showing the old balance until the next money packet.
+        if (tasks.Count > 0)
+        {
+            Owner.SendPacket(new SCItemTaskSuccessPacket(
+                isBank ? ItemTaskType.ExpandBank : ItemTaskType.ExpandBag,
+                tasks,
+                []));
+        }
     }
 
     /// <summary>
