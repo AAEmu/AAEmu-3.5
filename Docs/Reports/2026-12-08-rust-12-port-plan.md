@@ -214,7 +214,7 @@ Hero-ranking требуют восстановления раскладки по
 |---|---|---|---|---|
 | Ship spawn placement | Item cast + поиск свободной воды/суши | partial | `vehicles/*` | **M** |
 | Скорости/оснастка/пушки/сиденья | Калибровки и сокеты | оснастка: `CSChangeSlaveEquipment` — TODO-лог | `vehicles/*` | **M** |
-| Shipyard persistence | Персистентность стапелей и прогресса | менеджер есть, таблицы нет | `vehicles/*`, SQL `shipyards` | **S–M** |
+| Shipyard persistence | Персистентность стапелей и прогресса | **сделано**: таблица `shipyards`, восстановление в мир, шаг/действия/hp | `vehicles/*`, SQL `shipyards` | **S–M** |
 | Mates/pets | Сертификаты, injured/downed, HealPet, riding XP, expiry | partial | `vehicles/*` | **M** |
 | Public transfers boarding | `CSBoardingTransfer`, резерв мест | **сделано**: посадка/высадка по `tl`/`ap`, места из `attach_anims`, дистанция; резерв мест на модели — частично | `vehicles/*` | **S–M** |
 
@@ -559,6 +559,7 @@ Hero-ranking требуют восстановления раскладки по
 | AI: ограничения призыва на помощь по `aggro_link_*` | `fix(ai): honor the aggro-link attacker restrictions` |
 | Публичный транспорт: посадка/высадка пассажиров | `feat(transfers): implement public transport boarding` |
 | События: баннеры allow-list `game_schedules` | `feat(events): announce allow-listed scheduled events` |
+| Верфи: персистентность стапелей и прогресса | `feat(shipyards): persist placed shipyards and their build progress` |
 | GM-почта с вложениями `/mail` | `feat(commands): add admin mail with attachments` |
 | WebAPI `GET /online` | `feat(webapi): expose the online list at /online` |
 | Кости лута: побеждает наибольший бросок | `fix(loot): award the loot dice to the highest roll` |
