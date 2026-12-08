@@ -255,7 +255,7 @@ Hero-ranking требуют восстановления раскладки по
 | Пункт | Что берём | Наш C# | Rust | Оценка |
 |---|---|---|---|---|
 | Guild rename/sponsor/rank checks | Полный набор | rename/спонсор — нет | `social/expedition/*` | **M** |
-| Families | Титул, 8-местный лимит, offline removal | в целом работает | `social/family.rs` | **S** |
+| Families | Титул, 8-местный лимит, offline removal | **исправлено**: лимит 8, проверки приглашения, безопасные lookup'ы | `social/family.rs` | **S** |
 | Teams/friends/chat | Kick/leave/dismiss, area-invite, GM mute, каналы | partial, mute нет | `social/team/*`, `chat.rs` | **M** |
 | Duels | Countdown, shared allegiance pets/vehicles, 1 HP finish, draw | **сверено/дополнено**: обратный отсчёт, 1 HP, ничья уже были; добавлены валидация запроса/дистанции и фракция питомцев/транспорта | `social/duel.rs` | **S** (сверка) |
 | Crime/jury/trials | Jury selection, jail persistence, arrest notices, pirate return | каркас — заглушки | `social/trial/*`, `crime.rs` | **L** |
@@ -554,6 +554,7 @@ Hero-ranking требуют восстановления раскладки по
 | Дуэли: валидация запроса/дистанции, фракция питомцев | `fix(duels): validate requests and share the duel faction with pets` |
 | Порталы: кулдаун 10 с, эффект использования, локальный телепорт | `fix(portals): enforce the reuse cooldown and unfreeze local teleports` |
 | Осады: серверный недельный календарь фаз + `/siege` | `feat(sieges): add the weekly siege calendar and a /siege command` |
+| Семьи: лимит 8 и защита от устаревших lookup'ов | `fix(families): enforce the eight-member limit and guard stale lookups` |
 | GM-почта с вложениями `/mail` | `feat(commands): add admin mail with attachments` |
 | WebAPI `GET /online` | `feat(webapi): expose the online list at /online` |
 | Кости лута: побеждает наибольший бросок | `fix(loot): award the loot dice to the highest roll` |
