@@ -78,6 +78,38 @@ public class GradeEnchant : SpecialEffectAction
             // Invalid item
             return;
         }
+
+        // Regrade eligibility. The client checks these before sending the cast, but a modified
+        // client must not be able to bypass them: the template must be gradable, the scroll's
+        // required item level and item class must match, and the item must not already sit at
+        // its authored (or the global) maximum grade.
+        if (!item.Template.Gradable)
+        {
+            character.SendErrorMessage(ErrorMessageType.InvalidTarget);
+            return;
+        }
+
+        if (item.Template.LevelRequirement < value2)
+        {
+            character.SendErrorMessage(ErrorMessageType.LevelLowToUse);
+            return;
+        }
+
+        if (value3 != -1 && GetGradeEnchantKind(item.Template) != value3)
+        {
+            character.SendErrorMessage(ErrorMessageType.InvalidTarget);
+            return;
+        }
+
+        var maxEnchantableGrade = item.Template.MaxEnchantableGrade >= 0
+            ? item.Template.MaxEnchantableGrade
+            : ItemManager.MaxGradeId;
+        if (item.Grade >= maxEnchantableGrade)
+        {
+            character.SendErrorMessage(ErrorMessageType.GradeEnchantMax);
+            return;
+        }
+
         var initialGrade = item.Grade;
         var gradeTemplate = ItemManager.Instance.GetGradeTemplate(item.Grade);
 
@@ -261,6 +293,18 @@ public class GradeEnchant : SpecialEffectAction
 
         return cost;
     }
+
+    /// <summary>
+    /// Item class compared with the regrade scroll's <c>value3</c>:
+    /// 1 = weapon, 2 = armor, 24 = accessory, 0 = other.
+    /// </summary>
+    private static int GetGradeEnchantKind(ItemTemplate template) => template switch
+    {
+        WeaponTemplate => 1,
+        ArmorTemplate => 2,
+        AccessoryTemplate => 24,
+        _ => 0
+    };
 
     private static GradeTemplate GetNextGrade(GradeTemplate currentGrade, int gradeChange)
     {

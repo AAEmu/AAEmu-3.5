@@ -1146,6 +1146,7 @@ public class ItemManager(ISkillManager skillManager, IItemIdManager itemIdManage
                         template.AuctionCategoryB = reader.IsDBNull("auction_b_category_id") ? 0 : reader.GetInt32("auction_b_category_id");
                         template.AuctionCategoryC = reader.IsDBNull("auction_c_category_id") ? 0 : reader.GetInt32("auction_c_category_id");
                         template.LevelLimit = reader.GetInt32("level_limit");
+                template.MaxEnchantableGrade = reader.GetInt32("max_enchantable_grade", -1);
                         template.FixedGrade = reader.GetInt32("fixed_grade");
                         template.Disenchantable = reader.GetBoolean("disenchantable", true);
                         template.LivingPointPrice = reader.GetInt32("living_point_price");

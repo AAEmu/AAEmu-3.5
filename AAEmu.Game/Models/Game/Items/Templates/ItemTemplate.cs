@@ -35,6 +35,12 @@ public class ItemTemplate
     public int AuctionCategoryB { get; set; }
     public int AuctionCategoryC { get; set; }
     public int LevelLimit { get; set; }
+
+    /// <summary>
+    /// Highest item grade this template can be regraded to, or <c>-1</c> when the item data
+    /// does not define a per-item cap.
+    /// </summary>
+    public int MaxEnchantableGrade { get; set; } = -1;
     public int FixedGrade { get; set; }
     public bool Disenchantable { get; set; }
     public int LivingPointPrice { get; set; }
