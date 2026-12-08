@@ -10,8 +10,10 @@ using AAEmu.Game.Models.Game.Char;
 using AAEmu.Game.Models.Game.DoodadObj;
 using AAEmu.Game.Models.Game.DoodadObj.Static;
 using AAEmu.Game.Models.Game.Expeditions;
+using AAEmu.Game.Models.Game.Skills;
 using AAEmu.Game.Models.Game.Skills.Effects.SpecialEffects;
 using AAEmu.Game.Models.Game.Units;
+using AAEmu.Game.Models.Game.Units.Static;
 using MySql.Data.MySqlClient;
 
 namespace AAEmu.Game.Models.Game.Housing;
@@ -335,6 +337,19 @@ public sealed class House : Unit
             command.ExecuteNonQuery();
         }
 
+        using (var healthCommand = connection.CreateCommand())
+        {
+            healthCommand.Connection = connection;
+            healthCommand.Transaction = transaction;
+            healthCommand.CommandText =
+                "REPLACE INTO `housing_health` (`housing_id`,`hp`,`updated`) VALUES (@id,@hp,@updated)";
+            healthCommand.Parameters.AddWithValue("@id", Id);
+            healthCommand.Parameters.AddWithValue("@hp", Hp);
+            healthCommand.Parameters.AddWithValue("@updated", DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+            healthCommand.Prepare();
+            healthCommand.ExecuteNonQuery();
+        }
+
         IsDirty = false;
         return true;
     }
@@ -423,11 +438,18 @@ public sealed class House : Unit
         return stream;
     }
 
+    /// <summary>Damage makes the building dirty so its health row is written on the next save.</summary>
+    public override void ReduceCurrentHp(BaseUnit attacker, int value, KillReason killReason = KillReason.Damage,
+        DamageType? damageType = null)
+    {
+        base.ReduceCurrentHp(attacker, value, killReason, damageType);
+        IsDirty = true;
+    }
+
     public void OnDeath(object sender, EventArgs args)
     {
         Logger.Debug("House died ObjId:{0} - TemplateId:{1} - {2}", ObjId, TemplateId, Name);
-        HousingManager.Instance.RemoveDeadHouse(this);
-    }
+        HousingManager.Instance.RemoveDeadHouse(this);    }
 
     public override bool AllowedToInteract(Character player)
     {

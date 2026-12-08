@@ -141,6 +141,24 @@ public class HousingManager(
         Logger.Info("Loading Player Buildings ...");
         using (var connection = MySQL.CreateConnection())
         {
+            var savedHealth = new Dictionary<uint, int>();
+            try
+            {
+                using (var healthCommand = connection.CreateCommand())
+                {
+                    healthCommand.Connection = connection;
+                    healthCommand.CommandText = "SELECT housing_id, hp FROM housing_health";
+                    using var healthReader = healthCommand.ExecuteReader();
+                    while (healthReader.Read())
+                        savedHealth[healthReader.GetUInt32("housing_id")] = healthReader.GetInt32("hp");
+                }
+            }
+            catch (Exception exception)
+            {
+                // A database without the update keeps houses at full health for this run.
+                Logger.Error(exception, "Failed to load persistent building health");
+            }
+
             using (var command = connection.CreateCommand())
             {
                 command.Connection = connection;
@@ -180,6 +198,8 @@ public class HousingManager(
                         house.SellToPlayerId = reader.GetUInt32("sell_to");
                         house.SellPrice = reader.GetUInt32("sell_price");
                         house.AllowRecover = reader.GetBoolean("allow_recover");
+                        house.Hp = HousingHealthRules.RestoreHp(
+                            savedHealth.GetValueOrDefault(house.Id), house.MaxHp);
                         _houses.Add(house.Id, house);
                         _housesTl.Add(house.TlId, house);
 
@@ -217,11 +237,21 @@ public class HousingManager(
             {
                 using (var command = connection.CreateCommand())
                 {
+                    command.Transaction = transaction;
                     command.CommandText =
                         $"DELETE FROM housings WHERE id IN({string.Join(",", _removedHousings)})";
                     command.Prepare();
                     command.ExecuteNonQuery();
                     deleteCount++;
+                }
+
+                using (var healthCommand = connection.CreateCommand())
+                {
+                    healthCommand.Transaction = transaction;
+                    healthCommand.CommandText =
+                        $"DELETE FROM housing_health WHERE housing_id IN({string.Join(",", _removedHousings)})";
+                    healthCommand.Prepare();
+                    healthCommand.ExecuteNonQuery();
                 }
 
                 _removedHousings.Clear();
