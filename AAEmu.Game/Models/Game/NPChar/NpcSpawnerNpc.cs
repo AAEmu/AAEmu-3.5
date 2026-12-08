@@ -1,9 +1,13 @@
-﻿using AAEmu.Commons.Utils;
+﻿using System.Numerics;
+
+using AAEmu.Commons.Utils;
 using AAEmu.Game.Core.Managers.UnitManagers;
 using AAEmu.Game.Core.Managers.World;
+using AAEmu.Game.GameData;
 using AAEmu.Game.Models.Game.AI;
 using AAEmu.Game.Models.Game.Units.Route;
 using AAEmu.Game.Models.Game.World;
+using AAEmu.Game.Models.Game.World.Transform;
 
 using NLog;
 
@@ -23,7 +27,7 @@ public class NpcSpawnerNpc : Spawner<Npc>
     /// </summary>
     public uint MemberId { get; set; }
     /// <summary>
-    /// MemberType should be "Npc" here
+    /// MemberType should be "Npc" or "NpcGroup"
     /// </summary>
     public string MemberType { get; set; }
     /// <summary>
@@ -75,16 +79,22 @@ public class NpcSpawnerNpc : Spawner<Npc>
     /// <summary>
     /// Internal Spawn Npc function for Spawn
     /// </summary>
-    /// <param name="npcSpawner"></param>
-    /// <param name="ownerId"></param>
-    /// <returns></returns>
     private List<Npc> SpawnNpc(NpcSpawner npcSpawner, uint ownerId = 0)
     {
-        var npcs = new List<Npc>();
-        var npc = NpcManager.Instance.Create(npcSpawner.ParentWorld, 0, MemberId);
+        var npc = SpawnOne(npcSpawner, MemberId, Vector3.Zero, ownerId);
+        return npc == null ? [] : [npc];
+    }
+
+    /// <summary>
+    /// Spawns one NPC at the spawner position plus an optional formation offset (ArcheageZones
+    /// group members carry their slot in <c>npc_group_members.formation_offset_*</c>).
+    /// </summary>
+    private Npc SpawnOne(NpcSpawner npcSpawner, uint npcId, Vector3 formationOffset, uint ownerId = 0)
+    {
+        var npc = NpcManager.Instance.Create(npcSpawner.ParentWorld, 0, npcId);
         if (npc == null)
         {
-            Logger.Warn($"Npc {MemberId}, from spawner Id {npcSpawner.Id} not exist at db. Spawner Position: {npcSpawner.Position}");
+            Logger.Warn($"Npc {npcId}, from spawner Id {npcSpawner.Id} not exist at db. Spawner Position: {npcSpawner.Position}");
             return null;
         }
 
@@ -93,7 +103,8 @@ public class NpcSpawnerNpc : Spawner<Npc>
 
         npc.RegisterNpcEvents();
 
-        Logger.Trace($"Spawn npc templateId {MemberId} objId {npc.ObjId} from spawnerId {NpcSpawnerTemplateId} at Position: {npcSpawner.Position}");
+        var spawnPosition = BuildSpawnPosition(npcSpawner.Position, formationOffset);
+        Logger.Trace($"Spawn npc templateId {npcId} objId {npc.ObjId} from spawnerId {NpcSpawnerTemplateId} at Position: {spawnPosition}");
 
         var settleOnGround = false;
         var deferGrounding = false;
@@ -111,17 +122,17 @@ public class NpcSpawnerNpc : Spawner<Npc>
             }
             else if (npcSpawner.ParentWorld is { } parentWorld)
             {
-                var pos = npcSpawner.Position;
+                var pos = spawnPosition;
                 var refined = NpcSpawnHeightRules.Refine(parentWorld, pos.ZoneId, pos.X, pos.Y, pos.Z);
                 if (Physics.Static.NpcGroundResolver.IsUsableHeight(refined))
-                    npcSpawner.Position.Z = refined;
+                    spawnPosition.Z = refined;
             }
         }
 
-        npc.Transform.ApplyWorldSpawnPosition(npcSpawner.Position);
+        npc.Transform.ApplyWorldSpawnPosition(spawnPosition);
         if (npc.Transform == null)
         {
-            Logger.Error($"Can't spawn npc {MemberId} from spawnerId {NpcSpawnerTemplateId}. Transform is null.");
+            Logger.Error($"Can't spawn npc {npcId} from spawnerId {NpcSpawnerTemplateId}. Transform is null.");
             return null;
         }
 
@@ -147,7 +158,7 @@ public class NpcSpawnerNpc : Spawner<Npc>
                     local.SetPosition(position.X, position.Y, settledZ);
                 else if (!Physics.Static.NpcGroundResolver.IsUsableHeight(settledZ))
                     Logger.Warn("NPC {0} (template {1}) at {2:F1},{3:F1}: no usable ground (spawn {4:F2}, ground {5:F2})",
-                        npc.ObjId, MemberId, position.X, position.Y, position.Z, settledZ);
+                        npc.ObjId, npcId, position.X, position.Y, position.Z, settledZ);
             }
             else deferGrounding = true;
         }
@@ -183,18 +194,56 @@ public class NpcSpawnerNpc : Spawner<Npc>
         if (npc.Ai != null && PathFollowRules.ShouldMirrorPathInSimulation(npcSpawner.FollowPath))
             npc.Simulation.SyncFromAiPath(npc.Ai, npcSpawner.FollowPath);
 
-        npcs.Add(npc);
-        return npcs;
+        return npc;
     }
 
     /// <summary>
-    /// Internal Spawn NpcGroup function for Spawn
+    /// Builds the member's spawn position: the anchor plus a formation offset rotated by the
+    /// anchor yaw. The anchor itself is returned when there is no offset, so ordinary spawners do
+    /// not pay for a clone.
     /// </summary>
-    /// <param name="npcSpawner"></param>
-    /// <param name="ownerId"></param>
-    /// <returns></returns>
+    private static WorldSpawnPosition BuildSpawnPosition(WorldSpawnPosition anchor, Vector3 offset)
+    {
+        if (offset == Vector3.Zero)
+            return anchor;
+
+        var cos = MathF.Cos(anchor.Yaw);
+        var sin = MathF.Sin(anchor.Yaw);
+        var position = anchor.Clone();
+        position.X += offset.X * cos - offset.Y * sin;
+        position.Y += offset.X * sin + offset.Y * cos;
+        position.Z += offset.Z;
+        return position;
+    }
+
+    /// <summary>
+    /// Internal Spawn NpcGroup function for Spawn: spawns every member of the authored group at
+    /// its formation offset around the placement point.
+    /// </summary>
     private List<Npc> SpawnNpcGroup(NpcSpawner npcSpawner, uint ownerId = 0)
     {
-        return SpawnNpc(npcSpawner, ownerId);
+        var groupId = (int)MemberId;
+        var members = NpcGroupGameData.Instance.GetNpcGroupMembers(groupId);
+        if (members.Count == 0)
+        {
+            Logger.Warn($"NpcGroup {groupId}, from spawner Id {npcSpawner.Id} has no members at db. Spawner Position: {npcSpawner.Position}");
+            return [];
+        }
+
+        var npcs = new List<Npc>(members.Count);
+        foreach (var member in members.OrderBy(m => m.Id))
+        {
+            var offset = new Vector3(member.FormationOffsetX, member.FormationOffsetY, member.FormationOffsetZ);
+            var npc = SpawnOne(npcSpawner, (uint)member.NpcId, offset, ownerId);
+            if (npc == null)
+            {
+                Logger.Warn($"Npc {member.NpcId} of group {groupId} from spawner Id {npcSpawner.Id} not exist at db.");
+                continue;
+            }
+
+            npcs.Add(npc);
+        }
+
+        return npcs;
     }
 }
