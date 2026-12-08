@@ -216,7 +216,7 @@ Hero-ranking требуют восстановления раскладки по
 | Скорости/оснастка/пушки/сиденья | Калибровки и сокеты | оснастка: `CSChangeSlaveEquipment` — TODO-лог | `vehicles/*` | **M** |
 | Shipyard persistence | Персистентность стапелей и прогресса | менеджер есть, таблицы нет | `vehicles/*`, SQL `shipyards` | **S–M** |
 | Mates/pets | Сертификаты, injured/downed, HealPet, riding XP, expiry | partial | `vehicles/*` | **M** |
-| Public transfers boarding | `CSBoardingTransfer`, резерв мест | `TransferManager.Load()` пуст, `CSBoardingTransfer` — лог | `vehicles/*` | **S–M** |
+| Public transfers boarding | `CSBoardingTransfer`, резерв мест | **сделано**: посадка/высадка по `tl`/`ap`, места из `attach_anims`, дистанция; резерв мест на модели — частично | `vehicles/*` | **S–M** |
 
 ### 4.6 Экономика
 
@@ -557,6 +557,7 @@ Hero-ranking требуют восстановления раскладки по
 | Семьи: лимит 8 и защита от устаревших lookup'ов | `fix(families): enforce the eight-member limit and guard stale lookups` |
 | Арены: `UnearnedWin` при опустевшей команде | `feat(arenas): finish a match with an unearned win when a corps empties` |
 | AI: ограничения призыва на помощь по `aggro_link_*` | `fix(ai): honor the aggro-link attacker restrictions` |
+| Публичный транспорт: посадка/высадка пассажиров | `feat(transfers): implement public transport boarding` |
 | GM-почта с вложениями `/mail` | `feat(commands): add admin mail with attachments` |
 | WebAPI `GET /online` | `feat(webapi): expose the online list at /online` |
 | Кости лута: побеждает наибольший бросок | `fix(loot): award the loot dice to the highest roll` |
