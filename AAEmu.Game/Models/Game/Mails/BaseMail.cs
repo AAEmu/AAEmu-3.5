@@ -76,14 +76,17 @@ public class BaseMail
     /// Checks if a mail can returned to it's sender
     /// </summary>
     /// <returns></returns>
-    public bool CanReturnMail()
+    public bool CanReturnMail(bool includeDelivered = false)
     {
-        return IsDelivered == false && Header.SenderId != Header.ReceiverId && Header.SenderId > 0 && (MailType == MailType.Normal || MailType == MailType.Express);
+        return (includeDelivered || IsDelivered == false)
+               && Header.SenderId != Header.ReceiverId
+               && Header.SenderId > 0
+               && (MailType == MailType.Normal || MailType == MailType.Express);
     }
 
-    public bool ReturnToSender()
+    public bool ReturnToSender(bool includeDelivered = false)
     {
-        if (!CanReturnMail())
+        if (!CanReturnMail(includeDelivered))
             return false;
 
         var originalReceiver = WorldManager.Instance.GetCharacterById(Header.ReceiverId);
@@ -98,6 +101,14 @@ public class BaseMail
         ReceiverName = Header.SenderName;
         Header.SenderId = originalReceiverId;
         Header.SenderName = originalReceiverName;
+
+        // The returned letter is a new delivery for the original sender.
+        Header.Returned = true;
+        IsDelivered = false;
+        OpenDate = DateTime.MinValue;
+        Body.SendDate = DateTime.UtcNow;
+        Body.RecvDate = DateTime.UtcNow;
+        IsDirty = true;
 
         Send();
 

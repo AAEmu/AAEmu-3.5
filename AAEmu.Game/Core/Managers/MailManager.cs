@@ -4,6 +4,7 @@ using AAEmu.Commons.Utils.DB;
 using AAEmu.Game.Core.Managers.Id;
 using AAEmu.Game.Core.Managers.World;
 using AAEmu.Game.Core.Packets.G2C;
+using AAEmu.Game.Models;
 using AAEmu.Game.Models.Game;
 using AAEmu.Game.Models.Game.Char;
 using AAEmu.Game.Models.Game.Features;
@@ -368,7 +369,48 @@ public class MailManager(IMailIdManager mailIdManager, INameManager nameManager,
         if (delivered > 0)
             Logger.Debug($"{delivered}/{undeliveredMails.Count} mail(s) delivered");
 
-        // TODO: Return expired mails back to owner if undelivered/unread
+        ExpireDueMails();
+    }
+
+    /// <summary>
+    /// Expires mail past its retention window. Unread player mail (and player mail with unclaimed
+    /// attachments) goes back to the sender; attachment-free mail is deleted; system mail with
+    /// unclaimed attachments and mail whose sender no longer exists are kept.
+    /// </summary>
+    private void ExpireDueMails()
+    {
+        var config = AppConfiguration.Instance.Mail;
+        var now = DateTime.UtcNow;
+        var expired = _allPlayerMails.Values
+            .Where(m => MailRetentionRules.IsExpired(m.MailType, m.Header.Status,
+                m.GetTotalAttachmentCount() > 0, m.Body.RecvDate, m.OpenDate, now, config))
+            .ToList();
+
+        var returned = 0;
+        var deleted = 0;
+        foreach (var mail in expired)
+        {
+            var unclaimed = mail.GetTotalAttachmentCount() > 0;
+            var senderExists = mail.Header.SenderId > 0 &&
+                               nameManager.GetCharacterId(mail.Header.SenderName) == mail.Header.SenderId;
+
+            if (MailRetentionRules.IsPlayerMail(mail.MailType) && senderExists && !mail.Header.Returned &&
+                mail.ReturnToSender(includeDelivered: true))
+            {
+                returned++;
+                continue;
+            }
+
+            if (!unclaimed)
+            {
+                NotifyDeleteMailByNameIfOnline(mail, mail.Header.ReceiverName);
+                DeleteMail(mail);
+                deleted++;
+            }
+        }
+
+        if (returned + deleted > 0)
+            Logger.Debug($"{returned} mail(s) returned to sender, {deleted} deleted after expiry");
     }
 
     public bool PayChargeMoney(Character character, long mailId, bool autoUseAAPoint)

@@ -30,5 +30,12 @@
                 "CloseMessage": ""
             }
         ]
+    },
+    "Mail": {
+        "ReadRetentionDays": 5,
+        "UnreadRetentionDays": 30,
+        "SystemReadRetentionDays": 5,
+        "SystemUnreadRetentionDays": 90,
+        "DeleteSystemMailWithAttachments": false
     }
 }

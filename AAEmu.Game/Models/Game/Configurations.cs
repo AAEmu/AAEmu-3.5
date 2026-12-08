@@ -339,3 +339,22 @@ public class ScheduledEventEntry
     /// <summary>Banner text of the closing edge.</summary>
     public string CloseMessage { get; set; } = string.Empty;
 }
+
+/// <summary>Mail retention windows (days). Zero disables that window.</summary>
+public class MailConfig
+{
+    /// <summary>Read player mail, kept after it was read.</summary>
+    public int ReadRetentionDays { get; set; } = 5;
+
+    /// <summary>Unread player mail, and any mail with unclaimed attachments.</summary>
+    public int UnreadRetentionDays { get; set; } = 30;
+
+    /// <summary>Read system mail.</summary>
+    public int SystemReadRetentionDays { get; set; } = 5;
+
+    /// <summary>Unread system mail.</summary>
+    public int SystemUnreadRetentionDays { get; set; } = 90;
+
+    /// <summary>Delete system mail whose attachments are still unclaimed (default: keep).</summary>
+    public bool DeleteSystemMailWithAttachments { get; set; }
+}
