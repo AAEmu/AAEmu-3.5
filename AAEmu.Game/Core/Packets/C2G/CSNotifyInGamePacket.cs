@@ -37,6 +37,7 @@ public class CSNotifyInGamePacket() : GamePacket(CSOffsets.CSNotifyInGamePacket,
         // own, re-evaluate everything, then send the list the client opens its window from.
         AchievementManager.Instance.OnEnterWorld(Connection.ActiveChar);
         ScheduleItemManager.Instance.OnEnterWorld(Connection.ActiveChar);
+        DominionManager.Instance.SendTo(Connection.ActiveChar);
 
         Logger.Info($"NotifyInGame: {Connection.ActiveChar?.Name} ({Connection.ActiveChar?.Id})");
     }
