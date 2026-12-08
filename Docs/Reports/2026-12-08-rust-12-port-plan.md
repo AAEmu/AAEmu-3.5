@@ -446,25 +446,25 @@ Hero-ranking требуют восстановления раскладки по
 
 | Баг | Применимость к AAC3500 | Действие |
 |---|---|---|
-| Двойная отправка `SCUnitsRemoved`/`SCDoodadsRemoved` в соседних регионах | вероятно | проверить `WorldManager`/`Region` |
-| Двойной показ child-объектов при первом `AddVisibleObject` | вероятно | проверить |
-| `SCUnitState` добавляет баффы 8000011/8000012 | вероятно | проверить |
+| Двойная отправка `SCUnitsRemoved`/`SCDoodadsRemoved` в соседних регионах | **уже исправлено**: `GetNeighbors()` включал свою клетку, теперь пропускается | `fix(world): stop duplicate visibility packets for the own cell and gimmicks` |
+| Двойной показ child-объектов при первом `AddVisibleObject` | **уже исправлено** тем же изменением (своя клетка не обрабатывается дважды) | — |
+| `SCUnitState` добавляет баффы 8000011/8000012 | **не применимо**: в коде таких баффов нет | — |
 | `SCUnitMovements` без move-type байта | вероятно | проверить |
-| Двойной запуск `RegisterIndunEvents` | вероятно | проверить `IndunManager` |
+| Двойной запуск `RegisterIndunEvents` | **исправлено**: регистрация идемпотентна | `fix(indun): register dungeon events once` |
 | Двойное списание входного предмета в инстанс | вероятно | проверить |
-| `QuestActObjZoneMonsterHunt` никогда не завершается (`count > Count`) | вероятно | проверить |
+| `QuestActObjZoneMonsterHunt` никогда не завершается (`count > Count`) | **исправлено**: `>= Count` | `fix(quests): complete zone monster hunts at the target count` |
 | Инвертированная проверка «spawn all» в расписаниях | вероятно | проверить |
 | Дублирование id при `DoRandomSpawn` | вероятно | проверить |
-| `FinishRolling` выбирает случайного среди всех (не максимум) | вероятно | исправить |
-| Утечка item id при loot-гранте | вероятно | исправить |
-| Осиротевшие строки `slot_type Mail` при merge в стек | вероятно | исправить |
-| `ItemManager.LoadUserItems` не удаляет слитую строку (предметы «воскресают») | вероятно | исправить |
-| `SplitOrMoveItemEx` присваивает owner источника | вероятно | исправить |
-| `FriendManager.Load` ключует по `id` вместо `(id, owner)` | вероятно | исправить |
+| `FinishRolling` выбирает случайного среди всех (не максимум) | **исправлено**: побеждает наибольший бросок | `fix(loot): award the loot dice to the highest roll` |
+| Утечка item id при loot-гранте | вероятно | проверить |
+| Осиротевшие строки `slot_type Mail` при merge в стек | **покрыто** удалением слитой строки при загрузке | `fix(items): drop merged stack rows when loading user items` |
+| `ItemManager.LoadUserItems` не удаляет слитую строку (предметы «воскресают») | **исправлено** | `fix(items): drop merged stack rows when loading user items` |
+| `SplitOrMoveItemEx` присваивает owner источника | **уже закрыто**: владелец форсируется по контейнеру | — |
+| `FriendManager.Load` ключует по `id` вместо `(id, owner)` | **исправлено** | `fix(friends): key the loaded friend rows by (id, owner)` |
 | `CharacterSkills.Load` переучивает скиллы через `AddSkill` | вероятно | проверить |
-| `BindType.HasFlag` на enum без флагов | вероятно | проверить |
-| `ExpandSlot` не отправляет MoneyChange | вероятно | проверить |
-| `Specialty.VendorExist` читает колонку `id` | вероятно | проверить |
+| `BindType.HasFlag` на enum без флагов | **исправлено**: сравнение по значению | `fix(items): compare ItemBindType by value instead of HasFlag` |
+| `ExpandSlot` не отправляет MoneyChange | **исправлено** | `fix(inventory): send the money change when expanding slots` |
+| `Specialty.VendorExist` читает колонку `id` | **не применимо**: в 3.5 читается `vendor_exist` | — |
 | `AchievementGameData` читает bool как int (1.2-текст `'t'`) | **не применимо**: в 3.5 bool — int | — |
 | Dispel vs natural expiry | **уже разделено** (`Buff.cs`) | — |
 | Height damage multiplier | **уже есть** (`DamageEffect.cs`) | — |
@@ -536,6 +536,9 @@ Hero-ranking требуют восстановления раскладки по
 | Друзья: ключ `(id, owner)` | `fix(friends): key the loaded friend rows by (id, owner)` |
 | Слияние стаков при загрузке: удаление осиротевшей строки | `fix(items): drop merged stack rows when loading user items` |
 | `ItemBindType`: сравнение по значению вместо `HasFlag` | `fix(items): compare ItemBindType by value instead of HasFlag` |
+| Зона-хант квестов завершается на целевом счётчике | `fix(quests): complete zone monster hunts at the target count` |
+| `ExpandSlot`: отправка `MoneyChange` | `fix(inventory): send the money change when expanding slots` |
+| Инстансы: однократная регистрация событий | `fix(indun): register dungeon events once` |
 | GM-почта с вложениями `/mail` | `feat(commands): add admin mail with attachments` |
 | WebAPI `GET /online` | `feat(webapi): expose the online list at /online` |
 | Кости лута: побеждает наибольший бросок | `fix(loot): award the loot dice to the highest roll` |
