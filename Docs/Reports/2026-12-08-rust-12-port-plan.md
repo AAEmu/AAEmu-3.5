@@ -286,7 +286,7 @@ Hero-ranking требуют восстановления раскладки по
 | Lobby edit / starter gear / names / relog | Pre-creation edit, слоты хотбара, Unicode, мгновенный релог | starter gear есть, rename нет | `login/*`, `services/character*.rs` | **M** |
 | Character rename | Полный сервис (почта, гильдия, клиенты) | нет | `services/character_rename.rs` | **M** |
 | Beauty salon | Пустые слоты волос | **исправлено**: валидация модели, сертификат до изменения, лысина/пустой слот | `services/beauty_salon.rs` | **S** |
-| Music/artistry | Лимиты композиции, uncached notes | нет | `services/music.rs` | **S** |
+| Music/artistry | Лимиты композиции, uncached notes | **сделано**: `music_note_limits` по Artistry, проверка текста/владения, tooltip-флаг ответа | `services/music.rs` | **S** |
 | Quest tracker | Бинарный заголовок + чекбоксы | нет; **клиент шлёт `CSRequestUIData` 0x1BB** `{u16 uiDataType, u32 type}`, ответ `SCResponseUIData` уже есть в C# | `services/ui_data.rs` | **M** |
 | GM commands | `/rename`, `/mail`, `/premium`, `/mute`, `/bounty`, `/dominion`, `/siege`, `/jury`, `/imprison` | 91 команда, этих нет | `services/commands/scripts/*` | **S** каждая |
 | WebAPI | `GET /online`, `GET /dominions`, расширенный `/status` | есть часть | `services/webapi/controllers/*` | **S** |
@@ -549,6 +549,7 @@ Hero-ranking требуют восстановления раскладки по
 | UCC: несколько загрузок за сессию, очистка состояния | `fix(ucc): allow more than one crest upload per stream session` |
 | Конфликтные зоны: старт со счётчиком убийств с Tension | `fix(zones): start kill-counter conflicts at Tension` |
 | Салон красоты: валидация причёски, сертификат, лысина | `fix(beauty-salon): validate hair and consume the certificate first` |
+| Музыка: лимиты композиции, проверка текста и владения | `feat(music): enforce composition limits and song text rules` |
 | GM-почта с вложениями `/mail` | `feat(commands): add admin mail with attachments` |
 | WebAPI `GET /online` | `feat(webapi): expose the online list at /online` |
 | Кости лута: побеждает наибольший бросок | `fix(loot): award the loot dice to the highest roll` |
