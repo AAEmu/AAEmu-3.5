@@ -222,7 +222,7 @@ Hero-ranking требуют восстановления раскладки по
 
 | Пункт | Что берём | Наш C# | Rust | Оценка |
 |---|---|---|---|---|
-| Auction | Live-нотификации продавцу/перебитому, сортировка по `EndTime`, депозит, разница при self-outbid, siege-лоты | partial + баг сортировки | `economy/auction.rs` (1,9 тыс.) | **M** |
+| Auction | Live-нотификации продавцу/перебитому, сортировка по `EndTime`, депозит, разница при self-outbid, siege-лоты | partial: сортировка и разница self-outbid/оплата-до-записи сделаны; депозит/siege-лоты — нет | `economy/auction.rs` (1,9 тыс.) | **M** |
 | Trade | Частичные стеки, qty 0 = весь стек, отмена при смерти/телепорте/дистанции | **нет** | `economy/trade.rs` (1,8 тыс.) | **M** |
 | Craft | Learned recipes, grade материалов, multi-pack | **нет** | `economy/craft.rs`, `craft_learning.rs` | **M** |
 | Shop limits | Лимиты покупок на аккаунт | работает в ICS | `economy/shop_limits.rs` | **S** |
@@ -550,6 +550,7 @@ Hero-ranking требуют восстановления раскладки по
 | Конфликтные зоны: старт со счётчиком убийств с Tension | `fix(zones): start kill-counter conflicts at Tension` |
 | Салон красоты: валидация причёски, сертификат, лысина | `fix(beauty-salon): validate hair and consume the certificate first` |
 | Музыка: лимиты композиции, проверка текста и владения | `feat(music): enforce composition limits and song text rules` |
+| Аукцион: разница self-outbid, оплата до записи ставки | `fix(auction): charge the delta on a self-outbid and require payment first` |
 | GM-почта с вложениями `/mail` | `feat(commands): add admin mail with attachments` |
 | WebAPI `GET /online` | `feat(webapi): expose the online list at /online` |
 | Кости лута: побеждает наибольший бросок | `fix(loot): award the loot dice to the highest roll` |
