@@ -2006,9 +2006,25 @@ public class ItemManager(ISkillManager skillManager, IItemIdManager itemIdManage
                     {
                         // Move item to its container (if defined)
                         if (container.AddOrMoveExistingItem(ItemTaskType.Invalid, item, item.Slot))
-                            item.IsDirty = false;
+                        {
+                            // A loaded stack that merged into an existing one is no longer in the
+                            // container; keeping its row would merge the same units again on every
+                            // start. Drop the row on the next save.
+                            if (ReferenceEquals(item.HoldingContainer, container))
+                            {
+                                item.IsDirty = false;
+                            }
+                            else
+                            {
+                                Logger.Info("Item {0} ({1}) merged into an existing stack while loading; row will be removed",
+                                    item.Id, item.TemplateId);
+                                ReleaseId(item.Id);
+                            }
+                        }
                         else
+                        {
                             Logger.Fatal($"Failed to add item {item} to existing container {container.ContainerId} !");
+                        }
                     }
                     else
                     {
@@ -2021,8 +2037,18 @@ public class ItemManager(ISkillManager skillManager, IItemIdManager itemIdManage
                             var cContainer = GetItemContainerForCharacter((uint)item.OwnerId, item.SlotType, null, 0);
                             if (cContainer.AddOrMoveExistingItem(ItemTaskType.Invalid, item, item.Slot))
                             {
-                                item.Slot = thisItemSlot;
-                                item.IsDirty = true;
+                                if (ReferenceEquals(item.HoldingContainer, cContainer))
+                                {
+                                    item.Slot = thisItemSlot;
+                                    item.IsDirty = true;
+                                }
+                                else
+                                {
+                                    // Merged into an existing stack: drop the orphan row.
+                                    Logger.Info("Item {0} ({1}) merged into an existing stack while loading a fallback container; row will be removed",
+                                        item.Id, item.TemplateId);
+                                    ReleaseId(item.Id);
+                                }
                             }
                             else
                             {
