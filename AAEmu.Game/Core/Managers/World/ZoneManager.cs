@@ -22,10 +22,16 @@ public class ZoneManager(IWorldManager worldManager) : Singleton<ZoneManager>, I
     private Dictionary<uint, Zone> _zones;
     private Dictionary<uint, ZoneGroup> _groups;
     private Dictionary<ushort, ZoneConflict> _conflicts;
+    private Dictionary<uint, SiegeSchedule> _siegeZones;
     private Dictionary<uint, ZoneGroupBannedTag> _groupBannedTags;
     private Dictionary<uint, ZoneClimateElem> _climateElem;
 
     public ZoneConflict[] GetConflicts() => _conflicts.Values.ToArray();
+
+    /// <summary>Weekly siege schedules, one per siege territory.</summary>
+    public IReadOnlyCollection<SiegeSchedule> GetSiegeZones() => _siegeZones.Values;
+
+    public SiegeSchedule GetSiegeZone(uint zoneGroupId) => _siegeZones.GetValueOrDefault(zoneGroupId);
 
     public Zone GetZoneById(uint zoneId)
     {
@@ -78,6 +84,7 @@ public class ZoneManager(IWorldManager worldManager) : Singleton<ZoneManager>, I
         _zones = [];
         _groups = [];
         _conflicts = [];
+        _siegeZones = [];
         _groupBannedTags = [];
         _climateElem = [];
         Logger.Info("Loading ZoneManager...");
@@ -208,6 +215,58 @@ public class ZoneManager(IWorldManager worldManager) : Singleton<ZoneManager>, I
                     }
                 }
             }
+
+            using (var command = connection.CreateCommand())
+            {
+                command.CommandText = "SELECT * FROM siege_zones";
+                command.Prepare();
+                using (var reader = new SQLiteWrapperReader(command.ExecuteReader()))
+                {
+                    while (reader.Read())
+                    {
+                        var schedule = new SiegeSchedule
+                        {
+                            ZoneGroupId = reader.GetUInt32("zone_group_id"),
+                            DeclareItemId = reader.GetUInt32("declare_item_id", 0),
+                            DefenseMerchantId = reader.GetUInt32("defense_merchant_id", 0),
+                            DefenseTicketId = reader.GetUInt32("defense_ticket_id", 0),
+                            DominionMerchantId = reader.GetUInt32("dominion_merchant_id", 0),
+                            MonumentDoodadId = reader.GetUInt32("monument_doodad_id", 0),
+                            OffenseMerchantId = reader.GetUInt32("offense_merchant_id", 0),
+                            OffenseTicketId = reader.GetUInt32("offense_ticket_id", 0),
+                            OpenDurationHours = reader.GetInt32("open_duration_hours"),
+                            OpenHour = reader.GetInt32("open_hour"),
+                            OpenWeekday = reader.GetInt32("open_weekday"),
+                            PayHour = reader.GetInt32("pay_hour"),
+                            PayMin = reader.GetInt32("pay_min"),
+                            PayWeekday = reader.GetInt32("pay_weekday"),
+                            ReinforceDefenseDelayMins = reader.GetInt32("reinforce_defense_delay_mins"),
+                            SiegeDays = reader.GetInt32("siege_days"),
+                            SiegeHours = reader.GetInt32("siege_hours"),
+                            SiegeMins = reader.GetInt32("siege_mins"),
+                            StartAuctionHour = reader.GetInt32("start_auction_hour"),
+                            StartAuctionMin = reader.GetInt32("start_auction_min"),
+                            StartAuctionWeekday = reader.GetInt32("start_auction_weekday"),
+                            StartDeclareHour = reader.GetInt32("start_declare_hour"),
+                            StartDeclareMin = reader.GetInt32("start_declare_min"),
+                            StartDeclareWeekday = reader.GetInt32("start_declare_weekday"),
+                            StartSiegeHour = reader.GetInt32("start_siege_hour"),
+                            StartSiegeMin = reader.GetInt32("start_siege_min"),
+                            StartSiegeWeekday = reader.GetInt32("start_siege_weekday"),
+                            StartWarmupHour = reader.GetInt32("start_warmup_hour"),
+                            StartWarmupMin = reader.GetInt32("start_warmup_min"),
+                            StartWarmupWeekday = reader.GetInt32("start_warmup_weekday")
+                        };
+
+                        for (var i = 1; i <= 5; i++)
+                            schedule.SetPayItem(i - 1, reader.GetUInt32($"pay_item{i}_id", 0), reader.GetInt32($"pay_item{i}_num"));
+
+                        _siegeZones[schedule.ZoneGroupId] = schedule;
+                    }
+                }
+            }
+
+            Logger.Info("Loaded {0} siege zones", _siegeZones.Count);
 
             using (var command = connection.CreateCommand())
             {
