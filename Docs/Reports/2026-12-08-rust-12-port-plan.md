@@ -526,6 +526,7 @@ Hero-ranking требуют восстановления раскладки по
 | Продюсеры playtime/gold/quest/kill/item/skill/labor/regrade + индекс записей | `feat(achievements): wire the main gameplay producers` |
 | Тесты правил оценки достижений | `test(achievements): cover the achievement evaluation rules` |
 | Продюсеры крафта, предметов, аукциона, дуэлей, вступления в группы, living points | `feat(achievements): track crafting, items, auction, duels and enrollment` |
+| Продюсеры смертей (PvP/PvE), wanted-убийств, ремонта и постройки дома | `feat(achievements): track deaths, wanted kills, repairs and housing` |
 | Кости лута: побеждает наибольший бросок | `fix(loot): award the loot dice to the highest roll` |
 | Аукцион: сортировка «истекает» по `EndTime` | `fix(auction): sort the expiry view by the actual expiry time` |
 | Полоса событий: `account_schedule_items`, тик, клейм, HUD | `feat(schedule-items): add the account event timer runtime` |
@@ -556,6 +557,7 @@ Hero-ranking требуют восстановления раскладки по
 | Шаг | Коммит |
 |---|---|
 | Групповой спавн с формациями (`formation_offset_*`, поворот по yaw) | `feat(spawn): spawn NPC groups with their authored formations` |
+| Группа считается одним слотом населения | `fix(spawn): count an NPC group as one population slot` |
 
 Осталось (P1–P3):
 
