@@ -358,7 +358,12 @@ public abstract class Behavior
                      .Where(npc => !npc.IsInBattle && npc.Template.AcceptAggroLink)
                      .Where(npc => npc.GetDistanceTo(Ai.Owner) <= npc.Template.AggroLinkHelpDist))
         {
-            if (npc.Template.Aggression && npc.Template.AggroLinkSpecialRuleId == AggroLinkSpecialRuleKind.None)
+            if (NpcGroupAggroRules.SameSpawnedPack(Ai.Owner, npc))
+            {
+                // npc_groups.aggro_rule_id 1/2: members of the same spawned group answer the call.
+                needHelp = true;
+            }
+            else if (npc.Template.Aggression && npc.Template.AggroLinkSpecialRuleId == AggroLinkSpecialRuleKind.None)
             {
                 needHelp = true;
             }
