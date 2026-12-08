@@ -1132,10 +1132,15 @@ public class WorldManager(
             region.AddObject(obj);
             obj.Region = region;
 
-            // Make object visible in its region and all neighboring regions
+            // Make object visible in its region and all neighboring regions. GetNeighbors()
+            // includes the region itself, so skip it here or the own cell receives the object
+            // twice.
             region.AddToCharacters(obj);
             foreach (var neighbor in region.GetNeighbors())
-                neighbor.AddToCharacters(obj);
+            {
+                if (neighbor != null && !ReferenceEquals(neighbor, region))
+                    neighbor.AddToCharacters(obj);
+            }
         }
         else
         {
@@ -1198,11 +1203,14 @@ public class WorldManager(
         region.RemoveObject(obj);
 
         // Must match AddToCharacters: visibility is updated for this region and all neighbors.
-        // Previously only neighbors were notified, so players in the same region cell never got removal packets.
+        // GetNeighbors() includes the region itself, so the own cell is notified once here.
         region.RemoveFromCharacters(obj);
         if (neighbors != null && neighbors.Length > 0)
             foreach (var neighbor in neighbors)
-                neighbor?.RemoveFromCharacters(obj);
+            {
+                if (neighbor != null && !ReferenceEquals(neighbor, region))
+                    neighbor.RemoveFromCharacters(obj);
+            }
 
         obj.Region = null;
 

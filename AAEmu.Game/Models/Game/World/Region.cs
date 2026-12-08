@@ -179,8 +179,15 @@ public class Region(WorldInstance worldInstance, int x, int y, uint zoneKey)
         // Special handling for characters (players)
         if (obj is Character character1)
         {
+            // Gimmicks are units too, but they are removed with their own packet below; leaving
+            // their ids in the unit list sends every gimmick twice.
+            var gimmickIds = GetList<Gimmick>([], character1.ObjId).Select(g => g.ObjId).ToArray();
+            var gimmickSet = gimmickIds.ToHashSet();
+
             // Existing logic for sending SCUnitsRemovedPacket, SCDoodadsRemovedPacket, etc. remains unchanged.
-            var unitIds = GetListId<Unit>([], character1.ObjId).ToArray();
+            var unitIds = GetListId<Unit>([], character1.ObjId)
+                .Where(unitId => !gimmickSet.Contains(unitId))
+                .ToArray();
             var units = GetList(new List<Unit>(), character1.ObjId);
             foreach (var t in units)
             {
@@ -209,7 +216,6 @@ public class Region(WorldInstance worldInstance, int x, int y, uint zoneKey)
                 character1.SendPacket(new SCDoodadsRemovedPacket(last, temp));
             }
 
-            var gimmickIds = GetList<Gimmick>([], character1.ObjId).Select(g => g.ObjId).ToArray();
             for (var offset = 0; offset < gimmickIds.Length; offset += SCGimmicksRemovedPacket.MaxCountPerPacket)
             {
                 var length = gimmickIds.Length - offset;
