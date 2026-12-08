@@ -528,6 +528,8 @@ Hero-ranking требуют восстановления раскладки по
 | Продюсеры крафта, предметов, аукциона, дуэлей, вступления в группы, living points | `feat(achievements): track crafting, items, auction, duels and enrollment` |
 | Продюсеры смертей (PvP/PvE), wanted-убийств, ремонта и постройки дома | `feat(achievements): track deaths, wanted kills, repairs and housing` |
 | Продюсеры продажи specialty-паков и эмоций NPC | `feat(achievements): track specialty sales and NPC emotions` |
+| GM-почта с вложениями `/mail` | `feat(commands): add admin mail with attachments` |
+| WebAPI `GET /online` | `feat(webapi): expose the online list at /online` |
 | Кости лута: побеждает наибольший бросок | `fix(loot): award the loot dice to the highest roll` |
 | Аукцион: сортировка «истекает» по `EndTime` | `fix(auction): sort the expiry view by the actual expiry time` |
 | Полоса событий: `account_schedule_items`, тик, клейм, HUD | `feat(schedule-items): add the account event timer runtime` |
