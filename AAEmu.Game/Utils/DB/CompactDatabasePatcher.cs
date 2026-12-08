@@ -14,7 +14,15 @@ internal static class CompactDatabasePatcher
 
     internal static void Apply(string appPath)
     {
-        var directory = Path.Combine(appPath, "SQL", "patches", "compact", "startup");
+        // Client-side game data (compact.sqlite3).
+        ApplyDatabase(appPath, "compact.sqlite3", Path.Combine(appPath, "SQL", "patches", "compact", "startup"));
+        // Server-only tables that the 10.x game database ships but the client archive does not.
+        ApplyDatabase(appPath, "compact.server.table.sqlite3",
+            Path.Combine(appPath, "SQL", "patches", "server", "startup"));
+    }
+
+    private static void ApplyDatabase(string appPath, string databaseName, string directory)
+    {
         if (!Directory.Exists(directory))
             return;
 
@@ -23,7 +31,15 @@ internal static class CompactDatabasePatcher
             return;
 
         Array.Sort(patches, StringComparer.Ordinal);
-        var database = Path.Combine(appPath, "Data", "compact.sqlite3");
+        var database = Path.Combine(appPath, "Data", databaseName);
+        if (!File.Exists(database))
+        {
+            // A missing server table database is a data-install problem, not a reason to abort the
+            // client patches; the game server reports the missing data when a loader asks for it.
+            Logger.Warn("Skipping {0} patches: database {1} does not exist.", databaseName, database);
+            return;
+        }
+
         using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
         {
             DataSource = database,
@@ -76,11 +92,11 @@ internal static class CompactDatabasePatcher
                 command.Parameters.AddWithValue("$name", name);
                 command.ExecuteNonQuery();
                 transaction.Commit();
-                Logger.Info("Applied compact.sqlite3 patch: {0}", name);
+                Logger.Info("Applied {0} patch: {1}", databaseName, name);
             }
             catch (SqliteException ex)
             {
-                throw new InvalidOperationException($"Failed to apply compact.sqlite3 patch '{name}' to '{database}': {ex.Message}", ex);
+                throw new InvalidOperationException($"Failed to apply {databaseName} patch '{name}' to '{database}': {ex.Message}", ex);
             }
         }
     }

@@ -60,6 +60,9 @@
     <None Include="..\SQL\patches\compact\startup\*.sql"
           Link="SQL\patches\compact\startup\%(Filename)%(Extension)"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="..\SQL\patches\server\startup\*.sql"
+          Link="SQL\patches\server\startup\%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
