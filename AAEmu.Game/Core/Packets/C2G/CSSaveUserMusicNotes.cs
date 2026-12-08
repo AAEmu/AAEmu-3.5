@@ -16,7 +16,7 @@ public class CSSaveUserMusicNotesPacket() : GamePacket(CSOffsets.CSSaveUserMusic
         //var value3 = stream.ReadUInt64(); // 3.x+ random ? 
         //var value4 = stream.ReadByte(); // 3.x status ? (observed 0)
 
-        MusicManager.Instance.UploadSong(Connection.ActiveChar.Id, title, song, itemId);
+        MusicManager.Instance.UploadSong(Connection.ActiveChar, title, song, itemId);
         Logger.Debug("Uploading song, title: {0}, songsize: {1}, value2:{2}", title, songSize, value2);
         Logger.Trace("Song data: {0}", song);
     }

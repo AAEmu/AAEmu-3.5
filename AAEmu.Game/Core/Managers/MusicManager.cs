@@ -7,6 +7,7 @@ using AAEmu.Game.Models.Game.Items;
 using AAEmu.Game.Models.Game.Items.Actions;
 using AAEmu.Game.Models.Game.Music;
 using AAEmu.Game.Models.Game.Skills;
+using AAEmu.Game.Utils.DB;
 using NLog;
 
 namespace AAEmu.Game.Core.Managers;
@@ -18,12 +19,14 @@ public class MusicManager(IMusicIdManager musicIdManager, IItemManager itemManag
     private Dictionary<uint, SongData> _uploadQueue; // playerId, song
     private Dictionary<uint, SongData> _allSongs; // songId, song
     private Dictionary<uint, byte[]> _midiCache; // playerId, midi data
+    private List<(byte Step, int NoteLength)> _noteLimits = []; // music_note_limits, by step
 
     public void Load()
     {
         _uploadQueue = [];
         _allSongs = [];
         _midiCache = [];
+        LoadNoteLimits();
 
         using (var connection = MySQL.CreateConnection())
         {
@@ -46,6 +49,26 @@ public class MusicManager(IMusicIdManager musicIdManager, IItemManager itemManag
                     }
                 }
             }
+        }
+    }
+
+    private void LoadNoteLimits()
+    {
+        _noteLimits = [];
+        try
+        {
+            using var connection = SQLite.CreateConnection();
+            using var command = connection.CreateCommand();
+            command.CommandText = "SELECT step, note_length FROM music_note_limits ORDER BY step ASC";
+            command.Prepare();
+            using var sqliteReader = command.ExecuteReader();
+            using var reader = new SQLiteWrapperReader(sqliteReader);
+            while (reader.Read())
+                _noteLimits.Add(((byte)reader.GetInt32("step"), reader.GetInt32("note_length")));
+        }
+        catch (Exception exception)
+        {
+            Logger.Error(exception, "Failed to load music_note_limits; composition limits are disabled");
         }
     }
 
@@ -78,14 +101,50 @@ public class MusicManager(IMusicIdManager musicIdManager, IItemManager itemManag
         return true;
     }
 
-    public void UploadSong(uint charId, string title, string song, ulong itemId)
+    public void UploadSong(Character player, string title, string song, ulong itemId)
     {
-        if (!_uploadQueue.TryGetValue(charId, out var q))
+        if (player == null)
+            return;
+
+        // The client's own save refusal is UserNoteCannotSave; it is the only error SaveNotes
+        // shows. Reject invalid text, an oversized song and a paper the player does not own
+        // before anything reaches the upload queue.
+        if (!MusicNoteRules.IsValidText(title, song) || !MusicNoteRules.FitsTextColumn(song))
+        {
+            Logger.Warn("Player {0} ({1}) uploaded an invalid song ({2} chars, title '{3}')",
+                player.Name, player.Id, song?.Length ?? 0, title);
+            player.SendErrorMessage(ErrorMessageType.UserNoteCannotSave);
+            return;
+        }
+
+        var artistryStep = player.Actability.Actabilities
+            .TryGetValue(MusicNoteRules.ArtistryActabilityId, out var artistry)
+            ? artistry.Step
+            : (byte)0;
+        var limit = MusicNoteRules.LimitForStep(_noteLimits, artistryStep);
+        if (MusicNoteRules.ExceedsLimit(song, limit))
+        {
+            Logger.Warn("Player {0} ({1}) uploaded a {2} character song, Artistry step {3} limit is {4}",
+                player.Name, player.Id, song.Length, artistryStep, limit);
+            player.SendErrorMessage(ErrorMessageType.UserNoteCannotSave);
+            return;
+        }
+
+        var sourceItem = itemManager.GetItemByItemId(itemId);
+        if (sourceItem == null || sourceItem.OwnerId != player.Id)
+        {
+            Logger.Warn("Player {0} ({1}) uploaded notes for an item it does not own ({2})",
+                player.Name, player.Id, itemId);
+            player.SendErrorMessage(ErrorMessageType.UserNoteCannotSave);
+            return;
+        }
+
+        if (!_uploadQueue.TryGetValue(player.Id, out var q))
         {
             q = new SongData();
-            _uploadQueue.Add(charId, q);
+            _uploadQueue.Add(player.Id, q);
         }
-        q.AuthorId = charId;
+        q.AuthorId = player.Id;
         q.Title = title;
         q.Song = song;
         q.SourceItemId = itemId;

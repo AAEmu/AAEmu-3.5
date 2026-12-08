@@ -10,21 +10,23 @@ public class CSRequestMusicNotesPacket() : GamePacket(CSOffsets.CSRequestMusicNo
     public override void Read(PacketStream stream)
     {
         var id64 = stream.ReadUInt64(); // songId
-        // value2: Observed 1 after creating (request item info ?), 256 when requesting playing (create buff?)
+        // Two bool bytes on the wire (read as u16): bit 0 = tooltip/inspect, bit 8 = buff only.
+        // Values observed: 1 (inspect), 256 (play from cache), 257 (both).
         var value2 = stream.ReadUInt16();
+        var isTooltip = (value2 & 0x0001) != 0;
+        var showBuffOnly = (value2 & 0x0100) != 0;
 
         Logger.Warn("Request Song, id: {0}, value2:{1}", id64, value2);
-        if (value2 == 1)
+        if (showBuffOnly)
         {
-            Connection.ActiveChar.SendPacket(new SCUserNotesLoadedPacket((uint)id64));
-        }
-        else if (value2 == 256)
-        {
-            Connection.ActiveChar.Buffs.AddBuff((uint)BuffConstants.ScoreMemorized, Connection.ActiveChar); // Score Memorized
+            // Cached playback only needs the Score Memorized buff.
+            Connection.ActiveChar.Buffs.AddBuff((uint)BuffConstants.ScoreMemorized, Connection.ActiveChar);
         }
         else
         {
-            Logger.Warn("Unknown song request type id: {0}, value2:{1}", id64, value2);
+            // Native 3.5 sends (isTooltip, false) on a cache miss and (false, true) for cached
+            // playback; anything without the buff bit is a notes request.
+            Connection.ActiveChar.SendPacket(new SCUserNotesLoadedPacket((uint)id64, isTooltip));
         }
     }
 }
