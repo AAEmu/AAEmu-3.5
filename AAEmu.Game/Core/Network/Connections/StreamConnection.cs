@@ -1,6 +1,7 @@
 ﻿using System.Net;
 using AAEmu.Commons.Network;
 using AAEmu.Commons.Network.Core;
+using AAEmu.Game.Core.Managers.Stream;
 using AAEmu.Game.Core.Network.Stream;
 using AAEmu.Game.Models.Game.DoodadObj;
 
@@ -92,6 +93,7 @@ public class StreamConnection(ISession session)
         }
 
         gameConnection?.DetachStream(this);
+        UccManager.Instance.DiscardConnection(this);
         return true;
     }
 }

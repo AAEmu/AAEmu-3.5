@@ -166,9 +166,11 @@ public class UccManager(IUccIdManager uccIdManager) : Singleton<UccManager>, IUc
         customUcc.SaveDataInDB = true;
 #endif
 
-        _uploadQueue.Add(connection.Id, customUcc);
+        // A player may create several crests in one session; index instead of Add so the
+        // second upload replaces the (already confirmed) first one instead of throwing.
+        _uploadQueue[connection.Id] = customUcc;
         var uploadHandler = new UccUploadHandle { ExpectedSize = expectedDataSize, UploadingUcc = customUcc };
-        _complexUploadParts.Add(connection.Id, uploadHandler);
+        _complexUploadParts[connection.Id] = uploadHandler;
         connection.SendPacket(new TCEmblemStreamRecvStatusPacket(EmblemStreamStatus.Continue));
     }
 
@@ -183,6 +185,9 @@ public class UccManager(IUccIdManager uccIdManager) : Singleton<UccManager>, IUc
         {
             handle.FinalizeUpload();
             ConfirmDefaultUcc(connection);
+            // Drop the finished handle; otherwise it stays for the rest of the session and a
+            // later upload would merge its parts into the old one.
+            _complexUploadParts.Remove(connection.Id);
         }
         else
         {
@@ -192,8 +197,22 @@ public class UccManager(IUccIdManager uccIdManager) : Singleton<UccManager>, IUc
 
     public void AddDefaultUcc(DefaultUcc defaultUcc, StreamConnection connection)
     {
-        _uploadQueue.Add(connection.Id, defaultUcc);
+        _uploadQueue[connection.Id] = defaultUcc;
         connection.SendPacket(new TCEmblemStreamRecvStatusPacket(EmblemStreamStatus.Start));
+    }
+
+    /// <summary>Drops any in-flight upload/download state of a closing stream connection.</summary>
+    public void DiscardConnection(StreamConnection connection)
+    {
+        if (_uploadQueue != null)
+            _uploadQueue.Remove(connection.Id);
+        if (_complexUploadParts != null)
+            _complexUploadParts.Remove(connection.Id);
+        if (_downloadQueue != null)
+        {
+            lock (s_lockObject)
+                _downloadQueue.Remove(connection.Id);
+        }
     }
 
     public void CheckUccIsValid(StreamConnection connection, ulong id)
@@ -316,12 +335,15 @@ public class UccManager(IUccIdManager uccIdManager) : Singleton<UccManager>, IUc
 
     public void ConfirmDefaultUcc(StreamConnection connection)
     {
-        var ucc = _uploadQueue[connection.Id];
+        // A duplicate status packet (or a confirm without an upload) must not throw away the
+        // gold and hand out a second Crest Ink.
+        if (!_uploadQueue.Remove(connection.Id, out var ucc))
+            return;
+
         var id = uccIdManager.GetNextId();
 
         ucc.Id = id;
         _uccs.Add(id, ucc);
-        _uploadQueue.Remove(connection.Id);
 
 #if STORE_UCC_AS_FILE
         // Temporary on-disk storage of UCC data
