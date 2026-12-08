@@ -534,6 +534,7 @@ Hero-ranking требуют восстановления раскладки по
 | Шаринг агро внутри спавн-группы (`aggro_rule_id`) | `feat(ai): share aggro inside a spawned NPC group` |
 | Без дублей видимости для своей клетки и гимиков | `fix(world): stop duplicate visibility packets for the own cell and gimmicks` |
 | Друзья: ключ `(id, owner)` | `fix(friends): key the loaded friend rows by (id, owner)` |
+| Слияние стаков при загрузке: удаление осиротевшей строки | `fix(items): drop merged stack rows when loading user items` |
 | GM-почта с вложениями `/mail` | `feat(commands): add admin mail with attachments` |
 | WebAPI `GET /online` | `feat(webapi): expose the online list at /online` |
 | Кости лута: побеждает наибольший бросок | `fix(loot): award the loot dice to the highest roll` |
