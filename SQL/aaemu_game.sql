@@ -500,6 +500,15 @@ CREATE TABLE IF NOT EXISTS `character_achievements` (
   PRIMARY KEY (`owner`, `achievement_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='Per-character achievement progress';
 
+CREATE TABLE IF NOT EXISTS `account_schedule_items` (
+  `account_id`  int unsigned NOT NULL,
+  `schedule_id` int unsigned NOT NULL COMMENT 'schedule_items.id',
+  `gave`        tinyint unsigned NOT NULL DEFAULT 0,
+  `cumulated`   int unsigned NOT NULL DEFAULT 0,
+  `updated`     bigint NOT NULL DEFAULT 0,
+  PRIMARY KEY (`account_id`, `schedule_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='Account-wide event timer progress';
+
 
 CREATE TABLE IF NOT EXISTS `uccs` (
   `id` int NOT NULL AUTO_INCREMENT,

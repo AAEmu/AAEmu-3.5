@@ -195,6 +195,7 @@ public class EnterWorldManager(
             activeChar.DisabledSetPosition = true;
             activeChar.IsOnline = false;
             activeChar.LeaveTime = DateTime.UtcNow;
+            ScheduleItemManager.Instance.OnLeaveWorld(activeChar);
 
             // Remove all remaining quest timer tasks
             questManager.RemoveQuestTimer(activeChar.Id, 0);

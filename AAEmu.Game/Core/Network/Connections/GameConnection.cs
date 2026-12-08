@@ -202,6 +202,8 @@ public class GameConnection
             if (ActiveChar.IsOnline)
                 ActiveChar.IsOnline = false;
 
+            ScheduleItemManager.Instance.OnLeaveWorld(ActiveChar);
+
             foreach (var subscriber in ActiveChar.Subscribers)
                 subscriber.Dispose();
 

@@ -251,6 +251,7 @@ public class GameNetwork : Singleton<GameNetwork>
         RegisterPacket(CSOffsets.CSNaviOpenPortalPacket, 5, typeof(CSNaviOpenPortalPacket));
         RegisterPacket(CSOffsets.CSChangeDoodadPhasePacket, 5, typeof(CSChangeDoodadPhasePacket));
         RegisterPacket(CSOffsets.CSNaviOpenBountyPacket, 5, typeof(CSNaviOpenBountyPacket));
+        RegisterPacket(CSOffsets.CSTakeScheduleItemPacket, 5, typeof(CSTakeScheduleItemPacket));
         RegisterPacket(CSOffsets.CSChangeDoodadDataPacket, 5, typeof(CSChangeDoodadDataPacket));
         RegisterPacket(CSOffsets.CSStartTradePacket, 5, typeof(CSStartTradePacket));
         RegisterPacket(CSOffsets.CSCanStartTradePacket, 5, typeof(CSCanStartTradePacket));
