@@ -15,6 +15,7 @@ using AAEmu.Game.Models.Game.Chat;
 using AAEmu.Game.Models.Game.Housing;
 using AAEmu.Game.Models.Game.Items;
 using AAEmu.Game.Models.Game.Items.Actions;
+using AAEmu.Game.Models.Game.Items.Templates;
 using AAEmu.Game.Models.Game.Skills;
 using AAEmu.Game.Models.Game.Units;
 using AAEmu.Game.Models.StaticValues;
@@ -60,6 +61,10 @@ public class CharacterManager(
     {
         return _templates[(byte)(16 * (byte)gender + (byte)race)];
     }
+
+    /// <summary>Template of a race/gender, or <c>null</c> when the data has no such pair.</summary>
+    internal CharacterTemplate GetTemplateOrNull(Race race, Gender gender) =>
+        _templates.GetValueOrDefault((byte)(16 * (byte)gender + (byte)race));
 
     public AppellationTemplate GetAppellationsTemplate(uint id)
     {
@@ -958,34 +963,57 @@ public class CharacterManager(
     {
         // TODO: Add support for future X-day Salon Certificate items
 
+        // A forged request must not put an arbitrary template (stats included) into the hair
+        // slot; only a body part this race/gender can wear (or 0 = bald) is accepted.
+        var characterModelId = CharacterManager.Instance.GetTemplateOrNull(character.Race, character.Gender)?.ModelId ?? 0;
+        var hairPart = ItemManager.Instance.GetTemplate(hairModel) as BodyPartTemplate;
+        if (!BeautySalonRules.IsValidHair(hairModel, hairPart, characterModelId))
+        {
+            Logger.Warn($"Beauty salon rejected hair {hairModel} for {character.Name} ({character.Id})");
+            character.SendErrorMessage(ErrorMessageType.FailedToChangeItemLook);
+            return;
+        }
+
+        // Verify and consume the certificate before changing the appearance, so a missing item
+        // does not leave the character with new hair and an unspent certificate.
         if (character.Inventory.GetItemsCount(SlotType.Inventory, (int)ItemConstants.SalonCertificate) <= 0)
             return;
 
-        var oldHair = character.Equipment.GetItemBySlot((byte)EquipmentItemSlot.Hair);
+        if (character.Inventory.Bag.ConsumeItem(ItemTaskType.EditCosmetic,
+                (uint)ItemConstants.SalonCertificate, 1, null) <= 0)
+        {
+            Logger.Error($"Could not consume salon certificate for player {character.Name} ({character.Id})!");
+            return;
+        }
 
-        // Check if hair changed
-        if (oldHair != null && oldHair.TemplateId != hairModel)
+        var oldHair = character.Equipment.GetItemBySlot((byte)EquipmentItemSlot.Hair);
+        var hairChanged = oldHair == null ? hairModel != 0 : oldHair.TemplateId != hairModel;
+
+        if (hairChanged && oldHair != null)
         {
             // Remove old hair item
             oldHair.HoldingContainer.RemoveItem(ItemTaskType.Invalid, oldHair, true);
+        }
+
+        // 0 = bald: the old item is already removed and no new one is granted. A character with
+        // an empty hair slot also gets the requested item here.
+        if (hairChanged && hairModel != 0)
+        {
             // Create new hair item
             if (!character.Equipment.AcquireDefaultItemEx(ItemTaskType.Invalid, hairModel, 1, -1,
                     out var newItemsList, out var _, character.Id, (int)EquipmentItemSlot.Hair))
             {
                 Logger.Error($"Failed to add new hairstyle for player {character.Name} ({character.Id})!");
             }
-
-            if (newItemsList.Count != 1)
+            else if (newItemsList.Count != 1)
             {
                 Logger.Error($"Something failed during hairstyle creation for player {character.Name} ({character.Id})!");
             }
         }
+
         character.ModelParams = modelParams;
 
         character.BroadcastPacket(new SCCharacterGenderAndModelModifiedPacket(character), true);
-
-        if (character.Inventory.Bag.ConsumeItem(ItemTaskType.EditCosmetic, (uint)ItemConstants.SalonCertificate, 1, null) <= 0)
-            Logger.Error($"Could not consume salon certificate for player {character.Name} ({character.Id})!");
 
         // The client will do a salon leave request after it gets the SCCharacterGenderAndModelModifiedPacket
     }
