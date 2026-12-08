@@ -275,7 +275,7 @@ Hero-ranking требуют восстановления раскладки по
 |---|---|---|---|---|
 | Doodad phases | Mining/shearing/Bubble/OpenPaper, `once_one_man`, рост, public farm | partial | `npcs/doodad/*` | **M** |
 | NPC interaction skills | Authored interaction-set skills | partial | `npcs/*` | **S** |
-| Portals | Safe Portal Mode, cooldown 10 с, book delete/re-discover, navi signs | partial | `npcs/portal/*` | **S–M** |
+| Portals | Safe Portal Mode, cooldown 10 с, book delete/re-discover, navi signs | partial: сделаны кулдаун 10 с и `SCUnitPortalUsed`; safe mode/book/navi — нет | `npcs/portal/*` | **S–M** |
 | World clock | Wall-clock-производное время, непрерывное через рестарт | **сброс на 12:00** | `managers/time.rs`, `config/world.rs` (`GameTimeOffset`) | **S** |
 
 ### 4.12 Логин, сервисы, GM, WebAPI
@@ -552,6 +552,7 @@ Hero-ranking требуют восстановления раскладки по
 | Музыка: лимиты композиции, проверка текста и владения | `feat(music): enforce composition limits and song text rules` |
 | Аукцион: разница self-outbid, оплата до записи ставки | `fix(auction): charge the delta on a self-outbid and require payment first` |
 | Дуэли: валидация запроса/дистанции, фракция питомцев | `fix(duels): validate requests and share the duel faction with pets` |
+| Порталы: кулдаун 10 с, эффект использования, локальный телепорт | `fix(portals): enforce the reuse cooldown and unfreeze local teleports` |
 | GM-почта с вложениями `/mail` | `feat(commands): add admin mail with attachments` |
 | WebAPI `GET /online` | `feat(webapi): expose the online list at /online` |
 | Кости лута: побеждает наибольший бросок | `fix(loot): award the loot dice to the highest roll` |
