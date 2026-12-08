@@ -249,12 +249,25 @@ public partial class CharacterSkills
                     switch (type)
                     {
                         case SkillType.Skill:
+                            var skillId = reader.GetUInt32("id");
+                            var skillLevel = reader.GetByte("level");
+                            // The saved row is the source of truth. Re-running AddSkill(id) would
+                            // re-check skill points and active trees and recompute the level from
+                            // the ability level instead of using the stored one.
+                            if (_skillData.TryGetHeirSkill(skillId, out _))
+                                break;
+                            var skillTemplate = SkillManager.Instance.GetSkillTemplate(skillId);
+                            if (skillTemplate == null || !CanLearnInTree(skillTemplate.AbilityId))
+                                break;
                             var skill = new Skill
                             {
-                                Id = reader.GetUInt32("id"),
-                                Level = reader.GetByte("level")
+                                Id = skillId,
+                                Level = skillLevel,
+                                Template = skillTemplate
                             };
-                            AddSkill(skill.Id);
+                            lock (_skillsLock)
+                                Skills[skill.Id] = skill;
+                            Owner.SendPacket(new SCSkillLearnedPacket(skill));
                             break;
                         case SkillType.Buff:
                             var buffId = reader.GetUInt32("id");
