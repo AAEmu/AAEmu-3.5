@@ -274,7 +274,7 @@ Hero-ranking требуют восстановления раскладки по
 | Пункт | Что берём | Наш C# | Rust | Оценка |
 |---|---|---|---|---|
 | Doodad phases | Mining/shearing/Bubble/OpenPaper, `once_one_man`, рост, public farm | partial | `npcs/doodad/*` | **M** |
-| NPC interaction skills | Authored interaction-set skills | partial | `npcs/*` | **S** |
+| NPC interaction skills | Authored interaction-set skills | **сделано**: набор `npc_interactions` отправляется (menu-скилл приоритетнее) | `npcs/*` | **S** |
 | Portals | Safe Portal Mode, cooldown 10 с, book delete/re-discover, navi signs | partial: сделаны кулдаун 10 с и `SCUnitPortalUsed`; safe mode/book/navi — нет | `npcs/portal/*` | **S–M** |
 | World clock | Wall-clock-производное время, непрерывное через рестарт | **сброс на 12:00** | `managers/time.rs`, `config/world.rs` (`GameTimeOffset`) | **S** |
 
@@ -562,6 +562,7 @@ Hero-ranking требуют восстановления раскладки по
 | Верфи: персистентность стапелей и прогресса | `feat(shipyards): persist placed shipyards and their build progress` |
 | Дома: персистентное HP (`housing_health`) | `feat(housing): persist building health` |
 | Почта: окна хранения и истечение писем | `feat(mail): expire mail by retention windows` |
+| NPC: отправка авторского набора interaction-скиллов | `feat(npcs): send the authored interaction skill set` |
 | GM-почта с вложениями `/mail` | `feat(commands): add admin mail with attachments` |
 | WebAPI `GET /online` | `feat(webapi): expose the online list at /online` |
 | Кости лута: побеждает наибольший бросок | `fix(loot): award the loot dice to the highest roll` |
