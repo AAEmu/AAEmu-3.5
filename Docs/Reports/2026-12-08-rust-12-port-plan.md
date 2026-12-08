@@ -523,6 +523,8 @@ Hero-ranking требуют восстановления раскладки по
 | GM-команда `/achievement` (`/ach`) | `feat(commands): add achievement GM command` |
 | Переименование `ScheduleItem.ItemTemplateId` → `ScheduleId` | `refactor(schedule-items): rename the wire type field to schedule id` |
 | Продюсеры уровней способностей | `feat(achievements): report ability levels on ability experience changes` |
+| Продюсеры playtime/gold/quest/kill/item/skill/labor/regrade + индекс записей | `feat(achievements): wire the main gameplay producers` |
+| Тесты правил оценки достижений | `test(achievements): cover the achievement evaluation rules` |
 
 Следующие шаги: рантайм полосы событий (`account_schedule_items`, тик, клейм),
 затем остальные продюсеры достижений (золото, квесты, предметы, крафт) и
