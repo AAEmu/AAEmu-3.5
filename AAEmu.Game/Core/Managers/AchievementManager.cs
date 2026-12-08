@@ -445,6 +445,62 @@ public class AchievementManager : Singleton<AchievementManager>
         return moved;
     }
 
+    /// <summary>
+    /// Reports a PvP death: the record names a zone group in <c>value1</c> (0 = any zone).
+    /// </summary>
+    public int ReportDeathByPvp(Character victim, uint zoneGroupId, bool sendPackets = true) =>
+        ReportDeath(CharRecordKind.DeadByPvp, victim, zoneGroupId, sendPackets);
+
+    /// <summary>Reports an NPC death: the record names a zone group in <c>value1</c> (0 = any).</summary>
+    public int ReportDeathByNpc(Character victim, uint zoneGroupId, bool sendPackets = true) =>
+        ReportDeath(CharRecordKind.DeadByNpc, victim, zoneGroupId, sendPackets);
+
+    private int ReportDeath(CharRecordKind kind, Character victim, uint zoneGroupId, bool sendPackets)
+    {
+        if (victim == null)
+            return 0;
+
+        var moved = 0;
+        foreach (var record in AchievementGameData.Instance.GetRecordsOfKind(kind))
+        {
+            if (record.Value1 != 0 && record.Value1 != (int)zoneGroupId)
+                continue;
+
+            moved += Report(victim, record.Id, victim.Records.Get(record.Id) + 1, sendPackets);
+        }
+
+        return moved;
+    }
+
+    /// <summary>Reports the killer of a wanted victim (kind <c>KillWanted</c>).</summary>
+    public int ReportKillWanted(Character killer, bool sendPackets = true) =>
+        ReportCounter(killer, CharRecordKind.KillWanted, sendPackets);
+
+    /// <summary>Reports repaired equipment pieces (kind <c>ItemFix</c>).</summary>
+    public int ReportItemFixed(Character character, int count, bool sendPackets = true)
+    {
+        if (character == null || count <= 0)
+            return 0;
+
+        var moved = 0;
+        foreach (var record in AchievementGameData.Instance.GetRecordsOfKind(CharRecordKind.ItemFix))
+            moved += Report(character, record.Id, character.Records.Get(record.Id) + count, sendPackets);
+        return moved;
+    }
+
+    /// <summary>Reports a finished house construction (kind <c>MakeHousing</c>, value1 = design id).</summary>
+    public int ReportHousingBuilt(Character character, uint housingDesignId, bool sendPackets = true)
+    {
+        if (character == null || housingDesignId == 0)
+            return 0;
+
+        var moved = 0;
+        foreach (var record in AchievementGameData.Instance.GetRecordsOfKindAndValue(
+                     CharRecordKind.MakeHousing, (int)housingDesignId))
+            moved += Report(character, record.Id, character.Records.Get(record.Id) + 1, sendPackets);
+        return moved;
+    }
+
     /// <summary>Re-evaluates one achievement, storing what it found and telling the client about it.</summary>
     public RefreshResult Refresh(Character character, uint achievementId, bool sendPackets = true)
     {

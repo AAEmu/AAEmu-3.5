@@ -108,6 +108,19 @@ public partial class Character
 
         DoDie(killer, death, broadcastFromVictim: arenaDeath);
         BroadcastPacket(new SCUnitPointsPacket(ObjId, 0, 0, HighAbilityRsc), true);
+
+        // Death achievements: the record names the victim's zone group (0 = any zone).
+        var deathZoneGroupId = ZoneManager.Instance.GetZoneByKey(Transform.ZoneId)?.GroupId ?? 0;
+        if (killer is Character)
+        {
+            if (Buffs.CheckBuff((uint)BuffConstants.Wanted))
+                AchievementManager.Instance.ReportKillWanted((Character)killer);
+            AchievementManager.Instance.ReportDeathByPvp(this, deathZoneGroupId);
+        }
+        else if (killer is Npc)
+        {
+            AchievementManager.Instance.ReportDeathByNpc(this, deathZoneGroupId);
+        }
         if (!arenaDeath)
         {
             ApplyDeathDurabilityLoss(durabilityRatio);

@@ -80,8 +80,14 @@ public sealed class House : Unit
         get => _currentStep;
         set
         {
+            var previousStep = _currentStep;
             _currentStep = value;
             _isDirty = true;
+
+            // A house reaching the finished step is the make_housing achievement event.
+            if (value == -1 && previousStep != -1 && !_isBeingLoadedFromDb && OwnerId > 0 &&
+                WorldManager.Instance.GetCharacterById(OwnerId) is { } owner)
+                AchievementManager.Instance.ReportHousingBuilt(owner, Template.Id);
             ModelId = _currentStep == -1 ? Template.MainModelId : Template.BuildSteps[_currentStep].ModelId;
             if (_currentStep == -1) // TODO ...
             {

@@ -2178,6 +2178,9 @@ public partial class Character : Unit, ICharacter
         }
 
         Connection.SendPacket(new SCItemTaskSuccessPacket(ItemTaskType.Repair, tasks, []));
+
+        if (tasks.Count > 0)
+            AchievementManager.Instance.ReportItemFixed(this, tasks.Count);
     }
 
     /// <summary>
