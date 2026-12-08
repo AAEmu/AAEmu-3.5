@@ -605,14 +605,10 @@ public class LootingContainer(IBaseUnit owner)
         }
         else
         {
-            itemEntry.Item.Id = ItemIdManager.Instance.GetNextId();
-            // Try to add the new item
+            // AcquireDefaultItem creates the item and its id itself. Allocating an id here
+            // (as the old code did) leaked it: nothing used or released it.
             if (!player.Inventory.Bag.AcquireDefaultItem(didLootAll ? ItemTaskType.LootAll : ItemTaskType.Loot, itemEntry.Item.TemplateId, itemEntry.Item.Count, itemEntry.Item.Grade))
             {
-                // Free the Id again if failed
-                ItemIdManager.Instance.ReleaseId((uint)itemEntry.Item.Id);
-                // Re-assign the original loot bag id 
-                itemEntry.Item.Id = fullOldItemId;
                 // Send a bag full fail message
                 // player.SendErrorMessage(ErrorMessageType.BagFull);
                 player.SendPacket(new SCLootItemFailedPacket(ErrorMessageType.BagFull, LootOwnerType, LootOwner.ObjId, itemEntry.ItemIndex, itemEntry.Item.TemplateId));
