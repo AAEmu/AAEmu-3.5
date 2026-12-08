@@ -153,7 +153,7 @@ public class MusicManager(IMusicIdManager musicIdManager, IItemManager itemManag
     public bool CreateSheetMusic(Character player, Item sourceItem)
     {
         // Check if a valid owned item
-        if (sourceItem == null || sourceItem.HoldingContainer.OwnerId != player.Id)
+        if (sourceItem == null || sourceItem.HoldingContainer == null || sourceItem.HoldingContainer.OwnerId != player.Id)
         {
             Logger.Warn("Player {0} ({1}) does not own the used source item", player.Name, player.Id);
             return false;
@@ -163,6 +163,22 @@ public class MusicManager(IMusicIdManager musicIdManager, IItemManager itemManag
         if (!_uploadQueue.TryGetValue(player.Id, out var sud))
         {
             Logger.Warn("Player {0} ({1}) did not upload any music yet.", player.Name, player.Id);
+            return false;
+        }
+
+        // Re-verify the composition limit: Artistry may have been downgraded between the
+        // upload and the end of the item cast.
+        var artistryStep = player.Actability.Actabilities
+            .TryGetValue(MusicNoteRules.ArtistryActabilityId, out var artistry)
+            ? artistry.Step
+            : (byte)0;
+        var compositionLimit = MusicNoteRules.LimitForStep(_noteLimits, artistryStep);
+        if (MusicNoteRules.ExceedsLimit(sud.Song, compositionLimit))
+        {
+            _uploadQueue.Remove(player.Id);
+            player.SendErrorMessage(ErrorMessageType.UserNoteCannotSave);
+            Logger.Warn("Player {0} ({1}) can no longer save a {2} character song (Artistry step {3} limit {4})",
+                player.Name, player.Id, sud.Song?.Length ?? 0, artistryStep, compositionLimit);
             return false;
         }
 
