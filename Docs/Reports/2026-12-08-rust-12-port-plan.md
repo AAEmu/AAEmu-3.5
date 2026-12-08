@@ -561,17 +561,17 @@ Hero-ranking требуют восстановления раскладки по
 |---|---|
 | Групповой спавн с формациями (`formation_offset_*`, поворот по yaw) | `feat(spawn): spawn NPC groups with their authored formations` |
 | Группа считается одним слотом населения | `fix(spawn): count an NPC group as one population slot` |
+| Разброс area/multi-point спавнов по `test_radius_npc` | `feat(spawn): spread area and multi-point spawns by test_radius_npc` |
 
 Осталось (P1–P3):
 
 1. Группы: шаринг агро по `aggro_rule_id`, `enable_respawn` (пока группа
-   целиком переспавнивается через min-population/orchestrator), учёт группы
-   как одного слота для спавнеров с `maxPopulation > 1`, `formation_tension`.
+   целиком переспавнивается через min-population/orchestrator),
+   `formation_tension`.
 2. `save_indun`: персистентность состояния данжевых спавнеров.
-3. `test_radius_npc`: переразброс точек внутри area-плейсмента.
-4. Spawn/despawn-эффекты (`npc_spawner_spawn_effects`) — проверить, что
+3. Spawn/despawn-эффекты (`npc_spawner_spawn_effects`) — проверить, что
    skill-путь `NpcSpawnerSpawnEffect` покрывает все authored-случаи.
-5. Диагностика/сравнение наборов спавна по образцу `SpawnSetComparator`.
+4. Диагностика/сравнение наборов спавна по образцу `SpawnSetComparator`.
 
 Источник данных: `compact.server.table.sqlite3` (патчится из
 `SQL/patches/server/startup`); 10.x `game_decrypted.sqlite3` — источник
