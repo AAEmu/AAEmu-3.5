@@ -501,6 +501,46 @@ public class AchievementManager : Singleton<AchievementManager>
         return moved;
     }
 
+    /// <summary>Reports a completed specialty (trade pack) sale.</summary>
+    public int ReportSpecialtySold(Character character, uint packItemId, uint destinationNpcId,
+        bool sendPackets = true)
+    {
+        if (character == null || packItemId == 0)
+            return 0;
+
+        var moved = 0;
+        foreach (var record in AchievementGameData.Instance.GetRecordsOfKindAndValue(
+                     CharRecordKind.SellItem, (int)packItemId))
+        {
+            if (record.Value2 != 0 && record.Value2 != (int)destinationNpcId)
+                continue;
+
+            moved += Report(character, record.Id, character.Records.Get(record.Id) + 1, sendPackets);
+        }
+
+        return moved;
+    }
+
+    /// <summary>Reports an emotion expressed at an NPC (record names NPC and emotion).</summary>
+    public int ReportNpcEmotion(Character character, uint npcTemplateId, uint emotionId,
+        bool sendPackets = true)
+    {
+        if (character == null || npcTemplateId == 0 || emotionId == 0)
+            return 0;
+
+        var moved = 0;
+        foreach (var record in AchievementGameData.Instance.GetRecordsOfKindAndValue(
+                     CharRecordKind.NpcEmotion, (int)npcTemplateId))
+        {
+            if (record.Value2 != 0 && record.Value2 != (int)emotionId)
+                continue;
+
+            moved += Report(character, record.Id, character.Records.Get(record.Id) + 1, sendPackets);
+        }
+
+        return moved;
+    }
+
     /// <summary>Re-evaluates one achievement, storing what it found and telling the client about it.</summary>
     public RefreshResult Refresh(Character character, uint achievementId, bool sendPackets = true)
     {

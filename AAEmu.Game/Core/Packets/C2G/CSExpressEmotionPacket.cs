@@ -23,6 +23,13 @@ public class CSExpressEmotionPacket() : GamePacket(CSOffsets.CSExpressEmotionPac
         {
             var animId = ExpressTextManager.Instance.GetExpressAnimId(emotionId);
             QuestManager.Instance.DoOnExpressFireEvents(Connection.ActiveChar, animId, characterObjId, npcObjId);
+
+            // npc_emotion achievements name the NPC and the express text id.
+            if (Connection.ActiveChar is { } character &&
+                character.ParentWorld?.GetNpc(npcObjId) is { } emotionNpc)
+            {
+                AchievementManager.Instance.ReportNpcEmotion(character, emotionNpc.TemplateId, emotionId);
+            }
         }
     }
 }

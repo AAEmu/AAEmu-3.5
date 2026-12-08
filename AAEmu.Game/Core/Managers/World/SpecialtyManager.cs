@@ -384,6 +384,8 @@ public class SpecialtyManager : Singleton<SpecialtyManager>, ISpecialtyManager
         // TODO: Calculate proper labor by skill level
         player.ChangeLabor((short)-laborCost, (int)ActabilityType.Commerce);
 
+        AchievementManager.Instance.ReportSpecialtySold(player, backpack.TemplateId, npc.TemplateId);
+
         // Add one pack sold in this zone during this tick
         var zoneGroupId = ZoneManager.Instance.GetZoneByKey(player.Transform.ZoneId)?.GroupId ?? 0;
         lock (_ratioLock)
