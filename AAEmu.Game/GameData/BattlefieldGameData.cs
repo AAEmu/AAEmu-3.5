@@ -67,6 +67,7 @@ public class BattlefieldGameData : Singleton<BattlefieldGameData>, IGameDataLoad
                         Corps2FactionId = reader.GetUInt32("corps2_id"),
                         TimeOpening = reader.GetInt32("time_opening"),
                         TimeEnding = reader.GetInt32("time_ending"),
+                        TimeUnearnedWin = reader.GetInt32("time_unearned_win"),
                         TimePlaying = reader.GetInt32("time_playing"),
                         VictoryScore = reader.GetInt32("victory_score"),
                         Mode = reader.GetInt32("game_rule_mode_id"),

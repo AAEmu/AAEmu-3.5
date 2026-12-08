@@ -7,6 +7,7 @@ public class GameRuleSet
     public uint Corps1FactionId { get; set; }
     public uint Corps2FactionId { get; set; }
     public int TimeOpening { get; set; }
+    public int TimeUnearnedWin { get; set; }
     public int TimeEnding { get; set; }
     public int TimePlaying { get; set; }
     public int VictoryScore { get; set; }

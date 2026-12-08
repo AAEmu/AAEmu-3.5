@@ -36,6 +36,7 @@ public partial class InstantGame
     private readonly ulong _qualifiedId;
 
     private readonly CancellationTokenSource _endGameTokenSource;
+    private CancellationTokenSource _unearnedWinTokenSource;
     private int _round;
     private long _roundOpensAt;
     private long _lastRoundCompletedAt;
@@ -81,6 +82,9 @@ public partial class InstantGame
             character.Events.OnDisconnect += OnPlayerDisconnect;
             character.SendPacket(new SCInviteToInstantGamePacket(_zoneInstanceId, _battlefield.RuleSet.Id, corps, _qualifiedId));
         }
+
+        // A returning participant cancels a pending default-win forfeit.
+        CancelUnearnedWin();
     }
 
     public bool RemovePlayer(Character character)
@@ -113,8 +117,104 @@ public partial class InstantGame
                     member.Corps.Members.Remove(member);
                 }
             }
+        }
 
-            return true;
+        // A started match with one corps emptied schedules the unearned-win forfeit.
+        CheckUnearnedWin();
+        return true;
+    }
+
+    /// <summary>
+    /// Schedules (or keeps) the default-win forfeit when one corps has no participants left,
+    /// and cancels it when both corps are populated again.
+    /// </summary>
+    private void CheckUnearnedWin()
+    {
+        var seconds = _battlefield.RuleSet.TimeUnearnedWin;
+        if (seconds <= 0)
+            return;
+
+        GetEmptyOpponent(out var forfeit);
+        if (!forfeit)
+        {
+            CancelUnearnedWin();
+            return;
+        }
+        CancellationToken token;
+        lock (_members)
+        {
+            if (_unearnedWinTokenSource != null)
+                return;
+            _unearnedWinTokenSource = new CancellationTokenSource();
+            token = _unearnedWinTokenSource.Token;
+        }
+
+        // Inform the remaining participants of the forfeit countdown.
+        BroadcastPacket(new SCInstantGameRemainTimePacket((uint)(Math.Max(0, seconds) * 1000)));
+
+        After(TimeSpan.FromSeconds(seconds), () =>
+        {
+            lock (_members)
+            {
+                _unearnedWinTokenSource?.Dispose();
+                _unearnedWinTokenSource = null;
+
+                if (_resultsSent || !HasStarted)
+                    return;
+
+                var winnerNow = GetEmptyOpponent(out var stillForfeit);
+                if (!stillForfeit)
+                    return;
+
+                if (winnerNow == InstantCorps.Corps1)
+                {
+                    _corps1Result.State = VictoryState.Win;
+                    _corps2Result.State = VictoryState.Lose;
+                }
+                else
+                {
+                    _corps1Result.State = VictoryState.Lose;
+                    _corps2Result.State = VictoryState.Win;
+                }
+
+                Finish(BattlefieldEndingReason.UnearnedWin);
+            }
+        }, token);
+    }
+
+    /// <summary>
+    /// The corps that wins by the opponent emptying. <paramref name="forfeit"/> is false unless
+    /// exactly one corps has no participants and the other still has some.
+    /// </summary>
+    private InstantCorps GetEmptyOpponent(out bool forfeit)
+    {
+        lock (_members)
+        {
+            var corps1 = 0;
+            var corps2 = 0;
+            foreach (var corps in _characterCorps.Values)
+            {
+                if (corps == InstantCorps.Corps1)
+                    corps1++;
+                else if (corps == InstantCorps.Corps2)
+                    corps2++;
+            }
+
+            var winner = InstantGameForfeitRules.EmptyOpponent(corps1, corps2, HasStarted, _resultsSent);
+            forfeit = winner != InstantCorps.Invalid;
+            return winner;
+        }
+    }
+
+    private void CancelUnearnedWin()
+    {
+        lock (_members)
+        {
+            if (_unearnedWinTokenSource == null)
+                return;
+            _unearnedWinTokenSource.Cancel();
+            _unearnedWinTokenSource.Dispose();
+            _unearnedWinTokenSource = null;
         }
     }
 
@@ -293,6 +393,8 @@ public partial class InstantGame
 
     private void Finish(BattlefieldEndingReason reason)
     {
+        CancelUnearnedWin();
+
         if (_resultsSent)
             return;
 
@@ -342,6 +444,7 @@ public partial class InstantGame
 
     private void DestroyInstantGame()
     {
+        CancelUnearnedWin();
         Character[] players;
         lock (_members)
             players = [.. _players];
