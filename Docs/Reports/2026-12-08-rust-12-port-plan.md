@@ -177,7 +177,7 @@ Hero-ranking требуют восстановления раскладки по
 |---|---|---|---|---|
 | Dungeon encounters (Sharpwind и др.) | Архитектуру encounter-хуков (room events, boss signals, cleanup), а не контент 1.2 | encounter-системы нет; у Sharpwind/Palace Cellar/Burnt Castle/Hadir/Kroloal/Howling Abyss **ноль `indun_events`**, только статические спавны | `systems/instances/encounters/*` | **L** (каркас 15–25 pd) |
 | Dungeon rules & mentoring | Лимиты эпохи, возвратные забеги, mentor/mentee, парные сундуки, Gilda | нет | `instances/mentoring.rs`, `dungeon.rs` | **S–M** |
-| Arenas & battlefields | Next Room, forfeit при опустевшей команде, корректное распределение очков и ranking-выплаты | раунды/матчмейкинг работают; выплата только один participation-item, forfeit/next-room — заглушки | `instances/instant_game.rs` (2,4 тыс.) | **S–M** (сверка) |
+| Arenas & battlefields | Next Room, forfeit при опустевшей команде, корректное распределение очков и ranking-выплаты | раунды/матчмейкинг и Next Room работают; forfeit по `time_unearned_win` сделан; ranking-выплаты — нет | `instances/instant_game.rs` (2,4 тыс.) | **S–M** (сверка) |
 | World bosses | Приёмы: egg-driven spawn, наследование агро, sea-range visibility | нет | `instances/encounters/{red_dragon,kraken}`, npcs | **S** каждый (контент 3.5 отдельно) |
 | Rifts / seasonal events | Планировщик волн/целей + баннеры | нет; **провод `SCScheduledEventStarted/Ended` подтверждён** | `npcs/schedule_events.rs`, doodad-скрипты | **M–L** |
 | TowerDef (не в документе, но в Rust) | Runtime 99 сценариев, волны, цели, награды | только пакеты | `instances/tower_def.rs` (1,8 тыс.) | **M** |
@@ -555,6 +555,7 @@ Hero-ranking требуют восстановления раскладки по
 | Порталы: кулдаун 10 с, эффект использования, локальный телепорт | `fix(portals): enforce the reuse cooldown and unfreeze local teleports` |
 | Осады: серверный недельный календарь фаз + `/siege` | `feat(sieges): add the weekly siege calendar and a /siege command` |
 | Семьи: лимит 8 и защита от устаревших lookup'ов | `fix(families): enforce the eight-member limit and guard stale lookups` |
+| Арены: `UnearnedWin` при опустевшей команде | `feat(arenas): finish a match with an unearned win when a corps empties` |
 | GM-почта с вложениями `/mail` | `feat(commands): add admin mail with attachments` |
 | WebAPI `GET /online` | `feat(webapi): expose the online list at /online` |
 | Кости лута: побеждает наибольший бросок | `fix(loot): award the loot dice to the highest roll` |
