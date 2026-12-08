@@ -449,19 +449,19 @@ Hero-ranking требуют восстановления раскладки по
 | Двойная отправка `SCUnitsRemoved`/`SCDoodadsRemoved` в соседних регионах | **уже исправлено**: `GetNeighbors()` включал свою клетку, теперь пропускается | `fix(world): stop duplicate visibility packets for the own cell and gimmicks` |
 | Двойной показ child-объектов при первом `AddVisibleObject` | **уже исправлено** тем же изменением (своя клетка не обрабатывается дважды) | — |
 | `SCUnitState` добавляет баффы 8000011/8000012 | **не применимо**: в коде таких баффов нет | — |
-| `SCUnitMovements` без move-type байта | вероятно | проверить |
+| `SCUnitMovements` без move-type байта | **исправлено**: добавлен байт дискриминатора | `fix(packets): write the move-type byte in SCUnitMovements` |
 | Двойной запуск `RegisterIndunEvents` | **исправлено**: регистрация идемпотентна | `fix(indun): register dungeon events once` |
-| Двойное списание входного предмета в инстанс | вероятно | проверить |
+| Двойное списание входного предмета в инстанс | **исправлено**: проверка только читает, предмет списывается один раз при создании | `fix(indun): charge the entry item once when a dungeon is created` |
 | `QuestActObjZoneMonsterHunt` никогда не завершается (`count > Count`) | **исправлено**: `>= Count` | `fix(quests): complete zone monster hunts at the target count` |
-| Инвертированная проверка «spawn all» в расписаниях | вероятно | проверить |
-| Дублирование id при `DoRandomSpawn` | вероятно | проверить |
+| Инвертированная проверка «spawn all» в расписаниях | **исправлено**: `SpawnAll` спавнит, когда расписание разрешает | `fix(spawn): fix the inverted SpawnAll guard and duplicate random spawns` |
+| Дублирование id при `DoRandomSpawn` | **исправлено**: без предварительного `Create`, все члены группы трекаются, без повторного `Spawn()` | `fix(spawn): fix the inverted SpawnAll guard and duplicate random spawns` |
 | `FinishRolling` выбирает случайного среди всех (не максимум) | **исправлено**: побеждает наибольший бросок | `fix(loot): award the loot dice to the highest roll` |
-| Утечка item id при loot-гранте | вероятно | проверить |
+| Утечка item id при loot-гранте | **исправлено**: id больше не резервируется впустую | `fix(loot): stop leaking an item id on every non-tradepack loot grant` |
 | Осиротевшие строки `slot_type Mail` при merge в стек | **покрыто** удалением слитой строки при загрузке | `fix(items): drop merged stack rows when loading user items` |
 | `ItemManager.LoadUserItems` не удаляет слитую строку (предметы «воскресают») | **исправлено** | `fix(items): drop merged stack rows when loading user items` |
 | `SplitOrMoveItemEx` присваивает owner источника | **уже закрыто**: владелец форсируется по контейнеру | — |
 | `FriendManager.Load` ключует по `id` вместо `(id, owner)` | **исправлено** | `fix(friends): key the loaded friend rows by (id, owner)` |
-| `CharacterSkills.Load` переучивает скиллы через `AddSkill` | вероятно | проверить |
+| `CharacterSkills.Load` переучивает скиллы через `AddSkill` | **исправлено**: строки грузятся как сохранены (уровень/шаблон) | `fix(skills): load saved skills as stored instead of re-learning them` |
 | `BindType.HasFlag` на enum без флагов | **исправлено**: сравнение по значению | `fix(items): compare ItemBindType by value instead of HasFlag` |
 | `ExpandSlot` не отправляет MoneyChange | **исправлено** | `fix(inventory): send the money change when expanding slots` |
 | `Specialty.VendorExist` читает колонку `id` | **не применимо**: в 3.5 читается `vendor_exist` | — |
@@ -539,6 +539,11 @@ Hero-ranking требуют восстановления раскладки по
 | Зона-хант квестов завершается на целевом счётчике | `fix(quests): complete zone monster hunts at the target count` |
 | `ExpandSlot`: отправка `MoneyChange` | `fix(inventory): send the money change when expanding slots` |
 | Инстансы: однократная регистрация событий | `fix(indun): register dungeon events once` |
+| `SCUnitMovements`: байт move-type | `fix(packets): write the move-type byte in SCUnitMovements` |
+| Спавн: инверсия `SpawnAll` и дубли в `DoRandomSpawn` | `fix(spawn): fix the inverted SpawnAll guard and duplicate random spawns` |
+| Утечка item id при обычном loot-гранте | `fix(loot): stop leaking an item id on every non-tradepack loot grant` |
+| Инстанс: списание входного предмета один раз | `fix(indun): charge the entry item once when a dungeon is created` |
+| Скиллы: загрузка сохранённых значений без переучивания | `fix(skills): load saved skills as stored instead of re-learning them` |
 | GM-почта с вложениями `/mail` | `feat(commands): add admin mail with attachments` |
 | WebAPI `GET /online` | `feat(webapi): expose the online list at /online` |
 | Кости лута: побеждает наибольший бросок | `fix(loot): award the loot dice to the highest roll` |
