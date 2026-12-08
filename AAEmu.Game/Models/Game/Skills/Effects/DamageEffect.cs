@@ -16,6 +16,9 @@ namespace AAEmu.Game.Models.Game.Skills.Effects;
 
 public class DamageEffect : EffectTemplate
 {
+    /// <summary>Compact <c>system_factions</c> 170: the scarecrow training dummies.</summary>
+    private const uint TrainingDummyFactionId = 170;
+
     // update to 3.5.0.3
     public float ActabilityAdd { get; set; }
     public uint ActabilityGroupId { get; set; }
@@ -249,6 +252,27 @@ public class DamageEffect : EffectTemplate
                     min *= (float)factor;
                     max *= (float)factor;
                 }
+            }
+        }
+
+        // PvE level bonus: a player character hitting an NPC above/below its level follows
+        // formulas row 20 (damage_bonus_multiplier_by_level). The row is authored for
+        // pc_level/npc_level and returns x1 or a bonus; training dummies and siege weapons are
+        // structures, not PvE mobs, so they keep x1.
+        if (caster is Character pcCaster && trg is Npc npcTarget &&
+            npcTarget.Template?.NpcKindId != NpcKindType.SiegeWeapon &&
+            (uint)(npcTarget.Faction?.Id ?? 0) != TrainingDummyFactionId &&
+            FormulaManager.Instance.GetFormula((uint)FormulaKind.DamageBonusMultiplierByLevel) is { } levelFormula)
+        {
+            var levelFactor = levelFormula.Evaluate(new Dictionary<string, double>(2)
+            {
+                ["pc_level"] = pcCaster.Level,
+                ["npc_level"] = npcTarget.Level
+            });
+            if (double.IsFinite(levelFactor) && levelFactor > 1)
+            {
+                min *= (float)levelFactor;
+                max *= (float)levelFactor;
             }
         }
 
