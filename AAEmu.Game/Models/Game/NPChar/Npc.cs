@@ -38,6 +38,12 @@ public partial class Npc : Unit
     public NpcSpawner Spawner { get; set; }
 
     /// <summary>
+    /// The group spawn instance this NPC belongs to (0 for a single-NPC member). One group
+    /// counts as one population slot however many members are still alive.
+    /// </summary>
+    public long GroupSpawnToken { get; set; }
+
+    /// <summary>
     /// This is the "Idle Animation Id" that is used in UnitModelChangePosture, it can change depending on the time of the day
     /// </summary>
     public uint AnimActionId

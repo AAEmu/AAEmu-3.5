@@ -55,6 +55,39 @@ public class NpcSpawner : Spawner<Npc>
             return live;
         }
     }
+    /// <summary>Whether this placement produces NPC groups (<c>member_type = NpcGroup</c>).</summary>
+    public bool IsGroupSpawner =>
+        SpawnableNpcs.Count > 0 &&
+        SpawnableNpcs.Any(line => string.Equals(line.MemberType, "NpcGroup", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Live population in slots: one unit per single NPC, one unit per group instance with any
+    /// member still alive (ArcheageZones counts a group as a single slot).
+    /// </summary>
+    public int LivePopulationCount
+    {
+        get
+        {
+            if (!SpawnedNpcs.TryGetValue(SpawnerId, out var list) || list.Count == 0)
+                return 0;
+
+            if (!IsGroupSpawner)
+                return LiveSpawnCount;
+
+            lock (list)
+            {
+                var tokens = new HashSet<long>();
+                foreach (var npc in list)
+                {
+                    if (npc is { IsDead: false } && npc.GroupSpawnToken > 0)
+                        tokens.Add(npc.GroupSpawnToken);
+                }
+
+                return tokens.Count;
+            }
+        }
+    }
+
     private bool IsSpawnScheduled { get; set; } = false;
     private bool IsDespawnScheduled { get; set; } = false;
     private bool RespawnDenied { get; set; }
@@ -458,7 +491,9 @@ public class NpcSpawner : Spawner<Npc>
         if (maxPopulation == 0)
             maxPopulation = 1;
 
-        var population = CurrentSpawnCount + AreOtherNpcsInSpawnZone().Item2;
+        var population = LivePopulationCount;
+        if (!IsGroupSpawner)
+            population += AreOtherNpcsInSpawnZone().Item2;
 
         if (Template.SuspendSpawnCount > 0 && population >= Template.SuspendSpawnCount)
         {
@@ -1027,7 +1062,7 @@ public class NpcSpawner : Spawner<Npc>
         // spawn while every call still looks like "max population reached" and the slot is re-announced forever.
         // Legacy json spawners keep counting tracked entries: there a corpse deliberately blocks the respawn
         // until it is removed (HasCorpse()).
-        var populationCount = ZonePopulationManaged ? LiveSpawnCount : CurrentSpawnCount;
+        var populationCount = ZonePopulationManaged ? LivePopulationCount : CurrentSpawnCount;
         if (populationCount >= Template.MaxPopulation)
         {
             //Logger.Debug($"[Spawn] SpawnerId={SpawnerId} reached max population ({populationCount}/{Template.MaxPopulation})");

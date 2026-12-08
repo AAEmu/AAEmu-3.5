@@ -367,20 +367,11 @@ public sealed class ZoneNpcSpawnOrchestrator
             return _pendingBySid.GetValueOrDefault(placementSid);
     }
 
-    private static int GetLiveCount(NpcSpawner spawner)
-    {
-        if (!spawner.SpawnedNpcs.TryGetValue(spawner.SpawnerId, out var list) || list.Count == 0)
-            return 0;
-
-        var live = 0;
-        foreach (var npc in list)
-        {
-            if (npc is { IsDead: false })
-                live++;
-        }
-
-        return live;
-    }
+    /// <summary>
+    /// Live population in slots. A group placement holds one slot while any member is alive, so a
+    /// group of five does not consume five slots.
+    /// </summary>
+    private static int GetLiveCount(NpcSpawner spawner) => spawner.LivePopulationCount;
 
     /// <summary>Сколько NPC размещение вообще держит в списке (живые и трупы) — только для диагностики.</summary>
     private static int TrackedCount(NpcSpawner spawner) =>

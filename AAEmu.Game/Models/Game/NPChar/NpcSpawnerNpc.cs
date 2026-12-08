@@ -18,6 +18,9 @@ public class NpcSpawnerNpc : Spawner<Npc>
     // ReSharper disable once InconsistentNaming
     private static readonly Logger Logger = LogManager.GetCurrentClassLogger();
 
+    /// <summary>Source of the per-spawn group tokens used for slot accounting.</summary>
+    private static long s_groupSpawnToken;
+
     /// <summary>
     /// NpcSpawnerTemplateId
     /// </summary>
@@ -89,7 +92,8 @@ public class NpcSpawnerNpc : Spawner<Npc>
     /// Spawns one NPC at the spawner position plus an optional formation offset (ArcheageZones
     /// group members carry their slot in <c>npc_group_members.formation_offset_*</c>).
     /// </summary>
-    private Npc SpawnOne(NpcSpawner npcSpawner, uint npcId, Vector3 formationOffset, uint ownerId = 0)
+    private Npc SpawnOne(NpcSpawner npcSpawner, uint npcId, Vector3 formationOffset, uint ownerId = 0,
+        long groupSpawnToken = 0)
     {
         var npc = NpcManager.Instance.Create(npcSpawner.ParentWorld, 0, npcId);
         if (npc == null)
@@ -100,6 +104,7 @@ public class NpcSpawnerNpc : Spawner<Npc>
 
         npc.ParentWorld = npcSpawner.ParentWorld;
         npc.OwnerId = ownerId;
+        npc.GroupSpawnToken = groupSpawnToken;
 
         npc.RegisterNpcEvents();
 
@@ -230,11 +235,12 @@ public class NpcSpawnerNpc : Spawner<Npc>
             return [];
         }
 
+        var groupSpawnToken = Interlocked.Increment(ref s_groupSpawnToken);
         var npcs = new List<Npc>(members.Count);
         foreach (var member in members.OrderBy(m => m.Id))
         {
             var offset = new Vector3(member.FormationOffsetX, member.FormationOffsetY, member.FormationOffsetZ);
-            var npc = SpawnOne(npcSpawner, (uint)member.NpcId, offset, ownerId);
+            var npc = SpawnOne(npcSpawner, (uint)member.NpcId, offset, ownerId, groupSpawnToken);
             if (npc == null)
             {
                 Logger.Warn($"Npc {member.NpcId} of group {groupId} from spawner Id {npcSpawner.Id} not exist at db.");
