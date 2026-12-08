@@ -188,7 +188,7 @@ Hero-ranking требуют восстановления раскладки по
 |---|---|---|---|---|
 | Fixed-damage DoT split | Делить `FixedMin/Max` на тик (сейчас fixed перезаписывает уже делённый урон) | **баг** `DamageEffect.cs:273-315` | `skills/effects/combat.rs` | **S** |
 | Close-range archery penalty | Использовать `FormulaKind.DamageMultiplierByRange` | формула объявлена, не читается | `skills/effects/combat.rs` | **S** |
-| PvE level damage bonus | `DamageBonusMultiplierByLevel`/`Penalty…` | не читаются | `skills/effects/combat.rs` | **S** |
+| PvE level damage bonus | `DamageBonusMultiplierByLevel`/`Penalty…` | **сделано**: строка 20 применяется к персонажу по NPC (без манекенов/осадных орудий) | `skills/effects/combat.rs` | **S** |
 | Final attribute caps + Flexibility/Bull's Eye по формулам | Убрать хардкод 5300/8000/90/105 | partial | `skills/stats.rs`, `effects/combat.rs` | **S–M** |
 | Honor modifiers | Модификаторы урона/наград за честь | атрибуты не используются | `skills/combat/*` | **S** |
 | Shared cooldown tags persist | Сохранять теги, а не только end-time | partial | `skills/*` | **S** |
@@ -545,6 +545,7 @@ Hero-ranking требуют восстановления раскладки по
 | Инстанс: списание входного предмета один раз | `fix(indun): charge the entry item once when a dungeon is created` |
 | Скиллы: загрузка сохранённых значений без переучивания | `fix(skills): load saved skills as stored instead of re-learning them` |
 | Слияние стеков только при совпадении грейда/флагов/UCC/таймеров | `fix(items): only merge stacks that share grade, flags and timers` |
+| PvE-бонус урона по уровню (строка 20) | `feat(combat): apply the PvE damage bonus by level` |
 | GM-почта с вложениями `/mail` | `feat(commands): add admin mail with attachments` |
 | WebAPI `GET /online` | `feat(webapi): expose the online list at /online` |
 | Кости лута: побеждает наибольший бросок | `fix(loot): award the loot dice to the highest roll` |
