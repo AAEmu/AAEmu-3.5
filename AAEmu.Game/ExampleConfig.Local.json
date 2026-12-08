@@ -20,5 +20,15 @@
     "World": {
         "ClientNpcSpawnEnabled": true,
         "ClientNpcSpawnZoneKeys": [ 129, 179 ]
+    },
+    "ScheduledEvents": {
+        "Enabled": false,
+        "Events": [
+            {
+                "ScheduleId": 0,
+                "OpenMessage": "",
+                "CloseMessage": ""
+            }
+        ]
     }
 }

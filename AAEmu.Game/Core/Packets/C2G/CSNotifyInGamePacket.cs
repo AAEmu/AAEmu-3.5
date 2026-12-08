@@ -38,6 +38,7 @@ public class CSNotifyInGamePacket() : GamePacket(CSOffsets.CSNotifyInGamePacket,
         AchievementManager.Instance.OnEnterWorld(Connection.ActiveChar);
         ScheduleItemManager.Instance.OnEnterWorld(Connection.ActiveChar);
         DominionManager.Instance.SendTo(Connection.ActiveChar);
+        GameScheduleManager.Instance.SendScheduledEvents(Connection.ActiveChar);
 
         Logger.Info($"NotifyInGame: {Connection.ActiveChar?.Name} ({Connection.ActiveChar?.Id})");
     }

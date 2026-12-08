@@ -1,6 +1,11 @@
 ﻿using AAEmu.Commons.Utils;
+using AAEmu.Game.Core.Managers.World;
+using AAEmu.Game.Core.Packets.G2C;
 using AAEmu.Game.GameData;
 using AAEmu.Game.GameData.Framework;
+using AAEmu.Game.Models;
+using AAEmu.Game.Models.Game;
+using AAEmu.Game.Models.Game.Char;
 using AAEmu.Game.Models.Game.Schedules;
 
 using NCrontab;
@@ -28,6 +33,11 @@ public class GameScheduleManager(
     private Dictionary<int, GameScheduleQuests> _gameScheduleQuests;
     private List<int> GameScheduleId { get; set; }
 
+    private readonly object _scheduledEventsLock = new();
+    private HashSet<int> _activeScheduledEvents = [];
+    private bool _scheduledEventsSeeded;
+    private const int ScheduledEventTickSeconds = 30;
+
     public void Load()
     {
         if (_loaded)
@@ -38,6 +48,9 @@ public class GameScheduleManager(
         SchedulesGameData.Instance.PostLoad();
 
         LoadGameScheduleSpawnersData(); // добавил разделение spawnerId для Npc & Doodads
+
+        TickManager.Instance.OnTick.Subscribe(ScheduledEventsTick,
+            TimeSpan.FromSeconds(ScheduledEventTickSeconds), true);
 
         Logger.Info("Loaded schedules");
 
@@ -317,6 +330,71 @@ public class GameScheduleManager(
         }
         return GameScheduleId.Count != 0;
     }
+
+    /// <summary>Whether a <c>game_schedules</c> row is inside its window right now.</summary>
+    public bool IsScheduleActive(int scheduleId) =>
+        _gameSchedules != null && _gameSchedules.TryGetValue(scheduleId, out var schedule) &&
+        CheckData(schedule) is (true, false);
+
+    /// <summary>
+    /// Evaluates the configured event allow-list and broadcasts the opening/closing banner on an
+    /// edge. The first tick only seeds the state, so a restart does not re-announce running
+    /// events; a player entering the world still receives the active banners.
+    /// </summary>
+    private void ScheduledEventsTick(TimeSpan delta)
+    {
+        var config = AppConfiguration.Instance.ScheduledEvents;
+        if (config is not { Enabled: true } || config.Events.Count == 0)
+            return;
+
+        var nowActive = new HashSet<int>();
+        foreach (var entry in config.Events)
+            if (IsScheduleActive(entry.ScheduleId))
+                nowActive.Add(entry.ScheduleId);
+
+        lock (_scheduledEventsLock)
+        {
+            if (!_scheduledEventsSeeded)
+            {
+                _activeScheduledEvents = nowActive;
+                _scheduledEventsSeeded = true;
+                return;
+            }
+
+            foreach (var id in ScheduledEventRules.Ended(_activeScheduledEvents, nowActive))
+                if (FindEventEntry(config, id) is { } ended)
+                    WorldManager.Instance.BroadcastPacketToServer(
+                        new SCScheduledEventEndedPacket((uint)id, ScheduledEventRules.ClampMessage(ended.CloseMessage)));
+
+            foreach (var id in ScheduledEventRules.Started(_activeScheduledEvents, nowActive))
+                if (FindEventEntry(config, id) is { } started)
+                    WorldManager.Instance.BroadcastPacketToServer(BuildScheduledEventStarted(started));
+
+            _activeScheduledEvents = nowActive;
+        }
+    }
+
+    /// <summary>Sends the banners of all currently active allow-listed events to one character.</summary>
+    public void SendScheduledEvents(Character character)
+    {
+        if (character == null)
+            return;
+
+        var config = AppConfiguration.Instance.ScheduledEvents;
+        if (config is not { Enabled: true })
+            return;
+
+        foreach (var entry in config.Events)
+            if (IsScheduleActive(entry.ScheduleId))
+                character.SendPacket(BuildScheduledEventStarted(entry));
+    }
+
+    private static ScheduledEventEntry FindEventEntry(ScheduledEventsConfig config, int scheduleId) =>
+        config.Events.FirstOrDefault(entry => entry.ScheduleId == scheduleId);
+
+    private static SCScheduledEventStartedPacket BuildScheduledEventStarted(ScheduledEventEntry entry) =>
+        new((uint)entry.ScheduleId, [], 0, 0, 0, 0, 0, 0, 0, 0,
+            ScheduledEventRules.ClampMessage(entry.OpenMessage));
 
     private static (bool hasStarted, bool hasEnded) CheckData(GameSchedules value)
     {

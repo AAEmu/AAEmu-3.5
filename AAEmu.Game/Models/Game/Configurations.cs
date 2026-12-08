@@ -316,3 +316,26 @@ public class ScriptsConfig
         Reflection
     }
 }
+
+/// <summary>
+/// Seasonal/scheduled event banners. Off by default: the wire format is confirmed, but the
+/// original trigger and texts are not, so the operator lists the <c>game_schedules</c> rows to
+/// announce.
+/// </summary>
+public class ScheduledEventsConfig
+{
+    public bool Enabled { get; set; }
+    public List<ScheduledEventEntry> Events { get; set; } = [];
+}
+
+public class ScheduledEventEntry
+{
+    /// <summary><c>game_schedules.id</c>.</summary>
+    public int ScheduleId { get; set; }
+
+    /// <summary>Banner text of the opening edge.</summary>
+    public string OpenMessage { get; set; } = string.Empty;
+
+    /// <summary>Banner text of the closing edge.</summary>
+    public string CloseMessage { get; set; } = string.Empty;
+}
