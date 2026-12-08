@@ -666,7 +666,7 @@ public class Inventory
             }
 
             // Check if target slot has enough room left for this item
-            if (itemInTargetSlot != null && action != SwapAction.doEquipInEmptySlot && itemInTargetSlot.TemplateId == fromItem?.TemplateId && itemInTargetSlot.Count + count > fromItem.Template.MaxCount && fromItem.Template.MaxCount > 1)
+            if (itemInTargetSlot != null && action != SwapAction.doEquipInEmptySlot && ItemStackRules.CanMerge(fromItem, itemInTargetSlot, itemInTargetSlot.Template.MaxCount) && itemInTargetSlot.Count + count > fromItem.Template.MaxCount && fromItem.Template.MaxCount > 1)
             {
                 Logger.Error("SplitOrMoveItem Target Item stack does not have enough room to take source");
                 return false;
@@ -680,7 +680,7 @@ public class Inventory
                 action = SwapAction.doSplit;
             else if (itemInTargetSlot == null && fromItem?.Count == count)
                 action = SwapAction.doMoveAllToEmpty;
-            else if (itemInTargetSlot != null && itemInTargetSlot.TemplateId == fromItem?.TemplateId && itemInTargetSlot.Template.MaxCount > 1)
+            else if (itemInTargetSlot != null && ItemStackRules.CanMerge(fromItem, itemInTargetSlot, itemInTargetSlot.Template.MaxCount))
                 action = SwapAction.doMerge;
             else
                 action = SwapAction.doSwap;

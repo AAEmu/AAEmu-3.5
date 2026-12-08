@@ -376,7 +376,7 @@ public partial class ItemContainer
         if (
             ContainerType == SlotType.Inventory && item.Template.MaxCount > 1 &&
             currentPreferredSlotItem != null &&
-            currentPreferredSlotItem.TemplateId == item.TemplateId && currentPreferredSlotItem.Grade == item.Grade &&
+            ItemStackRules.CanMerge(item, currentPreferredSlotItem, item.Template.MaxCount) &&
             item.Count + currentPreferredSlotItem.Count <= item.Template.MaxCount)
         {
             newSlot = preferredSlot;
