@@ -175,7 +175,11 @@ public class CharacterAbilities
     {
         // TODO SCAbilityExpChangedPacket
         if (type != AbilityType.None)
+        {
             Abilities[type].Exp += exp;
+            // An ability's level is a record the ability-level achievements watch.
+            AchievementManager.Instance.ReportAbilityLevels(Owner);
+        }
     }
 
     public void AddActiveExp(int exp)
@@ -188,6 +192,8 @@ public class CharacterAbilities
             Abilities[Owner.Ability2].Exp = Math.Min(Abilities[Owner.Ability2].Exp + exp, maxLevelExp);
         if (Owner.Ability3 != AbilityType.None)
             Abilities[Owner.Ability3].Exp = Math.Min(Abilities[Owner.Ability3].Exp + exp, maxLevelExp);
+
+        AchievementManager.Instance.ReportAbilityLevels(Owner);
     }
 
     internal void RaiseActiveExperienceTo(int total)
