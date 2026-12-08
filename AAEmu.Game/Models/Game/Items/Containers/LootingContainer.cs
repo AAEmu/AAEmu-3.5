@@ -529,16 +529,16 @@ public class LootingContainer(IBaseUnit owner)
             targetPlayer?.SendPacket(new SCLootDiceSummaryPacket(LootOwnerType, LootOwner.ObjId, itemEntry.ItemIndex, itemEntry.PlayerRolls));
         }
 
-        // Find the highest rolled value
-        var highestResult = itemEntry.PlayerRolls
+        // Find the highest rolled value (a bid of 1..100 is won by the largest number).
+        var positiveRolls = itemEntry.PlayerRolls
             .Where(x => x.Value > 0)
-            .OrderBy(x => x.Value)
-            .Select(x => x.Value)
-            .FirstOrDefault();
+            .Select(x => (int)x.Value)
+            .ToList();
+        var highestResult = positiveRolls.Count > 0 ? positiveRolls.Max() : 0;
 
-        // Find highest roller(s)
+        // Only the rollers at that value can win; ties are resolved randomly below.
         var highestEntries = itemEntry.PlayerRolls
-            .Where(x => x.Value >= highestResult)
+            .Where(x => x.Value == highestResult)
             .OrderBy(x => x.Value)
             .ToList();
 
