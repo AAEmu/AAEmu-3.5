@@ -1471,7 +1471,7 @@ public class Unit : BaseUnit, IUnit
                 equipItemTemplate.RechargeBuffId > 0)
             {
                 var addChargeBuff = false;
-                var checkExpireTime = equipItemTemplate.BindType.HasFlag(ItemBindType.BindOnUnpack)
+                var checkExpireTime = equipItemTemplate.BindType == ItemBindType.BindOnUnpack
                     ? equipItem.UnpackTime
                     : equipItem.ChargeStartTime;
                 checkExpireTime = checkExpireTime.AddMinutes(equipItemTemplate.ChargeLifetime);
@@ -1485,7 +1485,7 @@ public class Unit : BaseUnit, IUnit
                     addChargeBuff = true;
 
                 // If this item is Bind on unwrap, don't start the buff if it's not unwrapped
-                if (equipItemTemplate.BindType.HasFlag(ItemBindType.BindOnUnpack) && equipItem.HasFlag(ItemFlag.Unpacked) == false)
+                if (equipItemTemplate.BindType == ItemBindType.BindOnUnpack && equipItem.HasFlag(ItemFlag.Unpacked) == false)
                     addChargeBuff = false;
 
                 if (addChargeBuff)
@@ -1528,7 +1528,7 @@ public class Unit : BaseUnit, IUnit
                     equipItemTemplate.RechargeBuffId > 0)
                 {
                     var addChargeBuff = false;
-                    var checkExpireTime = equipItemTemplate.BindType.HasFlag(ItemBindType.BindOnUnpack)
+                    var checkExpireTime = equipItemTemplate.BindType == ItemBindType.BindOnUnpack
                         ? equipItem.UnpackTime
                         : equipItem.ChargeStartTime;
                     checkExpireTime = checkExpireTime.AddMinutes(equipItemTemplate.ChargeLifetime);
@@ -1542,7 +1542,7 @@ public class Unit : BaseUnit, IUnit
                         addChargeBuff = true;
 
                     // If this item is Bind on unwrap, don't start the buff if it's not unwrapped
-                    if (equipItemTemplate.BindType.HasFlag(ItemBindType.BindOnUnpack) && equipItem.HasFlag(ItemFlag.Unpacked) == false)
+                    if (equipItemTemplate.BindType == ItemBindType.BindOnUnpack && equipItem.HasFlag(ItemFlag.Unpacked) == false)
                         addChargeBuff = false;
 
                     if (addChargeBuff)

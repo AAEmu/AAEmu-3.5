@@ -963,7 +963,7 @@ public partial class ItemContainer
             if (newItem is EquipItem equipItem && newItem.Template is EquipItemTemplate equipItemTemplate)
             {
                 equipItem.ChargeCount = equipItemTemplate.ChargeCount;
-                if (equipItemTemplate.ChargeLifetime > 0 && equipItemTemplate.BindType.HasFlag(ItemBindType.BindOnUnpack) == false)
+                if (equipItemTemplate.ChargeLifetime > 0 && equipItemTemplate.BindType != ItemBindType.BindOnUnpack)
                 {
                     equipItem.ChargeStartTime = DateTime.UtcNow;
                 }

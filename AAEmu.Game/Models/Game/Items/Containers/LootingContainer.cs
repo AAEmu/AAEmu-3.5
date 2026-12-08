@@ -399,7 +399,7 @@ public class LootingContainer(IBaseUnit owner)
         }
 
         // Do the Team looting rules require us to do a manual roll?
-        var rollMandatory = (TeamLootingRule.MinimumGrade > 0 && itemEntry.Item.Grade >= TeamLootingRule.MinimumGrade) || (TeamLootingRule.RollForBindOnPickup && itemEntry.Item.Template.BindType.HasFlag(ItemBindType.BindOnPickup));
+        var rollMandatory = (TeamLootingRule.MinimumGrade > 0 && itemEntry.Item.Grade >= TeamLootingRule.MinimumGrade) || (TeamLootingRule.RollForBindOnPickup && itemEntry.Item.Template.BindType == ItemBindType.BindOnPickup);
 
         // Check the other party/raid loot settings (if applicable)
         var allowLootingNow = false;

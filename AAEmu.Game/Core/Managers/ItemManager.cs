@@ -2156,7 +2156,7 @@ public class ItemManager(ISkillManager skillManager, IItemIdManager itemIdManage
     {
         var template = GetTemplate(itemTemplateId);
         // Is a valid item, is a backpack item, doesn't bind on equip (it can bind on pickup)
-        return template is BackpackTemplate && !template.BindType.HasFlag(ItemBindType.BindOnEquip);
+        return template is BackpackTemplate && template.BindType != ItemBindType.BindOnEquip;
     }
 
     private static int UpdateItemContainerTimers(TimeSpan delta, ItemContainer itemContainer, Character character)
