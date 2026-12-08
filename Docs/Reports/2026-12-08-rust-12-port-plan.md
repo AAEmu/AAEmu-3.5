@@ -530,6 +530,8 @@ Hero-ranking требуют восстановления раскладки по
 | Продюсеры продажи specialty-паков и эмоций NPC | `feat(achievements): track specialty sales and NPC emotions` |
 | Продюсер очков чести в конфликтных зонах | `feat(achievements): credit zone-conflict honor gains` |
 | Dominion: персистентность территорий, налог, `/dominion` | `feat(dominion): persist territory ownership and wire tax changes` |
+| WebAPI `GET /dominions` | `feat(webapi): expose persisted dominions at /dominions` |
+| Шаринг агро внутри спавн-группы (`aggro_rule_id`) | `feat(ai): share aggro inside a spawned NPC group` |
 | GM-почта с вложениями `/mail` | `feat(commands): add admin mail with attachments` |
 | WebAPI `GET /online` | `feat(webapi): expose the online list at /online` |
 | Кости лута: побеждает наибольший бросок | `fix(loot): award the loot dice to the highest roll` |
@@ -567,9 +569,9 @@ Hero-ranking требуют восстановления раскладки по
 
 Осталось (P1–P3):
 
-1. Группы: шаринг агро по `aggro_rule_id`, `enable_respawn` (пока группа
-   целиком переспавнивается через min-population/orchestrator),
-   `formation_tension`.
+1. Группы: `enable_respawn` (пока группа целиком переспавнивается через
+   min-population/orchestrator) и `formation_tension`; шаринг агро по
+   `aggro_rule_id` уже сделан.
 2. `save_indun`: персистентность состояния данжевых спавнеров.
 3. Spawn/despawn-эффекты (`npc_spawner_spawn_effects`) — проверить, что
    skill-путь `NpcSpawnerSpawnEffect` покрывает все authored-случаи.
