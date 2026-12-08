@@ -447,33 +447,28 @@ public class NpcSpawner : Spawner<Npc>
 
     private bool CheckSpawnCountCanSpawn()
     {
-        var minPopulation = Template.MinPopulation;
+        if (Template == null)
+            return false;
+
+        // Archived population model (ArcheageZones SpawnerTemplate): maxPopulation is a fixed
+        // number of slots from the shipped data, not a function of how many players stand nearby.
+        // The old code clamped it to the player count, so a spawner next to one player could only
+        // keep one NPC alive whatever the content asked for.
         var maxPopulation = Template.MaxPopulation;
-        if (minPopulation == 0)
-            minPopulation = 1;
+        if (maxPopulation == 0)
+            maxPopulation = 1;
 
-        var playerCount = GetNumberOfPlayerInSpawnRadius(Template);
-        if (playerCount == 0)
-            playerCount = 1;
+        var population = CurrentSpawnCount + AreOtherNpcsInSpawnZone().Item2;
 
-        if (playerCount < minPopulation)
-            maxPopulation = (uint)playerCount;
-
-        if (playerCount >= minPopulation && playerCount <= maxPopulation)
+        if (Template.SuspendSpawnCount > 0 && population >= Template.SuspendSpawnCount)
         {
-            maxPopulation = (uint)playerCount;
-        }
-
-        // Используем вычисляемое свойство CurrentSpawnCount вместо _spawnCount
-        if (Template.SuspendSpawnCount > 0 && CurrentSpawnCount + AreOtherNpcsInSpawnZone().Item2 >= Template.SuspendSpawnCount)
-        {
-            //Logger.Debug($"Spawn count ({CurrentSpawnCount}:{AreOtherNpcsInSpawnZone().Item2}) for SpawnerId: {UnitId}:{SpawnerId} reached suspend limit ({Template.SuspendSpawnCount}).");
+            //Logger.Debug($"Spawn count ({population}) for SpawnerId: {UnitId}:{SpawnerId} reached suspend limit ({Template.SuspendSpawnCount}).");
             return false;
         }
 
-        if (CurrentSpawnCount + AreOtherNpcsInSpawnZone().Item2 >= maxPopulation)
+        if (population >= maxPopulation)
         {
-            //Logger.Debug($"Spawn count ({CurrentSpawnCount}:{AreOtherNpcsInSpawnZone().Item2}) for SpawnerId: {UnitId}:{SpawnerId} reached maximum limit ({Template.MaxPopulation}).");
+            //Logger.Debug($"Spawn count ({population}) for SpawnerId: {UnitId}:{SpawnerId} reached maximum limit ({maxPopulation}).");
             return false;
         }
 
@@ -1039,7 +1034,7 @@ public class NpcSpawner : Spawner<Npc>
             return;
         }
 
-        if (Template.SuspendSpawnCount > 0 && populationCount > Template.SuspendSpawnCount)
+        if (Template.SuspendSpawnCount > 0 && populationCount >= Template.SuspendSpawnCount)
         {
             //Logger.Debug($"[Spawn] SpawnerId={SpawnerId} reached suspend limit ({populationCount}/{Template.SuspendSpawnCount})");
             return;
@@ -1226,17 +1221,28 @@ public class NpcSpawner : Spawner<Npc>
     private static bool IsWithinDespawnTime(Npc npc)
     {
         var template = npc.Spawner?.Template;
-        if (template == null || (template.StartTime <= 0.0f && template.EndTime <= 0.0f))
+        if (template == null)
             return false;
 
-        var curTime = TimeManager.Instance.GetTime;
-        var startTime = TimeSpan.FromHours(template.StartTime);
-        var endTime = TimeSpan.FromHours(template.EndTime);
-        var currentTime = TimeSpan.FromHours(curTime);
+        var currentTime = TimeSpan.FromHours(TimeManager.Instance.GetTime);
 
-        var outside = !IsTimeBetween(currentTime, startTime, endTime);
-        //Logger.Debug($"[DespawnTime] NPC {npc.ObjId} time check: now={currentTime}, start={startTime}, end={endTime}, outside={outside}");
-        return outside;
+        // Outside the authored spawn window.
+        if (template.StartTime > 0.0f || template.EndTime > 0.0f)
+        {
+            var startTime = TimeSpan.FromHours(template.StartTime);
+            var endTime = TimeSpan.FromHours(template.EndTime);
+            if (!IsTimeBetween(currentTime, startTime, endTime))
+                return true;
+        }
+
+        // Author-level destroy window (ArcheageZones SpawnerTemplate.DestroyedAt): the scheduled
+        // population is removed between the destroy hour and the next window opening.
+        if (template.DestroyTime > 0.0f && template.StartTime != template.EndTime &&
+            IsTimeBetween(currentTime, TimeSpan.FromHours(template.DestroyTime),
+                TimeSpan.FromHours(template.StartTime)))
+            return true;
+
+        return false;
     }
 
     private static bool IsNpcInTimeWindow(Npc npc)
