@@ -572,8 +572,8 @@ public class AuctionManager(IItemManager itemManager, INameManager nameManager, 
                 break;
             case AuctionSearchSortKind.ExpireDate:
                 sortedArticles = order == AuctionSearchSortOrder.Asc
-                    ? sortedArticles.OrderBy(o => o.PostDate)
-                    : sortedArticles.OrderByDescending(o => o.PostDate);
+                    ? sortedArticles.OrderBy(o => o.EndTime)
+                    : sortedArticles.OrderByDescending(o => o.EndTime);
                 break;
             case AuctionSearchSortKind.ItemLevel:
                 sortedArticles = order == AuctionSearchSortOrder.Asc
