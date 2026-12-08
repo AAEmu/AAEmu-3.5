@@ -16,4 +16,10 @@ internal class WorldController : BaseController
             .Select(x => new CharacterModel(x.Id, x.Name, x.Level, x.Created, x.IsOnline));
         return OkJson(loggedCharacters);
     }
+
+    /// <summary>
+    /// Short alias for the online list used by monitoring and the GM tooling.
+    /// </summary>
+    [WebApiGet("/online")]
+    public HttpResponse GetOnline(HttpRequest request) => GetCharacter(request);
 }
