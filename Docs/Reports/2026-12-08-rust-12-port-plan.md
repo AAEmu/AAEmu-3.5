@@ -240,7 +240,7 @@ Hero-ranking требуют восстановления раскладки по
 | Regrade/lunagem/lunafrost | Eligibility guard, socket limits, Lunafrost | partial, Lunafrost нет | `economy/item_effects/*` | **M** |
 | XP-to-item, coinpurse/sealed box | Эффекты с откатом при неудаче | нет | `economy/item_effects/rewards.rs` | **S–M** |
 | Mail | Retention/expiry, registered postage, sent-tab live, receiver-opened | partial | `economy/mail/*`, SQL `mail_retention` | **M** |
-| UCC | Несколько загрузок за сессию, split стоимости | одна загрузка на соединение; фикс 50 000 меди uploader'у | `stream/ucc.rs` | **S** |
+| UCC | Несколько загрузок за сессию, split стоимости | **сделано**: несколько загрузок за сессию, handle освобождается, состояние чистится при дисконнекте | `stream/ucc.rs` | **S** |
 
 ### 4.8 Дома
 
@@ -546,6 +546,7 @@ Hero-ranking требуют восстановления раскладки по
 | Скиллы: загрузка сохранённых значений без переучивания | `fix(skills): load saved skills as stored instead of re-learning them` |
 | Слияние стеков только при совпадении грейда/флагов/UCC/таймеров | `fix(items): only merge stacks that share grade, flags and timers` |
 | PvE-бонус урона по уровню (строка 20) | `feat(combat): apply the PvE damage bonus by level` |
+| UCC: несколько загрузок за сессию, очистка состояния | `fix(ucc): allow more than one crest upload per stream session` |
 | GM-почта с вложениями `/mail` | `feat(commands): add admin mail with attachments` |
 | WebAPI `GET /online` | `feat(webapi): expose the online list at /online` |
 | Кости лута: побеждает наибольший бросок | `fix(loot): award the loot dice to the highest roll` |
