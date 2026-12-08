@@ -14,6 +14,7 @@ public class ModelManager : Singleton<ModelManager>, IModelManager
 {
 
     private Dictionary<string, Dictionary<uint, Model>> _models;
+    private Dictionary<(string OwnerType, uint OwnerId), HashSet<uint>> _attachPoints = [];
     private Dictionary<uint, ModelType> _modelTypes;
     private Dictionary<uint, GameStance> _gameStances;
     private bool _loaded = false;
@@ -97,6 +98,7 @@ public class ModelManager : Singleton<ModelManager>, IModelManager
 
         _modelTypes = [];
         _gameStances = [];
+        _attachPoints = [];
 
         using (var connection = SQLite.CreateConnection())
         {
@@ -439,8 +441,28 @@ public class ModelManager : Singleton<ModelManager>, IModelManager
                 }
             }
 
+            using (var command = connection.CreateCommand())
+            {
+                command.CommandText = "SELECT DISTINCT owner_type, owner_id, attach_point_id FROM attach_anims";
+                command.Prepare();
+                using (var reader = new SQLiteWrapperReader(command.ExecuteReader()))
+                {
+                    while (reader.Read())
+                    {
+                        var key = (reader.GetString("owner_type"), reader.GetUInt32("owner_id"));
+                        if (!_attachPoints.TryGetValue(key, out var points))
+                            _attachPoints[key] = points = [];
+                        points.Add(reader.GetUInt32("attach_point_id"));
+                    }
+                }
+            }
+
         }
 
         _loaded = true;
     }
+
+    /// <summary>Whether the model authors the attach point (<c>attach_anims</c>).</summary>
+    public bool ModelHasAttachPoint(string ownerType, uint modelId, uint attachPoint) =>
+        _attachPoints.TryGetValue((ownerType, modelId), out var points) && points.Contains(attachPoint);
 }
