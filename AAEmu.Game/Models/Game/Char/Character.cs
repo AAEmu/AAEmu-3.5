@@ -1537,6 +1537,11 @@ public partial class Character : Unit, ICharacter
         }
 
         SendPacket(new SCItemTaskSuccessPacket(itemTaskType, itemTasks, []));
+
+        // The carried purse is what the my_gold record watches.
+        if (amount > 0 && typeTo == SlotType.Inventory)
+            AchievementManager.Instance.ReportGold(this);
+
         return true;
     }
 
@@ -1636,6 +1641,9 @@ public partial class Character : Unit, ICharacter
 
         LaborPower += change;
         SendPacket(new SCCharacterLaborPowerChangedPacket(change, actabilityId, actabilityChange, actabilityStep));
+
+        if (change < 0)
+            AchievementManager.Instance.ReportLaborSpent(this, -change);
     }
 
     public void ChangeGamePoints(GamePointKind kind, int change)

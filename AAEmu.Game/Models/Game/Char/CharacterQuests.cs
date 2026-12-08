@@ -33,6 +33,36 @@ public class CharacterQuests(Character owner)
         return ActiveQuests.ContainsKey(questId);
     }
 
+    /// <summary>
+    /// Number of distinct completed quests in one quest category (achievement record kind
+    /// <c>CompleteQuestCategory</c>). Repeatable quests are counted once because the completion
+    /// bit is the source, not the number of hand-ins.
+    /// </summary>
+    public int CountCompletedQuestsInCategory(uint categoryId)
+    {
+        if (categoryId == 0)
+            return 0;
+
+        var count = 0;
+        lock (_completionLock)
+        {
+            foreach (var block in CompletedQuests.Values)
+            {
+                for (var index = 0; index < 64; index++)
+                {
+                    if (!block.Body.Get(index))
+                        continue;
+
+                    var questId = (uint)(block.Id * 64 + index);
+                    if (QuestManager.Instance.GetTemplate(questId)?.CategoryId == categoryId)
+                        count++;
+                }
+            }
+        }
+
+        return count;
+    }
+
     public bool HasQuestCompleted(uint questId)
     {
         var questBlockId = (ushort)(questId / 64);
@@ -370,6 +400,7 @@ public class CharacterQuests(Character owner)
         CompletedQuest completedBlock;
         Expedition expedition = null;
         ExpeditionMember member = null;
+        var wasCompleted = false;
         lock (_completionLock)
         {
             if (!CompletedQuests.TryGetValue(completedQuestBlockId, out completedBlock))
@@ -377,7 +408,8 @@ public class CharacterQuests(Character owner)
                 completedBlock = new CompletedQuest(completedQuestBlockId);
                 CompletedQuests.Add(completedQuestBlockId, completedBlock);
             }
-            var award = contributionReward > 0 && isCompleted && !completedBlock.Body.Get(completedQuestBlockIndex);
+            wasCompleted = completedBlock.Body.Get(completedQuestBlockIndex);
+            var award = contributionReward > 0 && isCompleted && !wasCompleted;
             completedBlock.Body.Set(completedQuestBlockIndex, isCompleted);
             if (award)
             {
@@ -385,6 +417,11 @@ public class CharacterQuests(Character owner)
                 member = expedition?.AwardContributionPoint(Owner.Id, contributionReward);
             }
         }
+
+        // Quest achievements only count the first time a quest is flagged complete; the load path
+        // sets the stored bits without going through here.
+        if (isCompleted && !wasCompleted && Owner.IsOnline)
+            AchievementManager.Instance.ReportQuestCompleted(Owner, questId);
 
         contributionAwarded = member != null;
         if (contributionAwarded)

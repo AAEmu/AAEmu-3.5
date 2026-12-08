@@ -797,6 +797,23 @@ public partial class ItemContainer
     /// Enforces the authored <see cref="ItemTemplate.PickupLimit"/> across the character's
     /// bag, warehouse and equipment. A limit of 0 or less means "unlimited".
     /// </summary>
+    /// <summary>
+    /// Reports a new acquisition to the achievement runtime. Moves between containers do not come
+    /// through here, and staging containers (mail, auction) are left out so an attachment is only
+    /// counted when it actually reaches the player.
+    /// </summary>
+    private void ReportAchievementAcquisition(Item item, int count)
+    {
+        if (item == null || count <= 0)
+            return;
+        if (ContainerType is not (SlotType.Inventory or SlotType.Bank or SlotType.Equipment))
+            return;
+        if (Owner is not Character character)
+            return;
+
+        AchievementManager.Instance.ReportItemAcquired(character, item.TemplateId, item.Grade, count);
+    }
+
     private bool CheckPickupLimit(ItemTemplate template, int amountToAdd)
     {
         if (template.PickupLimit <= 0 || amountToAdd <= 0)
@@ -889,6 +906,7 @@ public partial class ItemContainer
                     itemTasks.Add(new ItemCountUpdate(i, addAmount));
                     updatedItemsList.Add(i);
                     Owner?.Inventory.OnAcquiredItem(i, addAmount, true);
+                    ReportAchievementAcquisition(i, addAmount);
                 }
 
                 if (amountToAdd < 0)
@@ -956,6 +974,7 @@ public partial class ItemContainer
             {
                 itemTasks.Add(new ItemAdd(newItem));
                 newItemsList.Add(newItem);
+                ReportAchievementAcquisition(newItem, addAmount);
             }
             else
             {

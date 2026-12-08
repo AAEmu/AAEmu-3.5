@@ -184,6 +184,10 @@ public class GradeEnchant : SpecialEffectAction
         character.SendPacket(new SCGradeEnchantResultPacket((byte)result, item, initialGrade, item.Grade));
         character.BroadcastPacket(new SCSkillEndedPacket(skill.TlId), true);
 
+        // enchant_item counts the resulting grade, enchant_failure counts everything else.
+        AchievementManager.Instance.ReportEnchant(character, item.Grade,
+            result is GradeEnchantResult.Success or GradeEnchantResult.GreatSuccess);
+
         // Let the world know if we got lucky enough
         if (item.Grade >= 8 && (result == GradeEnchantResult.Success || result == GradeEnchantResult.GreatSuccess))
         {

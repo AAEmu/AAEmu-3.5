@@ -32,6 +32,9 @@ public class AchievementGameData : Singleton<AchievementGameData>, IGameDataLoad
     /// <summary>The records of each kind, so a reporter can find the counters it knows how to fill.</summary>
     private Dictionary<CharRecordKind, List<CharRecords>> _recordsByKind = [];
 
+    /// <summary>Records of one kind that match a concrete <c>value1</c> (item, skill, NPC, ...).</summary>
+    private Dictionary<(CharRecordKind Kind, int Value1), List<CharRecords>> _recordsByKindAndValue = [];
+
     /// <summary>Which achievements belong to a sub-category, for the "whole sub-category done" view.</summary>
     private Dictionary<uint, List<uint>> _achievementsBySubCategory = [];
 
@@ -203,6 +206,22 @@ public class AchievementGameData : Singleton<AchievementGameData>, IGameDataLoad
             }
         }
 
+        _recordsByKindAndValue = [];
+        foreach (var (kind, records) in _recordsByKind)
+        {
+            foreach (var record in records)
+            {
+                var key = (kind, record.Value1);
+                if (!_recordsByKindAndValue.TryGetValue(key, out var byValue))
+                {
+                    byValue = [];
+                    _recordsByKindAndValue.Add(key, byValue);
+                }
+
+                byValue.Add(record);
+            }
+        }
+
         // my_achievement_id is the gated row; completed_achievement_id is what it requires first.
         _prerequisitesByAchievement = [];
         _gatedByPrerequisite = [];
@@ -257,6 +276,10 @@ public class AchievementGameData : Singleton<AchievementGameData>, IGameDataLoad
     /// <summary>The records of one kind — the counters something in the engine is able to report.</summary>
     public IReadOnlyList<CharRecords> GetRecordsOfKind(CharRecordKind kind) =>
         _recordsByKind.TryGetValue(kind, out var records) ? records : [];
+
+    /// <summary>The records of one kind whose <c>value1</c> matches the event target.</summary>
+    public IReadOnlyList<CharRecords> GetRecordsOfKindAndValue(CharRecordKind kind, int value1) =>
+        _recordsByKindAndValue.TryGetValue((kind, value1), out var records) ? records : [];
 
     /// <summary>The achievements whose objectives watch a record.</summary>
     public IReadOnlyList<uint> GetAchievementsWatchingRecord(uint recordId) =>

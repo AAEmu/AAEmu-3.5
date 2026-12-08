@@ -1572,6 +1572,11 @@ public class Skill
 
         Callback?.Invoke();
         unit.OnSkillEnd(this);
+
+        // use_skill achievements count completed, non-cancelled casts only.
+        if (!Cancelled && caster is Character skillCharacter)
+            AchievementManager.Instance.ReportSkillUsed(skillCharacter, Template.Id);
+
         caster.BroadcastPacket(new SCSkillEndedPacket(TlId), true);
         SkillTlIdManager.ReleaseId(TlId);
         TlId = 0;

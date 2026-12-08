@@ -147,7 +147,36 @@ public class AchievementManager : Singleton<AchievementManager>
         if (character == null)
             return 0;
 
-        return ReportLevel(character, sendPackets) + ReportAbilityLevels(character, sendPackets);
+        return ReportLevel(character, sendPackets)
+               + ReportAbilityLevels(character, sendPackets)
+               + ReportPlayTime(character, sendPackets)
+               + ReportGold(character, sendPackets);
+    }
+
+    /// <summary>Reports the character's accumulated online time, in whole hours.</summary>
+    public int ReportPlayTime(Character character, bool sendPackets = true)
+    {
+        if (character == null)
+            return 0;
+
+        var hours = (int)Math.Clamp(character.OnlineTime.TotalHours, 0d, int.MaxValue);
+        var moved = 0;
+        foreach (var record in AchievementGameData.Instance.GetRecordsOfKind(CharRecordKind.PlayTime))
+            moved += Report(character, record.Id, hours, sendPackets);
+        return moved;
+    }
+
+    /// <summary>Reports the money the character carries, in gold (copper / 10000).</summary>
+    public int ReportGold(Character character, bool sendPackets = true)
+    {
+        if (character == null)
+            return 0;
+
+        var gold = (int)Math.Clamp(character.Money / 10000, int.MinValue, int.MaxValue);
+        var moved = 0;
+        foreach (var record in AchievementGameData.Instance.GetRecordsOfKind(CharRecordKind.MyGold))
+            moved += Report(character, record.Id, gold, sendPackets);
+        return moved;
     }
 
     /// <summary>Reports the character's level into the records that watch it.</summary>
@@ -177,6 +206,144 @@ public class AchievementManager : Singleton<AchievementManager>
 
             var level = character.Abilities.GetAbilityLevel((AbilityType)record.Value1);
             moved += Report(character, record.Id, level, sendPackets);
+        }
+
+        return moved;
+    }
+
+    /// <summary>
+    /// Reports a finished quest: the unique-completion record (kind <c>CompleteQuestType</c>) and
+    /// the per-category count (kind <c>CompleteQuestCategory</c>, recomputed so repeatable quests
+    /// cannot count twice).
+    /// </summary>
+    public int ReportQuestCompleted(Character character, uint questId, bool sendPackets = true)
+    {
+        if (character == null || questId == 0)
+            return 0;
+
+        var moved = 0;
+        foreach (var record in AchievementGameData.Instance.GetRecordsOfKindAndValue(
+                     CharRecordKind.CompleteQuestType, (int)questId))
+            moved += Report(character, record.Id, character.Records.Get(record.Id) + 1, sendPackets);
+
+        var categoryId = QuestManager.Instance.GetTemplate(questId)?.CategoryId ?? 0;
+        if (categoryId != 0)
+        {
+            var completedInCategory = character.Quests.CountCompletedQuestsInCategory(categoryId);
+            foreach (var record in AchievementGameData.Instance.GetRecordsOfKindAndValue(
+                         CharRecordKind.CompleteQuestCategory, (int)categoryId))
+                moved += Report(character, record.Id, completedInCategory, sendPackets);
+        }
+
+        return moved;
+    }
+
+    /// <summary>
+    /// Reports a kill to every looting-eligible player. A record names the NPC in <c>value1</c>
+    /// and an optional party-member level cap in <c>value2</c>.
+    /// </summary>
+    public int ReportNpcKill(IReadOnlyCollection<Character> players, uint npcTemplateId, bool sendPackets = true)
+    {
+        if (players == null || players.Count == 0 || npcTemplateId == 0)
+            return 0;
+
+        var lowestLevel = players.Min(player => player.Level);
+        var records = AchievementGameData.Instance.GetRecordsOfKindAndValue(
+            CharRecordKind.KillNpc, (int)npcTemplateId);
+        var moved = 0;
+        foreach (var player in players)
+        {
+            foreach (var record in records)
+            {
+                if (record.Value2 > 0 && lowestLevel > record.Value2)
+                    continue;
+
+                moved += Report(player, record.Id, player.Records.Get(record.Id) + 1, sendPackets);
+            }
+        }
+
+        return moved;
+    }
+
+    [ThreadStatic]
+    private static bool s_reportingItemAcquisition;
+
+    /// <summary>
+    /// Reports an item acquisition. Guarded against the achievement reward path: paying an item
+    /// reward acquires an item and would otherwise re-enter this method.
+    /// </summary>
+    public int ReportItemAcquired(Character character, uint templateId, int grade, int count, bool sendPackets = true)
+    {
+        if (character == null || templateId == 0 || count <= 0 || s_reportingItemAcquisition)
+            return 0;
+
+        s_reportingItemAcquisition = true;
+        try
+        {
+            var moved = 0;
+            foreach (var record in AchievementGameData.Instance.GetRecordsOfKindAndValue(
+                         CharRecordKind.GetItemType, (int)templateId))
+            {
+                if (record.Value2 >= 0 && record.Value2 != grade)
+                    continue;
+
+                moved += Report(character, record.Id, character.Records.Get(record.Id) + count, sendPackets);
+            }
+
+            return moved;
+        }
+        finally
+        {
+            s_reportingItemAcquisition = false;
+        }
+    }
+
+    /// <summary>Reports one completed, non-cancelled skill cast.</summary>
+    public int ReportSkillUsed(Character character, uint skillId, bool sendPackets = true)
+    {
+        if (character == null || skillId == 0)
+            return 0;
+
+        var moved = 0;
+        foreach (var record in AchievementGameData.Instance.GetRecordsOfKindAndValue(
+                     CharRecordKind.UseSkill, (int)skillId))
+            moved += Report(character, record.Id, character.Records.Get(record.Id) + 1, sendPackets);
+
+        return moved;
+    }
+
+    /// <summary>Reports labor consumed by any activity.</summary>
+    public int ReportLaborSpent(Character character, int amount, bool sendPackets = true)
+    {
+        if (character == null || amount <= 0)
+            return 0;
+
+        var moved = 0;
+        foreach (var record in AchievementGameData.Instance.GetRecordsOfKind(CharRecordKind.SpendLabor))
+            moved += Report(character, record.Id, character.Records.Get(record.Id) + amount, sendPackets);
+        return moved;
+    }
+
+    /// <summary>
+    /// Reports a regrade: success counts the resulting grade (kind <c>EnchantItem</c>), anything
+    /// else counts as a failure (kind <c>EnchantFailure</c>).
+    /// </summary>
+    public int ReportEnchant(Character character, int resultingGrade, bool success, bool sendPackets = true)
+    {
+        if (character == null)
+            return 0;
+
+        var moved = 0;
+        if (success)
+        {
+            foreach (var record in AchievementGameData.Instance.GetRecordsOfKindAndValue(
+                         CharRecordKind.EnchantItem, resultingGrade))
+                moved += Report(character, record.Id, character.Records.Get(record.Id) + 1, sendPackets);
+        }
+        else
+        {
+            foreach (var record in AchievementGameData.Instance.GetRecordsOfKind(CharRecordKind.EnchantFailure))
+                moved += Report(character, record.Id, character.Records.Get(record.Id) + 1, sendPackets);
         }
 
         return moved;

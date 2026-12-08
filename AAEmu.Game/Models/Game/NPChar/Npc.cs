@@ -992,6 +992,13 @@ public partial class Npc : Unit
 
         // Logger.Warn($"Eligible killers count is {eligiblePlayers.Count }");
 
+        // kill_npc achievements are credited to the looting-eligible players; a solo kill with no
+        // tagging right still counts for its killer.
+        if (eligiblePlayers.Count > 0)
+            AchievementManager.Instance.ReportNpcKill(eligiblePlayers, TemplateId);
+        else if (killer is Character soloKiller)
+            AchievementManager.Instance.ReportNpcKill([soloKiller], TemplateId);
+
         if (eligiblePlayers.Count == 0 && killer is Character characterKiller)
         {
             QuestManager.Instance.DoOnMonsterHuntEvents(characterKiller, this); // No eligible owner, but the killer is a character.
