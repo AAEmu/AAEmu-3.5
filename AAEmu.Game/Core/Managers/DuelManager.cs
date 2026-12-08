@@ -67,8 +67,31 @@ public class DuelManager : Singleton<DuelManager>, IDuelManager
 
     public void DuelRequest(Character challenger, uint challengedId)
     {
+        if (challenger == null)
+            return;
+
         // приходит ID того, кого вызвали на дуэль
         var challenged = WorldManager.Instance.GetCharacterById(challengedId);
+        if (challenged == null)
+        {
+            Logger.Warn($"DuelRequest: character {challengedId} not found");
+            return;
+        }
+
+        // Self, an existing duel, another world or a target already out of range cannot start
+        // a duel (the old code dereferenced a missing target and accepted any distance).
+        var distance = challenger.GetDistanceTo(challenged);
+        if (!DuelRules.CanRequest(
+                ReferenceEquals(challenger, challenged),
+                challenger.IsInDuel || _duels.ContainsKey(challenger.Id),
+                challenged.IsInDuel || _duels.ContainsKey(challenged.Id),
+                challenger.ParentWorld != null && challenged.ParentWorld == challenger.ParentWorld,
+                distance))
+        {
+            Logger.Warn($"DuelRequest refused: challenger={challenger.Id}, challenged={challengedId}, distance={distance:F1}");
+            return;
+        }
+
         var duel = new Duel(challenger, challenged);
         DuelAdd(duel);
         challenged.SendPacket(new SCDuelChallengedPacket(challenger.Id)); // we send only to the enemy
@@ -82,6 +105,15 @@ public class DuelManager : Singleton<DuelManager>, IDuelManager
         if (!_duels.TryGetValue(challengerId, out var duel) ||
             duel.Challenger.Id != challengerId || duel.Challenged != challenged)
             return;
+
+        // Re-check the distance on accept (the pair may have split up since the challenge).
+        if (duel.Challenger.ParentWorld == null ||
+            duel.Challenged.ParentWorld != duel.Challenger.ParentWorld ||
+            duel.Challenger.GetDistanceTo(duel.Challenged) > DuelRules.RequestRange)
+        {
+            DuelCancel(challenged, challengerId, ErrorMessageType.BadDuelTarget);
+            return;
+        }
 
         lock (duel)
         {
@@ -131,20 +163,78 @@ public class DuelManager : Singleton<DuelManager>, IDuelManager
 
     private void SetFaction(Unit unit, FactionsEnum factionId)
     {
+        if (unit?.Faction == null)
+            return;
         lock (_factionLock)
-            SaveFactions[unit.Id] = unit.Faction.Id;
+        {
+            // Keep the original: dependents are synced again after the owner is restored.
+            if (!SaveFactions.ContainsKey(unit.ObjId))
+                SaveFactions[unit.ObjId] = unit.Faction.Id;
+        }
         unit.SetFaction(factionId);
     }
 
     private void RestoreFaction(Unit owner)
     {
+        if (owner?.Faction == null)
+            return;
+
         FactionsEnum originalFaction;
         lock (_factionLock)
         {
-            if (!SaveFactions.Remove(owner.Id, out originalFaction))
+            if (!SaveFactions.Remove(owner.ObjId, out originalFaction))
                 return;
         }
         owner.SetFaction(originalFaction);
+    }
+
+    /// <summary>Gives the owner's active mates and summoned slaves the owner's duel faction.</summary>
+    private void SyncDependentsFaction(Character owner, FactionsEnum factionId)
+    {
+        var world = owner.ParentWorld;
+        if (world == null)
+            return;
+
+        foreach (var mate in world.GetAllMates())
+        {
+            if (mate.OwnerObjId == owner.ObjId)
+                SetFaction(mate, factionId);
+        }
+
+        foreach (var slave in world.GetAllSlaves())
+        {
+            if (slave.OwnerObjId == owner.ObjId)
+                SetFaction(slave, factionId);
+        }
+    }
+
+    /// <summary>
+    /// Restores the owner's dependents to the owner's real faction. A pet summoned during the
+    /// duel spawned with the team faction and has no saved entry, so it is set directly.
+    /// </summary>
+    private void RestoreDependentsFaction(Character owner)
+    {
+        var world = owner.ParentWorld;
+        if (world == null || owner.Faction == null)
+            return;
+
+        foreach (var mate in world.GetAllMates())
+        {
+            if (mate.OwnerObjId != owner.ObjId)
+                continue;
+            lock (_factionLock)
+                SaveFactions.Remove(mate.ObjId, out _);
+            mate.SetFaction(owner.Faction.Id);
+        }
+
+        foreach (var slave in world.GetAllSlaves())
+        {
+            if (slave.OwnerObjId != owner.ObjId)
+                continue;
+            lock (_factionLock)
+                SaveFactions.Remove(slave.ObjId, out _);
+            slave.SetFaction(owner.Faction.Id);
+        }
     }
 
     public void DuelStart(Duel duel)
@@ -169,7 +259,9 @@ public class DuelManager : Singleton<DuelManager>, IDuelManager
                 duel.Challenger.IsInDuel = true;
                 duel.Challenged.IsInDuel = true;
                 SetFaction(duel.Challenger, FactionsEnum.RedTeam);
+                SyncDependentsFaction(duel.Challenger, FactionsEnum.RedTeam);
                 SetFaction(duel.Challenged, FactionsEnum.BlueTeam);
+                SyncDependentsFaction(duel.Challenged, FactionsEnum.BlueTeam);
 
                 duel.SendPacketsBoth(new SCDuelStatePacket(duel.Challenger.ObjId, duel.DuelFlag.ObjId));
                 duel.SendPacketsBoth(new SCDuelStatePacket(duel.Challenged.ObjId, duel.DuelFlag.ObjId));
@@ -276,7 +368,9 @@ public class DuelManager : Singleton<DuelManager>, IDuelManager
                 }
 
                 RestoreFaction(duel.Challenger);
+                RestoreDependentsFaction(duel.Challenger);
                 RestoreFaction(duel.Challenged);
+                RestoreDependentsFaction(duel.Challenged);
 
                 duel.Challenger.IsInBattle = false;
                 duel.Challenged.IsInBattle = false;
