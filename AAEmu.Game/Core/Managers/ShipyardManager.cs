@@ -1,4 +1,5 @@
 ﻿using AAEmu.Commons.Utils;
+using AAEmu.Commons.Utils.DB;
 using AAEmu.Game.Core.Managers.Id;
 using AAEmu.Game.Core.Managers.World;
 using AAEmu.Game.Core.Packets.G2C;
@@ -8,8 +9,13 @@ using AAEmu.Game.Models.Game.Items;
 using AAEmu.Game.Models.Game.Items.Actions;
 using AAEmu.Game.Models.Game.Shipyard;
 using AAEmu.Game.Models.Game.Skills;
+using AAEmu.Game.Models.Game.World;
+using AAEmu.Game.Models.Game.World.Transform;
+using AAEmu.Game.Models.StaticValues;
 using AAEmu.Game.Models.Tasks.Shipyard;
 using AAEmu.Game.Utils.DB;
+
+using MySql.Data.MySqlClient;
 
 using NLog;
 
@@ -26,10 +32,36 @@ public class ShipyardManager(ITaskManager taskManager, IObjectIdManager objectId
     public Dictionary<uint, ShipyardsTemplate> _shipyardsTemplate = [];
     private Dictionary<uint, Shipyard> _shipyard = [];
     private List<uint> _removedShipyards = [];
+    private readonly List<PersistedShipyard> _persistedShipyards = [];
+
+    private sealed class PersistedShipyard
+    {
+        public ulong Id;
+        public uint TemplateId;
+        public uint ObjId;
+        public uint InstanceId;
+        public uint ZoneId;
+        public string OwnerName;
+        public uint OwnerId;
+        public FactionsEnum FactionId;
+        public uint Type;
+        public float X;
+        public float Y;
+        public float Z;
+        public float Yaw;
+        public int Money;
+        public int Actions;
+        public int Step;
+        public int CurrentStep;
+        public int NumAction;
+        public int Hp;
+        public long Spawned;
+    }
 
     public void Initialize()
     {
         Logger.Info("Initialising Shipyard Manager...");
+        SpawnPersistedShipyards();
         ShipyardTickStart();
     }
 
@@ -346,5 +378,209 @@ public class ShipyardManager(ITaskManager taskManager, IObjectIdManager objectId
                 }
             }
         }
+
+        LoadPersistedShipyards();
     }
+
+    private void LoadPersistedShipyards()
+    {
+        try
+        {
+            using var connection = MySQL.CreateConnection();
+            using var command = connection.CreateCommand();
+            command.CommandText = "SELECT * FROM shipyards";
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                _persistedShipyards.Add(new PersistedShipyard
+                {
+                    Id = reader.GetUInt64("id"),
+                    TemplateId = reader.GetUInt32("template_id"),
+                    ObjId = reader.GetUInt32("obj_id"),
+                    InstanceId = reader.GetUInt32("instance_id"),
+                    ZoneId = reader.GetUInt32("zone_id"),
+                    OwnerName = reader.GetString("owner_name"),
+                    OwnerId = reader.GetUInt32("owner_id"),
+                    FactionId = (FactionsEnum)reader.GetUInt32("faction_id"),
+                    Type = reader.GetUInt32("type"),
+                    X = reader.GetFloat("x"),
+                    Y = reader.GetFloat("y"),
+                    Z = reader.GetFloat("z"),
+                    Yaw = reader.GetFloat("yaw"),
+                    Money = reader.GetInt32("money"),
+                    Actions = reader.GetInt32("actions"),
+                    Step = reader.GetInt32("step"),
+                    CurrentStep = reader.GetInt32("current_step"),
+                    NumAction = reader.GetInt32("num_action"),
+                    Hp = reader.GetInt32("hp"),
+                    Spawned = reader.GetInt64("spawned")
+                });
+            }
+
+            Logger.Info("Loaded {0} persisted shipyards", _persistedShipyards.Count);
+        }
+        catch (Exception exception)
+        {
+            // A database without the update keeps shipyards in memory for this run.
+            Logger.Error(exception, "Failed to load persisted shipyards");
+        }
+    }
+
+    private void SpawnPersistedShipyards()
+    {
+        if (_persistedShipyards.Count == 0)
+            return;
+
+        var worlds = worldManager.GetWorlds();
+        foreach (var record in _persistedShipyards.ToList())
+        {
+            var world = worlds.FirstOrDefault(w => w.Id == record.InstanceId);
+            if (world == null)
+                continue;
+
+            var shipyard = CreateFromRecord(record, world);
+            if (shipyard != null)
+            {
+                _shipyard[(uint)record.Id] = shipyard;
+                shipyard.Spawn();
+                Logger.Info("Restored shipyard {0} (template {1}) in world {2} at step {3}/{4}",
+                    record.Id, record.TemplateId, record.InstanceId, record.CurrentStep, record.NumAction);
+            }
+            else
+            {
+                Logger.Warn("Could not restore shipyard {0} (template {1})", record.Id, record.TemplateId);
+            }
+
+            _persistedShipyards.Remove(record);
+        }
+    }
+
+    private Shipyard CreateFromRecord(PersistedShipyard record, WorldInstance world)
+    {
+        if (!_shipyardsTemplate.TryGetValue(record.TemplateId, out var template) ||
+            template.ShipyardSteps.Count == 0)
+            return null;
+
+        var shipyard = new Shipyard
+        {
+            ParentWorld = world,
+            TemplateId = record.TemplateId,
+            Id = record.TemplateId,
+            ObjId = record.ObjId,
+            Template = template,
+            Level = 30,
+            Name = record.OwnerName ?? string.Empty
+        };
+
+        shipyard.Faction = FactionManager.Instance.GetFaction(record.FactionId);
+
+        var pos = new WorldSpawnPosition
+        {
+            WorldId = world.Template.Id,
+            ZoneId = record.ZoneId,
+            X = record.X,
+            Y = record.Y,
+            Z = record.Z,
+            Yaw = record.Yaw
+        };
+        shipyard.Transform.ApplyWorldSpawnPosition(pos, record.InstanceId);
+
+        shipyard.ShipyardData = new ShipyardData
+        {
+            Id = record.Id,
+            TemplateId = record.TemplateId,
+            X = record.X,
+            Y = record.Y,
+            Z = record.Z,
+            zRot = record.Yaw,
+            MoneyAmount = record.Money,
+            Actions = record.Actions,
+            Type = record.Type,
+            Type2 = record.OwnerId,
+            OwnerName = record.OwnerName,
+            Type3 = record.FactionId,
+            Spawned = FromUnix(record.Spawned),
+            ObjId = record.ObjId,
+            Hp = record.Hp,
+            Step = record.Step
+        };
+
+        shipyard.RestoreProgress(record.CurrentStep, record.NumAction);
+        shipyard.Hp = record.Hp > 0 ? Math.Min(record.Hp, shipyard.MaxHp) : shipyard.MaxHp;
+        shipyard.IsDirty = false;
+        return shipyard;
+    }
+
+    /// <summary>Persists every live shipyard and deletes the removed ones.</summary>
+    public int Save(MySqlConnection connection, MySqlTransaction transaction)
+    {
+        var saved = 0;
+        try
+        {
+            foreach (var removedId in _removedShipyards)
+            {
+                using var delete = connection.CreateCommand();
+                delete.Transaction = transaction;
+                delete.CommandText = "DELETE FROM shipyards WHERE `id` = @id";
+                delete.Parameters.AddWithValue("@id", removedId);
+                delete.ExecuteNonQuery();
+            }
+
+            _removedShipyards.Clear();
+
+            var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            foreach (var shipyard in _shipyard.Values)
+            {
+                var data = shipyard.ShipyardData;
+                if (data == null)
+                    continue;
+
+                using var command = connection.CreateCommand();
+                command.Transaction = transaction;
+                command.CommandText =
+                    "REPLACE INTO shipyards (`id`, `template_id`, `obj_id`, `instance_id`, `zone_id`, " +
+                    "`owner_name`, `owner_id`, `faction_id`, `type`, `x`, `y`, `z`, `yaw`, `money`, " +
+                    "`actions`, `step`, `current_step`, `num_action`, `hp`, `spawned`, `updated`) VALUES (" +
+                    "@id, @template, @obj, @instance, @zone, @ownerName, @ownerId, @faction, @type, " +
+                    "@x, @y, @z, @yaw, @money, @actions, @step, @currentStep, @numAction, @hp, @spawned, @updated)";
+                command.Parameters.AddWithValue("@id", data.Id);
+                command.Parameters.AddWithValue("@template", data.TemplateId);
+                command.Parameters.AddWithValue("@obj", shipyard.ObjId);
+                command.Parameters.AddWithValue("@instance", shipyard.Transform.InstanceId);
+                command.Parameters.AddWithValue("@zone", shipyard.Transform.ZoneId);
+                command.Parameters.AddWithValue("@ownerName", data.OwnerName ?? string.Empty);
+                command.Parameters.AddWithValue("@ownerId", data.Type2);
+                command.Parameters.AddWithValue("@faction", (uint)data.Type3);
+                command.Parameters.AddWithValue("@type", data.Type);
+                command.Parameters.AddWithValue("@x", data.X);
+                command.Parameters.AddWithValue("@y", data.Y);
+                command.Parameters.AddWithValue("@z", data.Z);
+                command.Parameters.AddWithValue("@yaw", data.zRot);
+                command.Parameters.AddWithValue("@money", data.MoneyAmount);
+                command.Parameters.AddWithValue("@actions", data.Actions);
+                command.Parameters.AddWithValue("@step", data.Step);
+                command.Parameters.AddWithValue("@currentStep", shipyard.CurrentStep);
+                command.Parameters.AddWithValue("@numAction", shipyard.NumAction);
+                command.Parameters.AddWithValue("@hp", shipyard.Hp);
+                command.Parameters.AddWithValue("@spawned", ToUnix(data.Spawned));
+                command.Parameters.AddWithValue("@updated", now);
+                command.ExecuteNonQuery();
+
+                shipyard.IsDirty = false;
+                saved++;
+            }
+        }
+        catch (Exception exception)
+        {
+            Logger.Error(exception, "Failed to save shipyards");
+        }
+
+        return saved;
+    }
+
+    private static DateTime FromUnix(long seconds) =>
+        seconds <= 0 ? DateTime.UtcNow : DateTimeOffset.FromUnixTimeSeconds(seconds).UtcDateTime;
+
+    private static long ToUnix(DateTime value) =>
+        value <= DateTime.MinValue ? 0 : new DateTimeOffset(value.ToUniversalTime()).ToUnixTimeSeconds();
 }

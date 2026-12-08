@@ -18,7 +18,8 @@ public class SaveManager(
     IItemManager itemManager,
     IAuctionManager auctionManager,
     ICrimeManager crimeManager,
-    IWorldManager worldManager) : Singleton<SaveManager>, ISaveManager
+    IWorldManager worldManager,
+    IShipyardManager shipyardManager) : Singleton<SaveManager>, ISaveManager
 {
     private static Logger Logger { get; } = LogManager.GetCurrentClassLogger();
 
@@ -88,6 +89,8 @@ public class SaveManager(
                         var savedAuctionHouse = auctionManager.Save(connection, transaction);
                         // Crimes
                         var savedCrimes = crimeManager.Save(connection, transaction);
+                        // Shipyards
+                        var savedShipyards = shipyardManager.Save(connection, transaction);
 
                         // Characters
                         var savedCharacters = 0;
@@ -118,6 +121,7 @@ public class SaveManager(
                         totalCommits += savedCrimes.Item1 + savedCrimes.Item2;
                         totalCommits += savedCharacters;
                         totalCommits += savedSlaves;
+                        totalCommits += savedShipyards;
 
                         if (totalCommits <= 0)
                         {
@@ -146,6 +150,8 @@ public class SaveManager(
                                     Logger.Debug($"Updated {savedCharacters} characters ...");
                                 if (savedSlaves > 0)
                                     Logger.Debug($"Updated {savedSlaves} slaves ...");
+                                if (savedShipyards > 0)
+                                    Logger.Debug($"Updated {savedShipyards} shipyards ...");
 
                                 saved = true;
                             }

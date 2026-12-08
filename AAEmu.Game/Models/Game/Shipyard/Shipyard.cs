@@ -461,4 +461,20 @@ public sealed class Shipyard : Unit
             }
         }
     }
+
+    /// <summary>Restores the live build progress after a server restart.</summary>
+    public void RestoreProgress(int currentStep, int numAction)
+    {
+        if (Template == null)
+            return;
+
+        var step = currentStep;
+        if (step < -1 || step >= Template.ShipyardSteps.Count)
+            step = Template.ShipyardSteps.Count > 0 ? 0 : -1;
+
+        CurrentStep = step;
+        NumAction = Math.Max(0, numAction);
+        ShipyardData.Step = step;
+        ShipyardData.Actions = step;
+    }
 }
