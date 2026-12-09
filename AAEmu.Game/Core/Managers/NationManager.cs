@@ -117,7 +117,7 @@ public class NationManager(
             var expedition = founder.Expedition;
             if (_nations.Values.Any(existing => existing.ExpeditionId == (uint)expedition.Id))
                 return NationCreateResult.AlreadyNation;
-            if (NameInUseLocked(name))
+            if (NameInUseLocked(name, 0, expedition))
                 return NationCreateResult.NameExists;
 
             var limit = MaxMembersForDominions(0);
@@ -321,13 +321,14 @@ public class NationManager(
         _factionManager.SetRelation(faction.Id, (FactionsEnum)row.OtherFactionId, row.State);
     }
 
-    private bool NameInUseLocked(string name, uint exceptNationId = 0)
+    private bool NameInUseLocked(string name, uint exceptNationId = 0, Expedition exceptExpedition = null)
     {
         if (_nations.Values.Any(nation => nation.Id != exceptNationId &&
                                           string.Equals(nation.Name, name, StringComparison.OrdinalIgnoreCase)))
             return true;
 
         return ExpeditionManager.Instance.Expeditions.Any(expedition =>
+            (uint)expedition.Id != (uint)(exceptExpedition?.Id ?? 0) &&
             (uint)expedition.Id != exceptNationId &&
             string.Equals(expedition.Name, name, StringComparison.OrdinalIgnoreCase));
     }

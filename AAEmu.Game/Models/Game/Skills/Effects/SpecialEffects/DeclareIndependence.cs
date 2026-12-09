@@ -51,6 +51,13 @@ public class DeclareIndependence : SpecialEffectAction
             return;
         }
 
+        // The independence skill requires the founding expedition to own a dominion.
+        if (!DominionManager.Instance.Snapshot().Any(row => row.OwnerExpeditionId == (uint)character.Expedition.Id))
+        {
+            character.SendErrorMessage(ErrorMessageType.FactionSeparateRights);
+            return;
+        }
+
         var result = NationManager.Instance.CreateNation(character, character.Expedition.Name);
         switch (result)
         {
