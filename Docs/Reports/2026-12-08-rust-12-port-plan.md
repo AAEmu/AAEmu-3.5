@@ -222,7 +222,7 @@ Hero-ranking требуют восстановления раскладки по
 
 | Пункт | Что берём | Наш C# | Rust | Оценка |
 |---|---|---|---|---|
-| Auction | Live-нотификации продавцу/перебитому, сортировка по `EndTime`, депозит, разница при self-outbid, siege-лоты | partial: сортировка и разница self-outbid/оплата-до-записи сделаны; депозит/siege-лоты — нет | `economy/auction.rs` (1,9 тыс.) | **M** |
+| Auction | Live-нотификации продавцу/перебитому, сортировка по `EndTime`, депозит, разница при self-outbid, siege-лоты | partial: сортировка, self-outbid и live-нотификация продавцу (`SCAuctionMessage`) сделаны; депозит/siege-лоты — нет | `economy/auction.rs` (1,9 тыс.) | **M** |
 | Trade | Частичные стеки, qty 0 = весь стек, отмена при смерти/телепорте/дистанции | **нет** | `economy/trade.rs` (1,8 тыс.) | **M** |
 | Craft | Learned recipes, grade материалов, multi-pack | **нет** | `economy/craft.rs`, `craft_learning.rs` | **M** |
 | Shop limits | Лимиты покупок на аккаунт | работает в ICS | `economy/shop_limits.rs` | **S** |
@@ -573,6 +573,7 @@ Hero-ranking требуют восстановления раскладки по
 | Каст: отмена при движении (`CastingCancelable`) | `feat(skills): cancel movement-sensitive casts when the caster moves` |
 | Осады: `SCSiegeState` на смене фазы и при входе | `feat(sieges): broadcast the siege phase on calendar edges` |
 | Осады: реестр участников и `DoodadFuncDeclareSiege` | `feat(sieges): add the siege participant roster` |
+| Аукцион: live-уведомление продавцу о ставке/продаже | `feat(auction): notify the seller of a bid or sale` |
 | GM-почта с вложениями `/mail` | `feat(commands): add admin mail with attachments` |
 | WebAPI `GET /online` | `feat(webapi): expose the online list at /online` |
 | Кости лута: побеждает наибольший бросок | `fix(loot): award the loot dice to the highest roll` |
