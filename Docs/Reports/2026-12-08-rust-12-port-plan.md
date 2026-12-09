@@ -132,7 +132,7 @@
 | `SCScheduleItemSent` | `0x105` | **не подтверждён** | в C# нет класса, в правилах тело пустое |
 | `SCUnitBountyMoney` | `0x218` | подтверждён по правилам (в логе не встретился — некому было ставить залог) | `{bc objId, i64 moneyAmount}` |
 | `SCBountyList` / `SCSetBountyPermitted` / `SCSetBountyDone` / `SCBountyPaid` | `0x067` / `0x1F4` / `0x1D1` / `0x0C8` | **не подтверждены** | правила без тела, классов в C# нет — нужен REA |
-| `SCDominionData` | `0x1F8` | **частично подтверждён** | реальный пакет 275 байт, поля до `nationalmonumentdbid` читаются и совпадают с `DominionData`; дальше правило сбивается (лишние/недостающие поля в `TerritoryData`) — нужна сверка порядка |
+| `SCDominionData` | `0x1F8` | **подтверждён** | реальный пакет 275 байт: поля до `nationalmonumentdbid` совпадают, затем `ObjId` — **3-байтный bc** (лог: `8F 01 00`, затем `TerritoryData.Id=1`, `Id2=4771`, `max_dominion_buildings=35`), а не dword; после исправления весь блок таймеров/команд читается без сдвига (`bdm=2400`, period=5, `UnkData.Id=1683`) |
 | `SCHeroRankingList` | `0x014` | **не подтверждён** | 824 байта тела, правило без полей — обязательна REA перед реализацией UI рейтингов |
 | `SCSiegeState` / `SCSiegeDeclared` / `SCSiegeMember` / `SCSiegeReinforce` / `SCSiegeAlert` / `SCSiegeSubHq` | `0x164` / `0x1A4` / `0x22F` / `0x026` / `0x26B` / `0x0C5` | **подтверждены** | тела сняты с IDA-ридеров (`sub_39925DB0/E30/E80/E60/EE0/FD0`): `SCSiegeState` несёт `newOwner` + `rst`, таймеры с `bdm` и двумя командами; `SCSiegeSubHq` повторяет `SCSiegeDeclared` и пока не отправляется — нет подтверждённой семантики |
 | `SCWorldQueue` | `0x1D3` | **подтверждён, C# неполон** | `{u8 worldId, u8 usergrade, u16 myTurn, u16 normalLength, u16 premiumLength, u32 dummyWaitTime}` = 10 байт; `SCWorldQueuePacket` пишет только 8 (нет `dummyWaitTime`), `usergrade` трактует как `bool isPremium` (по значению 0/1 совместимо) |
@@ -583,6 +583,7 @@ Hero-ranking требуют восстановления раскладки по
 | Осады: привязка offense-HQ к лагерю объявления | `feat(sieges): bind the declaration camp as the offense headquarters` |
 | Осады: спавн defense-HQ и телепорт к штабу | `feat(sieges): spawn the defense headquarters and teleport to it` |
 | Скиллы: персистентность кулдаунов скиллов и тегов + `SCCooldowns` при входе | `feat(skills): persist skill and tag cooldowns across relogs` |
+| Dominion: `SCDominionData.ObjId` — 3-байтный bc, а не dword | `fix(dominion): write the territory object id as a bc` |
 | GM-почта с вложениями `/mail` | `feat(commands): add admin mail with attachments` |
 | WebAPI `GET /online` | `feat(webapi): expose the online list at /online` |
 | Кости лута: побеждает наибольший бросок | `fix(loot): award the loot dice to the highest roll` |

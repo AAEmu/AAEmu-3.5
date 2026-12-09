@@ -57,8 +57,9 @@ public class DominionData : PacketMarshaler
         stream.Write(Helpers.ConvertLongX(NationalMonumentX));
         stream.Write(Helpers.ConvertLongY(NationalMonumentY));
         stream.Write(NationalMonumentZ);
-        // PDEC 3503AAC reads a dword here (not a bc id).
-        stream.Write(ObjId);
+        // PDEC 3503AAC reads a dword here, but the wire is a 3-byte bc id: the log shows
+        // `8F 01 00` followed by TerritoryData.Id, and a dword read desyncs the rest.
+        stream.WriteBc(ObjId);
         stream.Write(TerritoryData);
         stream.Write(SiegeTimers);
         stream.Write(NonPvPStart);
