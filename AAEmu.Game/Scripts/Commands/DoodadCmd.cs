@@ -21,6 +21,7 @@ public class DoodadCmd : SubCommandBase, ICommand
         Register(new DoodadPhaseSubCommand(), "phase", "setphase");
         Register(new DoodadSaveSubCommand(), "save");
         Register(new DoodadPositionSubCommand(), "position", "pos");
+        Register(new DoodadGroundSubCommand(), "ground");
         Register(new DoodadSpawnSubCommand(), "spawn");
         Register(new DoodadRemoveSubCommand(), "remove");
         Register(new DoodadRemovesSubCommand(), "removes");
