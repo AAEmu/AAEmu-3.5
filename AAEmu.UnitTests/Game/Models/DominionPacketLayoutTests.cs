@@ -11,6 +11,7 @@ public class DominionPacketLayoutTests
         var territory = new DominionTerritoryData
         {
             Id = 1,
+            Id2 = 4771,
             MaxDominionBuildings = 35,
             MaxGates = 2,
             MaxKeeps = 3,
@@ -23,10 +24,10 @@ public class DominionPacketLayoutTests
 
         var bytes = territory.Write(new PacketStream()).GetBytes();
 
-        // d id, d maxDominionBuildings, b maxGates, b maxKeeps, b maxWalls,
+        // d id, d id2, d maxDominionBuildings, b maxGates, b maxKeeps, b maxWalls,
         // h x4 radii.
         await Assert.That(Convert.ToHexString(bytes))
-            .IsEqualTo("0100000023000000020304FA006E006400FB00");
+            .IsEqualTo("01000000A312000023000000020304FA006E006400FB00");
     }
 
     [Test]

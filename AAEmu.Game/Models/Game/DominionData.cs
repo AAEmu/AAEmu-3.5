@@ -70,6 +70,7 @@ public class DominionData : PacketMarshaler
 public class DominionTerritoryData : PacketMarshaler
 {
     public uint Id { get; set; }
+    public uint Id2 { get; set; }
     public uint MaxDominionBuildings { get; set; }
     public byte MaxGates { get; set; }
     public byte MaxKeeps { get; set; }
@@ -82,6 +83,7 @@ public class DominionTerritoryData : PacketMarshaler
     public override PacketStream Write(PacketStream stream)
     {
         stream.Write(Id);
+        stream.Write(Id2);
         stream.Write(MaxDominionBuildings);
         stream.Write(MaxGates);
         stream.Write(MaxKeeps);
