@@ -134,7 +134,7 @@
 | `SCBountyList` / `SCSetBountyPermitted` / `SCSetBountyDone` / `SCBountyPaid` | `0x067` / `0x1F4` / `0x1D1` / `0x0C8` | **не подтверждены** | правила без тела, классов в C# нет — нужен REA |
 | `SCDominionData` | `0x1F8` | **подтверждён (REA + лог)** | reader `sub_39ADEB40`: порядок полей совпадает, `ObjId` читается `Bytes(3, "bc")`, а не dword; `nationalMonumentDbId` — опциональный `Begin/End`, в level 5 присутствует. Лог: `8F 01 00`, затем `TerritoryData.Id=1`, `Id2=4771`, `max_dominion_buildings=35`; после исправления таймеры читаются без сдвига (`bdm=2400`, period=5, `UnkData.Id=1683`) |
 | `SCDominionTaxChanged` | `0x079` | **подтверждён (REA)** | reader `sub_399298C0`: `u16 type`, `i32 peaceTaxMoney`, `i32 peaceTaxAAPoint`, `bool balanced`; `SCDominionTaxChangedPacket` пишет ровно это |
-| `SCHeroRankingList` | `0x014` | **не подтверждён; в 3.5 не встретился** | в логах рейтингов клиент шлёт `CSHeroRequestRankData` (`0x0EF`) и получает S2C `0x104` (3206 байт) со списком `u16 nameLen + name + stats`; `CSGetRankerInformation` (`0x081`) получает S2C `0x276` на персонажа. `0x014`/824 байта — вероятно, не тот opcode |
+| `SCHeroRankingList` | `0x014` | **подтверждён (REA 3.5)** | serializer `0x3992B760`: `{u32 type, u32 leadership, u32 score, u32 rankCount, rankCount × {u32 type, u32 leadership, u32 score, u32 type}}`, объект 1628 байт. `CSHeroRequestRankData` (`0x0EF`) reader `0x39931440`: `{u32 type, u32 division}`. `0x104`/`0x276` в таблице пакетов 3.5 отсутствуют — это не S2C опкоды |
 | `SCSiegeState` / `SCSiegeDeclared` / `SCSiegeMember` / `SCSiegeReinforce` / `SCSiegeAlert` / `SCSiegeSubHq` | `0x164` / `0x1A4` / `0x22F` / `0x026` / `0x26B` / `0x0C5` | **подтверждены IDA** | обёртки `SCSiegeState_0x164`/`SCSiegeDeclared_0x1A4`/`SCSiegeMember_0x22F`/`SCSiegeReinforce_0x026`/`SCSiegeSubHq_0x0C5` вызывают `sub_39925DB0/E30/E80/E60/FD0`. `0xC5` в логе был `level=1` с 10-байтным телом — это другой level, а не `SCSiegeSubHq` level 5; класс соответствует IDA |
 | `SCWorldQueue` | `0x1D3` | **подтверждён, C# неполон** | `{u8 worldId, u8 usergrade, u16 myTurn, u16 normalLength, u16 premiumLength, u32 dummyWaitTime}` = 10 байт; `SCWorldQueuePacket` пишет только 8 (нет `dummyWaitTime`), `usergrade` трактует как `bool isPremium` (по значению 0/1 совместимо) |
 | `SCCooldowns` | `0x1DF` | **подтверждён (REA)** | reader `sub_39922220`: `i32 skillCount`, затем `(u32 id, u32 total, u32 remaining)`; `i32 tagCount`, затем такие же тройки. `SCCooldownsPacket` пишет ровно это |
@@ -143,7 +143,7 @@
 | `SCScheduledEventStarted` | `0x23D` | **подтверждён** | `{u32 id, i32 v[21], i32 changes, u8 priority, u8 startDate, u8 periodDate, u8 hour, u8 min, i32 periodMin, u8 weekDay, str openMsg}` — как в Rust `npcs/schedule_events.rs` |
 | `SCScheduledEventEnded` | `0x111` | подтверждён по правилам | `{u32 id, str closeMsg}` |
 | `SCFestivalZoneState` | `0x040` | существует в 3.5 | `{u16 type}` (в C# только константа) |
-| `CSHeroRankingList` | `0x0F1` | **не встретился в 3.5-логах** | вместо него клиент шлёт `CSHeroRequestRankData` (`0x0EF`); ответ — S2C `0x104`, а не `SCHeroRankingList` `0x014`. `SCHeroList` (`0x078`, 882 байта) — отдельный список при входе |
+| `CSHeroRankingList` | `0x0F1` | **в таблице 3.5 есть, в логах не встретился** | клиент также шлёт `CSHeroRequestRankData` (`0x0EF`); ответ — `SCHeroRankingList` `0x014` (см. выше). `SCHeroList` (`0x078`) — отдельный список: `u32 count`, затем `{u32×4, u32 ranking, u32 score, u32 accumPoint, u8}` на запись |
 | `CSRequestUIData` | `0x1BB` | **подтверждён** | `{u16 uiDataType, u32 type}` (пример: `uiDataType=1/2, type=90395`) — это механизм quest tracker'а и прочих UI-данных |
 | `CSTakeScheduleItem` | `0x09E` | opcode подтверждён, тело нет | клиентский запрос на клейм; тело в правилах пустое — снять REA/логом |
 
@@ -602,8 +602,9 @@ Hero-ranking требуют восстановления раскладки по
 | Полоса событий: `account_schedule_items`, тик, клейм, HUD | `feat(schedule-items): add the account event timer runtime` |
 | Тесты правил полосы событий | `test(schedule-items): cover the term, claim and reset rules` |
 | Dominion: накопление property-tax с счетов домов и выплата казны главой экспедиции | `feat(dominion): accrue and pay out the property treasury` |
+| Ранги: загрузка `ranks`/`rank_scopes`/`rank_rewards` и календарные правила | `feat(ranking): load the authored rank boards and calendar rules` |
 
-Следующие шаги: ранги (Фаза 2–3) и Nations.
+Следующие шаги: очки/периоды/выплаты рангов и Nations.
 
 ---
 
