@@ -163,7 +163,7 @@ Hero-ranking требуют восстановления раскладки по
 
 | Пункт | Что берём | C# | Rust | Оценка |
 |---|---|---|---|---|
-| Castles/Dominion/Sieges | Персистентность доминионов, календарь (auction→declare→warmup→battle→peace), налоговый реестр, захват вышек/осадные лагеря, HQ, roster-лимиты, seals | Dominion-персистентность, календарь, тела пакетов, рантайм фаз, ростер по персонажу, `SCSiegeDeclared`, таймеры/команды в `SCSiegeState`, лимиты из `siege_settings`, волна подкреплений (`SCSiegeReinforce`), печати участников, гейт `siege_items`, привязка offense-HQ, спавн defense-HQ (`3410`) и телепорт `17046/20950`; налоги и лимиты на захват — нет | `systems/housing/dominion/*` (~10 тыс. стр. + тесты), `systems/social/dominion/*` | **XL**, фазами |
+| Castles/Dominion/Sieges | Персистентность доминионов, календарь (auction→declare→warmup→battle→peace), налоговый реестр, захват вышек/осадные лагеря, HQ, roster-лимиты, seals | Dominion-персистентность, календарь, тела пакетов, рантайм фаз, ростер по персонажу, `SCSiegeDeclared`, таймеры/команды в `SCSiegeState`, лимиты из `siege_settings`, волна подкреплений (`SCSiegeReinforce`), печати участников, гейт `siege_items`, привязка offense-HQ, спавн defense-HQ (`3410`), телепорт `17046/20950`, валидация property-tax 0..50 и часовой кулдаун; накопление/выплаты налогов и лимиты на захват — нет | `systems/housing/dominion/*` (~10 тыс. стр. + тесты), `systems/social/dominion/*` | **XL**, фазами |
 | Player Nations & Diplomacy | Независимость гильдии → нация, приглашения/выход, переименование, монументы, вражда/дружба с таймерами | stub | `systems/social/nation/*` (3,2 тыс.) | **L** |
 | Achievements | Полный runtime: трекинг `char_records`, оценка `complete_num`/`complete_or`, каскад, награды с переполнением в почту, снапшот при входе | data-only; **провод `SCAchievements`/`Changed`/`Completed` подтверждён 3.5-логом** | `systems/social/achievement*.rs` (5,3 тыс.) + `rust/docs/achievement-hook-audit.txt` | **M–L** |
 | Rankings | Очки арены/рыбалки, периоды, выплаты, доски; затем UI-пакеты | нет; клиент **сам шлёт `CSHeroRankingList` 0x0F1 при входе** (пустое тело), ответ `SCHeroRankingList` не подтверждён | `systems/social/ranking_*.rs` (4,1 тыс.) | **L** (без UI — M) |
@@ -586,6 +586,7 @@ Hero-ranking требуют восстановления раскладки по
 | Dominion: `SCDominionData.ObjId` — 3-байтный bc, а не dword | `fix(dominion): write the territory object id as a bc` |
 | Бой: Bull's Eye/Flexibility по формулам 24/25/26 вместо 90/105 | `feat(combat): use the authored rating formulas for avoidance and criticals` |
 | AI: runtime-формации групп по `formation_tension` | `feat(ai): follow the move leader with the authored formation tension` |
+| Dominion: property-tax 0..50 и часовой кулдаун | `fix(dominion): validate the property tax rate and its cooldown` |
 | GM-почта с вложениями `/mail` | `feat(commands): add admin mail with attachments` |
 | WebAPI `GET /online` | `feat(webapi): expose the online list at /online` |
 | Кости лута: побеждает наибольший бросок | `fix(loot): award the loot dice to the highest roll` |
@@ -593,7 +594,7 @@ Hero-ranking требуют восстановления раскладки по
 | Полоса событий: `account_schedule_items`, тик, клейм, HUD | `feat(schedule-items): add the account event timer runtime` |
 | Тесты правил полосы событий | `test(schedule-items): cover the term, claim and reset rules` |
 
-Следующие шаги: налоговый реестр Dominion, ранги (Фаза 2–3) и Nations.
+Следующие шаги: накопление/выплаты налогов Dominion, ранги (Фаза 2–3) и Nations.
 
 ---
 

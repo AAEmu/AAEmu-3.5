@@ -601,6 +601,9 @@ public class DominionManager : Singleton<DominionManager>
         if (character?.Expedition == null)
             return false;
 
+        if (!DominionTaxRules.IsValidPropertyRate(taxRate))
+            return false;
+
         DominionRecord record;
         lock (_sync)
         {
@@ -610,8 +613,12 @@ public class DominionManager : Singleton<DominionManager>
             if (record.OwnerExpeditionId != (uint)character.Expedition.Id)
                 return false;
 
-            record.TaxRate = Math.Clamp(taxRate, 0, 1000);
-            record.LastTaxRateChangedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            if (!DominionTaxRules.CanChangePropertyRate(record.LastTaxRateChangedAt, now))
+                return false;
+
+            record.TaxRate = taxRate;
+            record.LastTaxRateChangedAt = now;
             SaveLocked(record);
         }
 
