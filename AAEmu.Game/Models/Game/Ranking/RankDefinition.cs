@@ -269,7 +269,8 @@ public class RankDefinition
     /// </summary>
     private RankWindow? SlotOn(DateTime day)
     {
-        if (StartTime is < 0 or > 23 || EndTime is < 0 or > 23)
+        // The authored table uses 24 for "the end of the day"; any other value is an hour.
+        if (StartTime is < 0 or > 23 || EndTime is < 0 or > 24)
             return null;
 
         var start = day.AddHours(StartTime);

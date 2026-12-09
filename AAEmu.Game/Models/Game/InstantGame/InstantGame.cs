@@ -400,6 +400,7 @@ public partial class InstantGame
 
         _resultsSent = true;
         _endGameTokenSource.Cancel();
+        AwardArenaRanking();
         BroadcastPacket(new SCInstantGameEndPacket(_zoneInstanceId, reason, _corps1Result, _corps2Result,
             _battlefield.RuleSet));
         if (HasOpeningBuffSelection)
@@ -411,6 +412,35 @@ public partial class InstantGame
             foreach (var character in _players.ToArray())
                 if (_members.TryGetValue(character, out var member) && member.Corps.State is VictoryState.Win or VictoryState.Lose)
                     SendParticipationReward(character, rewardId);
+    }
+
+    /// <summary>
+    /// Credits the arena ranking board once per finished match. The rule set authors separate
+    /// win/loss/draw points; a non-Gladiator battlefield keeps its own zone group and is filtered
+    /// out by the board's zone check.
+    /// </summary>
+    private void AwardArenaRanking()
+    {
+        var zone = ZoneManager.Instance.GetZoneByKey(_battlefield.ZoneKey);
+        if (zone == null || zone.GroupId == 0)
+            return;
+
+        foreach (var character in _players.ToArray())
+        {
+            if (!_members.TryGetValue(character, out var member))
+                continue;
+
+            var points = member.Corps.State switch
+            {
+                VictoryState.Win => _battlefield.RuleSet.RankWinPoint,
+                VictoryState.Lose => _battlefield.RuleSet.RankLosePoint,
+                VictoryState.Draw => _battlefield.RuleSet.RankDrawPoint,
+                _ => _battlefield.RuleSet.RankInvalidPoint
+            };
+            var wins = member.Corps.State == VictoryState.Win ? 1 : 0;
+            if (points != 0 || wins != 0)
+                RankingManager.Instance.RecordArena(character, zone.GroupId, points, wins);
+        }
     }
 
     private static void SendParticipationReward(Character character, uint rewardId)

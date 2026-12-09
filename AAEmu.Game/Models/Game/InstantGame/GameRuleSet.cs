@@ -20,6 +20,11 @@ public class GameRuleSet
     internal uint BonusWinner { get; init; }
     internal uint BonusLoser { get; init; }
     internal uint BonusNoDeath { get; init; }
+    /// <summary>Arena ranking points credited to the winning / losing / drawing corps.</summary>
+    public int RankWinPoint { get; init; }
+    public int RankLosePoint { get; init; }
+    public int RankDrawPoint { get; init; }
+    public int RankInvalidPoint { get; init; }
     internal uint OpeningKillstreakSkillId { get; init; }
     internal Dictionary<uint, int> OpeningDoodadPhases { get; } = [];
     internal bool ResetKillstreakAfterRound { get; init; }

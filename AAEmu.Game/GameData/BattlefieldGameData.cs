@@ -78,6 +78,10 @@ public class BattlefieldGameData : Singleton<BattlefieldGameData>, IGameDataLoad
                         BonusWinner = reader.GetUInt32("bonus_winner"),
                         BonusLoser = reader.GetUInt32("bonus_loser"),
                         BonusNoDeath = reader.GetUInt32("bonus_no_death"),
+                        RankWinPoint = reader.GetInt32("rank_win_point", 0),
+                        RankLosePoint = reader.GetInt32("rank_lose_point", 0),
+                        RankDrawPoint = reader.GetInt32("rank_draw_point", 0),
+                        RankInvalidPoint = reader.GetInt32("rank_invalid_point", 0),
                         OpeningKillstreakSkillId = reader.GetUInt32("killstreak0_id"),
                         ResetKillstreakAfterRound = reader.GetBoolean("reset_killstreak")
                     };

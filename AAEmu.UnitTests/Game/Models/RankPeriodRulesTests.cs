@@ -161,4 +161,27 @@ public class RankPeriodRulesTests
         await Assert.That(broken.Lifetime().IsValid).IsFalse();
         await Assert.That(broken.PeriodAt(Ts("2026-01-01 00:00:00"))).IsNull();
     }
+
+    [Test]
+    public async Task AuthoredEndHour24MeansMidnight()
+    {
+        var board = new RankDefinition
+        {
+            Id = 2,
+            StartYear = 2015,
+            StartMonth = 2,
+            StartDay = 28,
+            StartHour = 16,
+            DayOfWeekId = RankDayOfWeek.Saturday,
+            StartTime = 6,
+            EndTime = 24,
+            RankKindId = (int)RankKind.FishingLength,
+            ResetWeek = 1
+        };
+
+        await Assert.That(board.IsOpenAt(Ts("2015-03-07 05:59:59"))).IsFalse();
+        await Assert.That(board.IsOpenAt(Ts("2015-03-07 06:00:00"))).IsTrue();
+        await Assert.That(board.IsOpenAt(Ts("2015-03-07 23:59:59"))).IsTrue();
+        await Assert.That(board.IsOpenAt(Ts("2015-03-08 00:00:00"))).IsFalse();
+    }
 }

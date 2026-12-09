@@ -1,4 +1,5 @@
 ﻿using AAEmu.Game.Core.Managers;
+using AAEmu.Game.Core.Managers.World;
 using AAEmu.Game.GameData;
 using AAEmu.Game.Models.Game.Char;
 using AAEmu.Game.Models.Game.DoodadObj.Templates;
@@ -31,7 +32,15 @@ public class DoodadFuncConvertFish : DoodadFuncTemplate
             foreach (var trophy in trophys)
             {
                 var fish = FishDetailsGameData.Instance.Create(trophy);
+                if (fish == null)
+                    break;
+
                 character.Inventory.Bag.AddOrMoveExistingItem(ItemTaskType.Fishing, fish);
+
+                // A landed trophy fish is the ranking event; the board's zone group filters it.
+                var zone = ZoneManager.Instance.GetZoneByKey(character.Transform.ZoneId);
+                if (zone != null)
+                    RankingManager.Instance.RecordCatch(character, zone.GroupId, fish.Length, fish.Weight);
 
                 break; // TODO use only the first item
             }
