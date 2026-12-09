@@ -2840,7 +2840,8 @@ public class DoodadManager(IObjectIdManager objectIdManager, IDoodadIdManager do
         doodad ??= new Doodad();
         if (parentWorld == null)
         {
-            Logger.Fatal($"Tried to create a doodad without a world");
+            // A shutdown can race a pending spawner task; the world is already gone.
+            Logger.Warn("Tried to create a doodad without a world");
             return null;
         }
         doodad.ParentWorld = parentWorld;
@@ -3030,6 +3031,9 @@ public class DoodadManager(IObjectIdManager objectIdManager, IDoodadIdManager do
     /// </summary>
     public Doodad CreatePlayerDoodad(Character character, uint id, float x, float y, float z, float zRot, float scale, ulong itemId, FarmType farmType = FarmType.Invalid, uint itemTemplateId = 0, int customData = 0, bool ignoreHouses = false)
     {
+        if (character?.ParentWorld == null)
+            return null;
+
         Logger.Warn($"{character.Name} is placing a doodad {id} at position {x} {y} {z}");
 
         // NOTE: If you would ever want to use player housing outside of main_world, you'll need to modify this

@@ -300,6 +300,7 @@ public class GameNetwork : Singleton<GameNetwork>
 
         RegisterPacket(CSOffsets.CSExitBeautySalonPacket, 5, typeof(CSExitBeautySalonPacket));
         RegisterPacket(CSOffsets.CSBeautyshopDataPacket, 5, typeof(CSBeautyshopDataPacket));
+        RegisterPacket(CSOffsets.CSBeautyShopBypassPacket, 5, typeof(CSBeautyShopBypassPacket));
         RegisterPacket(CSOffsets.CSEnterBeautySalonPacket, 5, typeof(CSEnterBeautySalonPacket));
 
         RegisterPacket(CSOffsets.CSHeroRequestRankDataPacket, 5, typeof(CSHeroRequestRankDataPacket));

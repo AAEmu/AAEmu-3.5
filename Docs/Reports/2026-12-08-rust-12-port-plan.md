@@ -594,6 +594,7 @@ Hero-ranking требуют восстановления раскладки по
 | События: обработка `CSEventCenterAddAttendance` | `feat(events): handle the event-center attendance request` |
 | События: календарь attendance (31 день, БД, выдача) | `feat(events): persist and return the account attendance calendar` |
 | Дудады: посадка деревьев/растений на землю | `fix(doodads): settle player-placed doodads on the ground` |
+| Логи: beauty bypass 0x187, дедуп удаления предметов, guard shutdown-дудов | `fix(game): handle the beauty bypass and clean the shutdown logs` |
 | GM-почта с вложениями `/mail` | `feat(commands): add admin mail with attachments` |
 | WebAPI `GET /online` | `feat(webapi): expose the online list at /online` |
 | Кости лута: побеждает наибольший бросок | `fix(loot): award the loot dice to the highest roll` |

@@ -1616,14 +1616,15 @@ public class ItemManager(ISkillManager skillManager, IItemIdManager itemIdManage
                 {
                     using (var deleteCommand = connection.CreateCommand())
                     {
-                        var removedItemList = string.Join(",", _removedItems);
+                        var removedItemIds = _removedItems.Distinct().ToList();
+                        var removedItemList = string.Join(",", removedItemIds);
                         deleteCommand.CommandText = $"DELETE FROM items WHERE `id` IN({removedItemList})";
                         deleteCommand.Prepare();
                         deleteCount += deleteCommand.ExecuteNonQuery();
-                    }
 
-                    if (deleteCount != _removedItems.Count)
-                        Logger.Error($"Some items could not be deleted, only {deleteCount}/{_removedItems.Count} items removed !");
+                        if (deleteCount != removedItemIds.Count)
+                            Logger.Debug($"Some items were already absent, only {deleteCount}/{removedItemIds.Count} rows removed");
+                    }
                     _removedItems.Clear();
                 }
             }
