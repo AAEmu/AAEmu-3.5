@@ -138,6 +138,7 @@
 | `SCSiegeState` / `SCSiegeDeclared` / `SCSiegeMember` / `SCSiegeReinforce` / `SCSiegeAlert` / `SCSiegeSubHq` | `0x164` / `0x1A4` / `0x22F` / `0x026` / `0x26B` / `0x0C5` | **подтверждены IDA** | обёртки `SCSiegeState_0x164`/`SCSiegeDeclared_0x1A4`/`SCSiegeMember_0x22F`/`SCSiegeReinforce_0x026`/`SCSiegeSubHq_0x0C5` вызывают `sub_39925DB0/E30/E80/E60/FD0`. `0xC5` в логе был `level=1` с 10-байтным телом — это другой level, а не `SCSiegeSubHq` level 5; класс соответствует IDA |
 | `SCWorldQueue` | `0x1D3` | **подтверждён, C# неполон** | `{u8 worldId, u8 usergrade, u16 myTurn, u16 normalLength, u16 premiumLength, u32 dummyWaitTime}` = 10 байт; `SCWorldQueuePacket` пишет только 8 (нет `dummyWaitTime`), `usergrade` трактует как `bool isPremium` (по значению 0/1 совместимо) |
 | `SCCooldowns` | `0x1DF` | **подтверждён (REA)** | reader `sub_39922220`: `i32 skillCount`, затем `(u32 id, u32 total, u32 remaining)`; `i32 tagCount`, затем такие же тройки. `SCCooldownsPacket` пишет ровно это |
+| `CSEventCenterAddAttendance` / `SCDbAttendanceTime` | `0x019` / `0x252` | **подтверждены (REA + лог)** | C2S: `u32 eventId`; S2C: `bool result`, `i64 dbAttendanceTime` (Unix seconds). Обработчик добавлен |
 | `SCScheduledEventStarted` | `0x23D` | **подтверждён** | `{u32 id, i32 v[21], i32 changes, u8 priority, u8 startDate, u8 periodDate, u8 hour, u8 min, i32 periodMin, u8 weekDay, str openMsg}` — как в Rust `npcs/schedule_events.rs` |
 | `SCScheduledEventEnded` | `0x111` | подтверждён по правилам | `{u32 id, str closeMsg}` |
 | `SCFestivalZoneState` | `0x040` | существует в 3.5 | `{u16 type}` (в C# только константа) |
@@ -589,6 +590,7 @@ Hero-ranking требуют восстановления раскладки по
 | Бой: Bull's Eye/Flexibility по формулам 24/25/26 вместо 90/105 | `feat(combat): use the authored rating formulas for avoidance and criticals` |
 | AI: runtime-формации групп по `formation_tension` | `feat(ai): follow the move leader with the authored formation tension` |
 | Dominion: property-tax 0..50 и часовой кулдаун | `fix(dominion): validate the property tax rate and its cooldown` |
+| События: обработка `CSEventCenterAddAttendance` | `feat(events): handle the event-center attendance request` |
 | GM-почта с вложениями `/mail` | `feat(commands): add admin mail with attachments` |
 | WebAPI `GET /online` | `feat(webapi): expose the online list at /online` |
 | Кости лута: побеждает наибольший бросок | `fix(loot): award the loot dice to the highest roll` |
