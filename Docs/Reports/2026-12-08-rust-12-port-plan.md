@@ -133,13 +133,13 @@
 | `SCUnitBountyMoney` | `0x218` | подтверждён по правилам (в логе не встретился — некому было ставить залог) | `{bc objId, i64 moneyAmount}` |
 | `SCBountyList` / `SCSetBountyPermitted` / `SCSetBountyDone` / `SCBountyPaid` | `0x067` / `0x1F4` / `0x1D1` / `0x0C8` | **не подтверждены** | правила без тела, классов в C# нет — нужен REA |
 | `SCDominionData` | `0x1F8` | **подтверждён** | реальный пакет 275 байт: поля до `nationalmonumentdbid` совпадают, затем `ObjId` — **3-байтный bc** (лог: `8F 01 00`, затем `TerritoryData.Id=1`, `Id2=4771`, `max_dominion_buildings=35`), а не dword; после исправления весь блок таймеров/команд читается без сдвига (`bdm=2400`, period=5, `UnkData.Id=1683`) |
-| `SCHeroRankingList` | `0x014` | **не подтверждён** | 824 байта тела, правило без полей — обязательна REA перед реализацией UI рейтингов |
+| `SCHeroRankingList` | `0x014` | **не подтверждён; в 3.5 не встретился** | в логах рейтингов клиент шлёт `CSHeroRequestRankData` (`0x0EF`) и получает S2C `0x104` (3206 байт) со списком `u16 nameLen + name + stats`; `CSGetRankerInformation` (`0x081`) получает S2C `0x276` на персонажа. `0x014`/824 байта — вероятно, не тот opcode |
 | `SCSiegeState` / `SCSiegeDeclared` / `SCSiegeMember` / `SCSiegeReinforce` / `SCSiegeAlert` / `SCSiegeSubHq` | `0x164` / `0x1A4` / `0x22F` / `0x026` / `0x26B` / `0x0C5` | **подтверждены IDA, кроме SubHq** | тела сняты с IDA-ридеров (`sub_39925DB0/E30/E80/E60/EE0/FD0`). В 3.5-логе `0x1A4` не встретился, а `0x0DA` пришёл с 1-байтным телом; `0xC5` (`SCSiegeSubHq`) пришёл с 10-байтным телом `00 00 4B 5A 5A 00 01 00 04 00`, что не совпадает с `u16 + UnkData` — класс не отправляется до выяснения семантики |
 | `SCWorldQueue` | `0x1D3` | **подтверждён, C# неполон** | `{u8 worldId, u8 usergrade, u16 myTurn, u16 normalLength, u16 premiumLength, u32 dummyWaitTime}` = 10 байт; `SCWorldQueuePacket` пишет только 8 (нет `dummyWaitTime`), `usergrade` трактует как `bool isPremium` (по значению 0/1 совместимо) |
 | `SCScheduledEventStarted` | `0x23D` | **подтверждён** | `{u32 id, i32 v[21], i32 changes, u8 priority, u8 startDate, u8 periodDate, u8 hour, u8 min, i32 periodMin, u8 weekDay, str openMsg}` — как в Rust `npcs/schedule_events.rs` |
 | `SCScheduledEventEnded` | `0x111` | подтверждён по правилам | `{u32 id, str closeMsg}` |
 | `SCFestivalZoneState` | `0x040` | существует в 3.5 | `{u16 type}` (в C# только константа) |
-| `CSHeroRankingList` | `0x0F1` | **подтверждён** | клиент шлёт его при входе **с пустым телом** — ответ `SCHeroRankingList` обязателен, но его раскладка ещё не подтверждена |
+| `CSHeroRankingList` | `0x0F1` | **не встретился в 3.5-логах** | вместо него клиент шлёт `CSHeroRequestRankData` (`0x0EF`); ответ — S2C `0x104`, а не `SCHeroRankingList` `0x014`. `SCHeroList` (`0x078`, 882 байта) — отдельный список при входе |
 | `CSRequestUIData` | `0x1BB` | **подтверждён** | `{u16 uiDataType, u32 type}` (пример: `uiDataType=1/2, type=90395`) — это механизм quest tracker'а и прочих UI-данных |
 | `CSTakeScheduleItem` | `0x09E` | opcode подтверждён, тело нет | клиентский запрос на клейм; тело в правилах пустое — снять REA/логом |
 
