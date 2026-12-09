@@ -54,7 +54,7 @@ public class DominionManager : Singleton<DominionManager>
         public float HouseZ;
     }
 
-    private sealed record SiegeParticipantRecord(uint ZoneGroupId, uint ExpeditionId, bool Defense, long JoinedAt);
+    private sealed record SiegeParticipantRecord(uint ZoneGroupId, uint ExpeditionId, uint CharacterId, bool Defense, long JoinedAt);
 
     private sealed record GuardTowerSetting(
         uint Id,
@@ -147,7 +147,7 @@ public class DominionManager : Singleton<DominionManager>
             participants = _siegeParticipants.ToList();
         foreach (var participant in participants)
             character.SendPacket(new SCSiegeMemberPacket((ushort)participant.ZoneGroupId,
-                participant.ExpeditionId, 1, true));
+                participant.ExpeditionId, participant.CharacterId, true));
     }
 
     /// <summary>
@@ -169,38 +169,56 @@ public class DominionManager : Singleton<DominionManager>
             return false;
 
         var expeditionId = (uint)character.Expedition.Id;
+        var characterId = character.Id;
 
         SiegeParticipantRecord record;
         lock (_sync)
         {
             EnsureLoadedLocked();
-            if (_siegeParticipants.Any(p => p.ZoneGroupId == zoneGroupId && p.ExpeditionId == expeditionId))
+            if (_siegeParticipants.Any(p => p.ZoneGroupId == zoneGroupId && p.CharacterId == characterId))
                 return false;
 
             // The territory owner defends; every other expedition attacks.
             var isDefense = _records.TryGetValue(zoneGroupId, out var territory) &&
                             territory.OwnerExpeditionId == expeditionId;
 
-            record = new SiegeParticipantRecord(zoneGroupId, expeditionId, isDefense,
+            record = new SiegeParticipantRecord(zoneGroupId, expeditionId, characterId, isDefense,
                 DateTimeOffset.UtcNow.ToUnixTimeSeconds());
             _siegeParticipants.Add(record);
             SaveSiegeParticipantLocked(record);
         }
 
         WorldManager.Instance.BroadcastPacketToServer(
-            new SCSiegeMemberPacket((ushort)zoneGroupId, expeditionId, 1, true));
-        Logger.Info("Siege: expedition {0} joined zone group {1} ({2})",
-            expeditionId, zoneGroupId, record.Defense ? "defense" : "offense");
+            new SCSiegeMemberPacket((ushort)zoneGroupId, expeditionId, characterId, true));
+
+        if (!record.Defense)
+        {
+            var position = character.Transform.World.Position;
+            WorldManager.Instance.BroadcastPacketToServer(
+                new SCSiegeDeclaredPacket((ushort)zoneGroupId, new DominionUnkData
+                {
+                    Id = expeditionId,
+                    ObjId = character.ObjId,
+                    X = position.X,
+                    Y = position.Y,
+                    Z = position.Z,
+                    UnkIds = []
+                }));
+        }
+
+        Logger.Info("Siege: character {0} (expedition {1}) joined zone group {2} ({3})",
+            characterId, expeditionId, zoneGroupId, record.Defense ? "defense" : "offense");
         return true;
     }
 
-    public IReadOnlyList<(uint ZoneGroupId, uint ExpeditionId, bool Defense)> GetSiegeParticipants(uint zoneGroupId)
+    public IReadOnlyList<(uint ZoneGroupId, uint ExpeditionId, uint CharacterId, bool Defense)> GetSiegeParticipants(
+        uint zoneGroupId)
     {
         lock (_siegeLock)
         {
             return _siegeParticipants
                 .Where(p => p.ZoneGroupId == zoneGroupId)
-                .Select(p => (p.ZoneGroupId, p.ExpeditionId, p.Defense))
+                .Select(p => (p.ZoneGroupId, p.ExpeditionId, p.CharacterId, p.Defense))
                 .ToList();
         }
     }
@@ -468,6 +486,7 @@ public class DominionManager : Singleton<DominionManager>
                 _siegeParticipants.Add(new SiegeParticipantRecord(
                     reader.GetUInt32("zone_group_id"),
                     reader.GetUInt32("expedition_id"),
+                    reader.GetUInt32("character_id"),
                     reader.GetInt32("side") != 0,
                     reader.GetInt64("joined_at")));
             }
@@ -485,9 +504,10 @@ public class DominionManager : Singleton<DominionManager>
             using var connection = MySQL.CreateConnection();
             using var command = connection.CreateCommand();
             command.CommandText =
-                "REPLACE INTO dominion_siege_participants (`zone_group_id`, `expedition_id`, `side`, `joined_at`) " +
-                "VALUES (@zone, @expedition, @side, @joined)";
+                "REPLACE INTO dominion_siege_participants (`zone_group_id`, `character_id`, `expedition_id`, `side`, `joined_at`) " +
+                "VALUES (@zone, @character, @expedition, @side, @joined)";
             command.Parameters.AddWithValue("@zone", record.ZoneGroupId);
+            command.Parameters.AddWithValue("@character", record.CharacterId);
             command.Parameters.AddWithValue("@expedition", record.ExpeditionId);
             command.Parameters.AddWithValue("@side", record.Defense ? 1 : 0);
             command.Parameters.AddWithValue("@joined", record.JoinedAt);

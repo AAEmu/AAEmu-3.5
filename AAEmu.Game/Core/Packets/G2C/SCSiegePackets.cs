@@ -61,14 +61,14 @@ public class SCSiegeReinforcePacket(ushort zoneGroupId)
 }
 
 /// <summary>0x22F: siege participant roster (IDA reader sub_39925E80).</summary>
-public class SCSiegeMemberPacket(ushort zoneGroupId, uint id, uint count, bool added)
+public class SCSiegeMemberPacket(ushort zoneGroupId, uint expeditionId, uint characterId, bool added)
     : GamePacket(SCOffsets.SCSiegeMemberPacket, 5)
 {
     public override PacketStream Write(PacketStream stream)
     {
         stream.Write(zoneGroupId);
-        stream.Write(id);
-        stream.Write(count);
+        stream.Write(expeditionId);
+        stream.Write(characterId);
         stream.Write(added);
         return stream;
     }
