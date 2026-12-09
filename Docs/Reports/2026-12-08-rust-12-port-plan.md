@@ -614,6 +614,7 @@ Hero-ranking требуют восстановления раскладки по
 | Дуды: `/doodad ground <objId>` для старых парящих посадок | `fix(doodads): snap existing doodads to the ground on demand` |
 | Ранги: ответ `SCHeroRankingList` по топу доски и делению | `feat(ranking): answer the hero ranking request` |
 | Криминал/суд: ответ на `CSRequestJuryWaitingNumber` и `/jury` | `feat(crime): report the jury waiting number and expose jury points` |
+| Nations: переименование из клиентского диалога (`CSRenameExpedition`, `is_expedition=false`) | `feat(nations): rename a nation from the client dialog` |
 
 Следующие шаги: полный суд присяжных, иммиграция/дипломатия; остальные пункты каталога.
 
