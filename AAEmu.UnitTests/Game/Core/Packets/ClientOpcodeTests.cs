@@ -78,7 +78,8 @@ public class ClientOpcodeTests
     [Arguments(nameof(SCOffsets.SCRefreshInCharacterListPacket), 0x003)]
     [Arguments(nameof(SCOffsets.SCOtherTradeItemPutupPacket), 0x069)]
     [Arguments(nameof(SCOffsets.SCOtherTradeItemTookdownPacket), 0x0DB)]
-    [Arguments(nameof(SCOffsets.SCFactionSetRelationStatePacket), 0x143)]
+    // SCFactionSetRelationStatePacket has no 3.5 S2C opcode; 0x143 is SCFactionFriendshipChanged
+    // (id, id2, state, nextState, updateTime, changeTime, updaterName, memo).
     [Arguments(nameof(SCOffsets.SCAttachmentTakenPacket), 0x015)]
     [Arguments(nameof(SCOffsets.SCChangeJuryVerdictCountPacket), 0x231)]
     [Arguments(nameof(SCOffsets.SCTrialCancledPacket), 0x06D)]
