@@ -68,4 +68,41 @@ public class SiegePhaseRulesTests
         await Assert.That(phase).IsEqualTo(SiegePhase.Peace);
         await Assert.That(until).IsEqualTo(DateTime.MaxValue);
     }
+
+    [Test]
+    public async Task PhaseStartIsTheTransitionThatOpenedIt()
+    {
+        await Assert.That(SiegePhaseRules.GetPhaseStart(Sample(), Utc(8, 18, 30)))
+            .IsEqualTo(Utc(8, 18, 30));
+        await Assert.That(SiegePhaseRules.GetPhaseStart(Sample(), Utc(12, 17, 30)))
+            .IsEqualTo(Utc(12, 17));
+    }
+
+    [Test]
+    public async Task CycleDurationsCoverTheWholeWeek()
+    {
+        var cycle = SiegePhaseRules.GetCycle(Sample(), Utc(12, 17, 30));
+
+        await Assert.That(cycle.AuctionStart).IsEqualTo(Utc(8, 18, 30));
+        await Assert.That(cycle.SiegeStart).IsEqualTo(Utc(12, 17));
+        await Assert.That(cycle.SiegeEnd).IsEqualTo(Utc(12, 18, 30));
+        await Assert.That(cycle.Durations).IsEquivalentTo(new[]
+        {
+            2 * 24 * 3600,
+            2 * 24 * 3600 - 2 * 3600,
+            30 * 60,
+            90 * 60,
+            3 * 24 * 3600
+        });
+        await Assert.That(cycle.Durations.Sum()).IsEqualTo(7 * 24 * 3600);
+    }
+
+    [Test]
+    public async Task PeaceAfterTheSiegeKeepsTheSameCycle()
+    {
+        var cycle = SiegePhaseRules.GetCycle(Sample(), Utc(12, 19));
+
+        await Assert.That(cycle.AuctionStart).IsEqualTo(Utc(8, 18, 30));
+        await Assert.That(cycle.PeaceEnd).IsEqualTo(Utc(15, 18, 30));
+    }
 }

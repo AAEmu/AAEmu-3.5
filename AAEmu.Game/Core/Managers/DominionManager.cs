@@ -72,10 +72,14 @@ public class DominionManager : Singleton<DominionManager>
     private readonly Dictionary<uint, DominionRecord> _records = [];
     private readonly Dictionary<uint, GuardTowerSetting> _guardSettings = [];
     private readonly Dictionary<uint, SiegePhase> _lastSiegePhases = [];
+    private readonly Dictionary<uint, long> _reinforcedSiegeCycle = [];
     private readonly List<SiegeParticipantRecord> _siegeParticipants = [];
     private readonly object _siegeLock = new();
     private bool _siegeTickSubscribed;
     private bool _loaded;
+
+    /// <summary>Rows of <c>siege_settings</c> cover 0..=10 held dominions.</summary>
+    private const uint MaxSiegeSettingCastles = 10;
 
     /// <summary>Claims a territory for the caster's expedition. Returns false when it is already owned.</summary>
     public bool Declare(Character character, House lodestone)
@@ -136,10 +140,13 @@ public class DominionManager : Singleton<DominionManager>
         foreach (var record in snapshot)
             character.SendPacket(new SCDominionDataPacket(BuildData(record), false, true));
 
+        var territories = snapshot.ToDictionary(record => record.ZoneGroupId);
         foreach (var schedule in ZoneManager.Instance.GetSiegeZones())
         {
-            var (phase, until) = SiegePhaseRules.GetPhase(schedule, DateTime.UtcNow);
-            character.SendPacket(BuildSiegeState(schedule, phase, until));
+            var (phase, _) = SiegePhaseRules.GetPhase(schedule, DateTime.UtcNow);
+            territories.TryGetValue(schedule.ZoneGroupId, out var territory);
+            character.SendPacket(BuildSiegeState(schedule, phase, territory?.OwnerExpeditionId ?? 0,
+                territory?.ReignStartAt ?? 0));
         }
 
         List<SiegeParticipantRecord> participants;
@@ -171,16 +178,34 @@ public class DominionManager : Singleton<DominionManager>
         var expeditionId = (uint)character.Expedition.Id;
         var characterId = character.Id;
 
-        SiegeParticipantRecord record;
+        uint ownerExpeditionId;
         lock (_sync)
         {
             EnsureLoadedLocked();
+            ownerExpeditionId = _records.TryGetValue(zoneGroupId, out var territory)
+                ? territory.OwnerExpeditionId
+                : 0;
+        }
+
+        // The territory owner defends; every other expedition attacks.
+        var isDefense = ownerExpeditionId != 0 && ownerExpeditionId == expeditionId;
+        var limits = GetSiegeLimits(ownerExpeditionId);
+        var cap = isDefense ? limits.DefenderCap(false) : limits.AttackerCap;
+
+        SiegeParticipantRecord record;
+        lock (_siegeLock)
+        {
             if (_siegeParticipants.Any(p => p.ZoneGroupId == zoneGroupId && p.CharacterId == characterId))
                 return false;
 
-            // The territory owner defends; every other expedition attacks.
-            var isDefense = _records.TryGetValue(zoneGroupId, out var territory) &&
-                            territory.OwnerExpeditionId == expeditionId;
+            var sideCount = _siegeParticipants.Count(p =>
+                p.ZoneGroupId == zoneGroupId && p.Defense == isDefense);
+            if (sideCount >= cap)
+            {
+                Logger.Info("Siege: zone group {0} {1} roster is full ({2})",
+                    zoneGroupId, isDefense ? "defense" : "offense", cap);
+                return false;
+            }
 
             record = new SiegeParticipantRecord(zoneGroupId, expeditionId, characterId, isDefense,
                 DateTimeOffset.UtcNow.ToUnixTimeSeconds());
@@ -221,6 +246,27 @@ public class DominionManager : Singleton<DominionManager>
                 .Select(p => (p.ZoneGroupId, p.ExpeditionId, p.CharacterId, p.Defense))
                 .ToList();
         }
+    }
+
+    /// <summary>
+    /// Roster caps of the defending expedition, selected by the number of dominions it holds.
+    /// Falls back to the native 100-character capacity without a row or a defender.
+    /// </summary>
+    public SiegeRosterLimits GetSiegeLimits(uint defenderExpeditionId)
+    {
+        if (defenderExpeditionId == 0)
+            return SiegeRosterLimits.Native;
+
+        uint held;
+        lock (_sync)
+        {
+            EnsureLoadedLocked();
+            held = (uint)_records.Values.Count(record =>
+                record.OwnerExpeditionId == defenderExpeditionId);
+        }
+
+        var setting = ZoneManager.Instance.GetSiegeSetting(Math.Min(held, MaxSiegeSettingCastles));
+        return setting == null ? SiegeRosterLimits.Native : SiegeRosterLimits.FromSetting(setting);
     }
 
     /// <summary>Changes the territory tax rate. Only the owning expedition may do this.</summary>
@@ -327,16 +373,7 @@ public class DominionManager : Singleton<DominionManager>
                 RadiusOffenseHq = setting.RadiusOffenseHq,
                 RadiusSiege = setting.RadiusSiege
             },
-            SiegeTimers = new DominionSiegeTimers
-            {
-                Durations = [0, 0, 0, 0, 0],
-                Started = DateTime.MinValue,
-                Fixed = DateTime.MinValue,
-                Bdm = 0,
-                SiegePeriod = 0,
-                UnkData = new DominionUnkData { UnkIds = [] },
-                Unk2Data = new DominionUnkData { UnkIds = [] }
-            },
+            SiegeTimers = BuildSiegeTimersForZone(record.ZoneGroupId, record.OwnerExpeditionId),
             NonPvPStart = DateTime.UtcNow,
             NonPvPDuration = 0
         };
@@ -367,33 +404,147 @@ public class DominionManager : Singleton<DominionManager>
         };
     }
 
-    private SCSiegeStatePacket BuildSiegeState(SiegeSchedule schedule, SiegePhase phase, DateTime until)
+    private SCSiegeStatePacket BuildSiegeState(SiegeSchedule schedule, SiegePhase phase,
+        uint ownerExpeditionId, long reignStartAt)
     {
-        var timers = new DominionSiegeTimers
-        {
-            Durations = [0, 0, 0, 0, 0],
-            Started = DateTime.UtcNow,
-            Fixed = until == DateTime.MaxValue ? DateTime.MinValue : until,
-            Bdm = 0,
-            SiegePeriod = (byte)phase,
-            UnkData = new DominionUnkData { UnkIds = [] },
-            Unk2Data = new DominionUnkData { UnkIds = [] }
-        };
-
         return new SCSiegeStatePacket(
             (ushort)schedule.ZoneGroupId,
             BuildTerritory(schedule.ZoneGroupId),
-            timers,
-            (uint)phase,
-            until == DateTime.MaxValue ? null : until);
+            BuildSiegeTimers(schedule, phase, ownerExpeditionId),
+            ownerExpeditionId,
+            FromUnix(reignStartAt));
     }
 
-    /// <summary>Broadcasts the siege phase on a calendar edge (server-side state only for now).</summary>
+    /// <summary>Builds the timer block shared by the dominion and siege-state snapshots.</summary>
+    private DominionSiegeTimers BuildSiegeTimers(SiegeSchedule schedule, SiegePhase phase,
+        uint ownerExpeditionId)
+    {        var now = DateTime.UtcNow;
+        var cycle = SiegePhaseRules.GetCycle(schedule, now);
+        var limits = GetSiegeLimits(ownerExpeditionId);
+        var wavePending = IsReinforcementWavePending(schedule, limits, phase, now);
+
+        List<SiegeParticipantRecord> participants;
+        lock (_siegeLock)
+            participants = _siegeParticipants
+                .Where(p => p.ZoneGroupId == schedule.ZoneGroupId)
+                .ToList();
+
+        var defender = new DominionUnkData { UnkIds = [] };
+        if (ownerExpeditionId != 0)
+        {
+            defender.Id = ownerExpeditionId;
+            defender.Ni = limits.Ni;
+            defender.Nr = limits.Nr;
+            defender.Limit = (byte)limits.DefenderCap(!wavePending);
+            defender.UnkIds = participants
+                .Where(p => p.Defense)
+                .Select(p => p.CharacterId)
+                .ToArray();
+        }
+
+        // The wire carries one attacker team. Multiple expeditions may enlist; the earliest
+        // one is the declared offense, matching the single-team snapshot of the client.
+        var offense = participants.Where(p => !p.Defense).ToList();
+        var attackerExpeditionId = offense.Count == 0
+            ? 0u
+            : offense.OrderBy(p => p.JoinedAt).First().ExpeditionId;
+
+        var attacker = new DominionUnkData { UnkIds = [] };
+        if (attackerExpeditionId != 0)
+        {
+            attacker.Id = attackerExpeditionId;
+            attacker.Ni = limits.Nr;
+            attacker.Nr = limits.Nr;
+            attacker.Limit = limits.Nr;
+            attacker.UnkIds = offense
+                .Where(p => p.ExpeditionId == attackerExpeditionId)
+                .Select(p => p.CharacterId)
+                .ToArray();
+        }
+
+        return new DominionSiegeTimers
+        {
+            Durations = cycle == default ? [0, 0, 0, 0, 0] : cycle.Durations,
+            Started = cycle == default ? DateTime.MinValue : cycle.AuctionStart,
+            Fixed = DateTime.MinValue,
+            Bdm = Math.Max(0, schedule.ReinforceDefenseDelayMins) * 60,
+            SiegePeriod = ToWirePeriod(phase, ownerExpeditionId != 0),
+            UnkData = defender,
+            Unk2Data = attacker
+        };
+    }
+
+    private DominionSiegeTimers BuildSiegeTimersForZone(uint zoneGroupId, uint ownerExpeditionId)
+    {
+        var schedule = ZoneManager.Instance.GetSiegeZone(zoneGroupId);
+        if (schedule == null)
+        {
+            return new DominionSiegeTimers
+            {
+                Durations = [0, 0, 0, 0, 0],
+                Started = DateTime.MinValue,
+                Fixed = DateTime.MinValue,
+                Bdm = 0,
+                SiegePeriod = ToWirePeriod(SiegePhase.Peace, ownerExpeditionId != 0),
+                UnkData = new DominionUnkData { UnkIds = [] },
+                Unk2Data = new DominionUnkData { UnkIds = [] }
+            };
+        }
+
+        var (phase, _) = SiegePhaseRules.GetPhase(schedule, DateTime.UtcNow);
+        return BuildSiegeTimers(schedule, phase, ownerExpeditionId);
+    }
+
+    /// <summary>Wire period ids: 0 none, 1 auction, 2 declare, 3 warmup, 4 siege, 5 peace.</summary>
+    private static byte ToWirePeriod(SiegePhase phase, bool owned) => phase switch
+    {
+        SiegePhase.Auction => 1,
+        SiegePhase.Declare => 2,
+        SiegePhase.Warmup => 3,
+        SiegePhase.Siege => 4,
+        _ => owned ? (byte)5 : (byte)0
+    };
+
+    /// <summary>
+    /// True while the defender row schedules a wave that has not arrived yet. The declare and
+    /// warmup phases still cap the defender at <c>ni</c>; during the siege the wave arrives at
+    /// the authored <c>reinforce_defense_delay_mins</c>.
+    /// </summary>
+    private static bool IsReinforcementWavePending(SiegeSchedule schedule, SiegeRosterLimits limits,
+        SiegePhase phase, DateTime now)
+    {
+        if (phase is not (SiegePhase.Declare or SiegePhase.Warmup or SiegePhase.Siege))
+            return false;
+
+        if (!limits.HasReinforcements)
+            return false;
+
+        if (phase != SiegePhase.Siege)
+            return true;
+
+        var siegeStart = SiegePhaseRules.GetPhaseStart(schedule, now);
+        var deadline = siegeStart.AddMinutes(Math.Max(0, schedule.ReinforceDefenseDelayMins));
+        return now < deadline;
+    }
+
+    /// <summary>Broadcasts phase changes and the defender reinforcement wave.</summary>
     private void SiegeTick(TimeSpan delta)
     {
+        var now = DateTime.UtcNow;
         foreach (var schedule in ZoneManager.Instance.GetSiegeZones())
         {
-            var (phase, until) = SiegePhaseRules.GetPhase(schedule, DateTime.UtcNow);
+            var (phase, until) = SiegePhaseRules.GetPhase(schedule, now);
+
+            uint ownerExpeditionId;
+            long reignStartAt;
+            lock (_sync)
+            {
+                EnsureLoadedLocked();
+                var record = _records.GetValueOrDefault(schedule.ZoneGroupId);
+                ownerExpeditionId = record?.OwnerExpeditionId ?? 0;
+                reignStartAt = record?.ReignStartAt ?? 0;
+            }
+
             bool changed;
             lock (_siegeLock)
             {
@@ -402,13 +553,49 @@ public class DominionManager : Singleton<DominionManager>
                 _lastSiegePhases[schedule.ZoneGroupId] = phase;
             }
 
-            if (!changed)
-                continue;
+            if (changed)
+            {
+                WorldManager.Instance.BroadcastPacketToServer(
+                    BuildSiegeState(schedule, phase, ownerExpeditionId, reignStartAt));
+                Logger.Info("Siege: zone group {0} entered phase {1} (until {2})",
+                    schedule.ZoneGroupId, phase, until);
+            }
 
-            WorldManager.Instance.BroadcastPacketToServer(BuildSiegeState(schedule, phase, until));
-            Logger.Info("Siege: zone group {0} entered phase {1} (until {2})",
-                schedule.ZoneGroupId, phase, until);
+            if (phase == SiegePhase.Siege)
+                TrySendReinforcements(schedule, ownerExpeditionId, now);
         }
+    }
+
+    /// <summary>
+    /// Sends <c>SCSiegeReinforce</c> once per siege cycle at the authored delay. The marker is
+    /// keyed by the cycle's start, so repeated ticks cannot repeat the packet.
+    /// </summary>
+    private void TrySendReinforcements(SiegeSchedule schedule, uint ownerExpeditionId, DateTime now)
+    {
+        if (ownerExpeditionId == 0)
+            return;
+
+        var limits = GetSiegeLimits(ownerExpeditionId);
+        if (!limits.HasReinforcements)
+            return;
+
+        var siegeStart = SiegePhaseRules.GetPhaseStart(schedule, now);
+        var deadline = siegeStart.AddMinutes(Math.Max(0, schedule.ReinforceDefenseDelayMins));
+        if (now < deadline)
+            return;
+
+        lock (_siegeLock)
+        {
+            if (_reinforcedSiegeCycle.TryGetValue(schedule.ZoneGroupId, out var sentCycle) &&
+                sentCycle == siegeStart.Ticks)
+                return;
+
+            _reinforcedSiegeCycle[schedule.ZoneGroupId] = siegeStart.Ticks;
+        }
+
+        WorldManager.Instance.BroadcastPacketToServer(
+            new SCSiegeReinforcePacket((ushort)schedule.ZoneGroupId));
+        Logger.Info("Siege: zone group {0} defender reinforcements arrived", schedule.ZoneGroupId);
     }
 
     private void EnsureLoadedLocked()

@@ -23,6 +23,7 @@ public class ZoneManager(IWorldManager worldManager) : Singleton<ZoneManager>, I
     private Dictionary<uint, ZoneGroup> _groups;
     private Dictionary<ushort, ZoneConflict> _conflicts;
     private Dictionary<uint, SiegeSchedule> _siegeZones;
+    private Dictionary<uint, SiegeSetting> _siegeSettings;
     private Dictionary<uint, ZoneGroupBannedTag> _groupBannedTags;
     private Dictionary<uint, ZoneClimateElem> _climateElem;
 
@@ -32,6 +33,13 @@ public class ZoneManager(IWorldManager worldManager) : Singleton<ZoneManager>, I
     public IReadOnlyCollection<SiegeSchedule> GetSiegeZones() => _siegeZones.Values;
 
     public SiegeSchedule GetSiegeZone(uint zoneGroupId) => _siegeZones.GetValueOrDefault(zoneGroupId);
+
+    /// <summary>
+    /// Authored roster row for a defender holding <paramref name="totalCastles"/> dominions.
+    /// Returns null when the row is absent.
+    /// </summary>
+    public SiegeSetting GetSiegeSetting(uint totalCastles) =>
+        _siegeSettings.GetValueOrDefault(totalCastles);
 
     public Zone GetZoneById(uint zoneId)
     {
@@ -85,6 +93,7 @@ public class ZoneManager(IWorldManager worldManager) : Singleton<ZoneManager>, I
         _groups = [];
         _conflicts = [];
         _siegeZones = [];
+        _siegeSettings = [];
         _groupBannedTags = [];
         _climateElem = [];
         Logger.Info("Loading ZoneManager...");
@@ -267,6 +276,27 @@ public class ZoneManager(IWorldManager worldManager) : Singleton<ZoneManager>, I
             }
 
             Logger.Info("Loaded {0} siege zones", _siegeZones.Count);
+
+            using (var command = connection.CreateCommand())
+            {
+                command.CommandText = "SELECT * FROM siege_settings";
+                command.Prepare();
+                using (var reader = new SQLiteWrapperReader(command.ExecuteReader()))
+                {
+                    while (reader.Read())
+                    {
+                        var setting = new SiegeSetting
+                        {
+                            TotalCastles = reader.GetUInt32("total_castles"),
+                            NumDefenders = reader.GetUInt32("num_defenders"),
+                            NumReinforcements = reader.GetUInt32("num_reinforcements")
+                        };
+                        _siegeSettings[setting.TotalCastles] = setting;
+                    }
+                }
+            }
+
+            Logger.Info("Loaded {0} siege settings", _siegeSettings.Count);
 
             using (var command = connection.CreateCommand())
             {

@@ -5,12 +5,16 @@ using AAEmu.Game.Models.Game;
 namespace AAEmu.Game.Core.Packets.G2C;
 
 /// <summary>0x164: territory + siege timers snapshot (IDA reader sub_39925DB0).</summary>
+/// <remarks>
+/// The trailing u32 is the new owner expedition and the optional timestamp is the reign
+/// start; both are absent while the territory has no owner.
+/// </remarks>
 public class SCSiegeStatePacket(
     ushort zoneGroupId,
     DominionTerritoryData territory,
     DominionSiegeTimers timers,
-    uint state,
-    DateTime? endTime)
+    uint newOwner,
+    DateTime reignStart)
     : GamePacket(SCOffsets.SCSiegeStatePacket, 5)
 {
     public override PacketStream Write(PacketStream stream)
@@ -18,9 +22,9 @@ public class SCSiegeStatePacket(
         stream.Write(zoneGroupId);
         stream.Write(territory);
         stream.Write(timers);
-        stream.Write(state);
-        if (endTime.HasValue)
-            stream.Write(endTime.Value);
+        stream.Write(newOwner);
+        if (newOwner != 0)
+            stream.Write(reignStart);
         return stream;
     }
 }

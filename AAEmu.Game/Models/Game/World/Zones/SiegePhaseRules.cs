@@ -11,6 +11,34 @@ public enum SiegePhase
     Siege = 4
 }
 
+/// <summary>One weekly auction → declare → warmup → siege → peace cycle.</summary>
+public readonly record struct SiegeCycle(
+    DateTime AuctionStart,
+    DateTime DeclareStart,
+    DateTime WarmupStart,
+    DateTime SiegeStart,
+    DateTime SiegeEnd)
+{
+    /// <summary>When the next cycle's auction starts and this cycle's peace ends.</summary>
+    public DateTime PeaceEnd => AuctionStart.AddDays(7);
+
+    /// <summary>
+    /// Wire durations in seconds: [auction, declare, warmup, siege, peace]. The client derives
+    /// a period's window as <c>started + sum(durations before/through it)</c>.
+    /// </summary>
+    public int[] Durations =>
+    [
+        Seconds(DeclareStart - AuctionStart),
+        Seconds(WarmupStart - DeclareStart),
+        Seconds(SiegeStart - WarmupStart),
+        Seconds(SiegeEnd - SiegeStart),
+        Seconds(PeaceEnd - SiegeEnd)
+    ];
+
+    private static int Seconds(TimeSpan span) =>
+        (int)Math.Clamp(span.TotalSeconds, 0, int.MaxValue);
+}
+
 /// <summary>Computes the current siege phase and the next transition from a weekly schedule.</summary>
 public static class SiegePhaseRules
 {
@@ -44,6 +72,50 @@ public static class SiegePhaseRules
         return (current.Phase, until);
     }
 
+    /// <summary>The start of the phase that contains <paramref name="now"/>.</summary>
+    public static DateTime GetPhaseStart(SiegeSchedule schedule, DateTime now)
+    {
+        if (schedule == null)
+            return DateTime.MinValue;
+
+        var start = DateTime.MinValue;
+        foreach (var (transition, _) in BuildTransitions(schedule, now))
+        {
+            if (transition <= now)
+                start = transition;
+            else
+                break;
+        }
+
+        return start;
+    }
+
+    /// <summary>
+    /// The cycle that contains <paramref name="now"/>. After a siege the previous cycle still
+    /// describes the peace until the next auction, so that cycle is returned.
+    /// </summary>
+    public static SiegeCycle GetCycle(SiegeSchedule schedule, DateTime now)
+    {
+        if (schedule == null)
+            return default;
+
+        var weekStart = now.Date.AddDays(-(int)now.DayOfWeek);
+        SiegeCycle? next = null;
+
+        for (var weekOffset = -WeeksAround; weekOffset <= WeeksAround; weekOffset++)
+        {
+            var cycle = BuildCycle(schedule, weekStart.AddDays(7 * weekOffset));
+            if (cycle.AuctionStart <= now && now < cycle.PeaceEnd)
+                return cycle;
+
+            if (cycle.AuctionStart > now &&
+                (next == null || cycle.AuctionStart < next.Value.AuctionStart))
+                next = cycle;
+        }
+
+        return next ?? default;
+    }
+
     /// <summary>
     /// All phase transitions around <paramref name="now"/>, sorted by start time. A transition
     /// starts its phase; the siege end starts <see cref="SiegePhase.Peace"/>.
@@ -57,21 +129,27 @@ public static class SiegePhaseRules
 
         for (var weekOffset = -WeeksAround; weekOffset <= WeeksAround; weekOffset++)
         {
-            var start = weekStart.AddDays(7 * weekOffset);
-            var auction = At(start, schedule.StartAuctionWeekday, schedule.StartAuctionHour, schedule.StartAuctionMin);
-            var declare = At(start, schedule.StartDeclareWeekday, schedule.StartDeclareHour, schedule.StartDeclareMin);
-            var warmup = At(start, schedule.StartWarmupWeekday, schedule.StartWarmupHour, schedule.StartWarmupMin);
-            var siege = At(start, schedule.StartSiegeWeekday, schedule.StartSiegeHour, schedule.StartSiegeMin);
+            var cycle = BuildCycle(schedule, weekStart.AddDays(7 * weekOffset));
 
-            transitions.Add((auction, SiegePhase.Auction));
-            transitions.Add((declare, SiegePhase.Declare));
-            transitions.Add((warmup, SiegePhase.Warmup));
-            transitions.Add((siege, SiegePhase.Siege));
-            transitions.Add((siege + schedule.SiegeDuration, SiegePhase.Peace));
+            transitions.Add((cycle.AuctionStart, SiegePhase.Auction));
+            transitions.Add((cycle.DeclareStart, SiegePhase.Declare));
+            transitions.Add((cycle.WarmupStart, SiegePhase.Warmup));
+            transitions.Add((cycle.SiegeStart, SiegePhase.Siege));
+            transitions.Add((cycle.SiegeEnd, SiegePhase.Peace));
         }
 
         transitions.Sort((a, b) => a.Start.CompareTo(b.Start));
         return transitions;
+    }
+
+    private static SiegeCycle BuildCycle(SiegeSchedule schedule, DateTime weekStart)
+    {
+        var auction = At(weekStart, schedule.StartAuctionWeekday, schedule.StartAuctionHour, schedule.StartAuctionMin);
+        var declare = At(weekStart, schedule.StartDeclareWeekday, schedule.StartDeclareHour, schedule.StartDeclareMin);
+        var warmup = At(weekStart, schedule.StartWarmupWeekday, schedule.StartWarmupHour, schedule.StartWarmupMin);
+        var siege = At(weekStart, schedule.StartSiegeWeekday, schedule.StartSiegeHour, schedule.StartSiegeMin);
+
+        return new SiegeCycle(auction, declare, warmup, siege, siege + schedule.SiegeDuration);
     }
 
     private static DateTime At(DateTime weekStart, int weekday, int hour, int minute) =>

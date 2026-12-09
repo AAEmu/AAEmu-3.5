@@ -134,7 +134,7 @@
 | `SCBountyList` / `SCSetBountyPermitted` / `SCSetBountyDone` / `SCBountyPaid` | `0x067` / `0x1F4` / `0x1D1` / `0x0C8` | **не подтверждены** | правила без тела, классов в C# нет — нужен REA |
 | `SCDominionData` | `0x1F8` | **частично подтверждён** | реальный пакет 275 байт, поля до `nationalmonumentdbid` читаются и совпадают с `DominionData`; дальше правило сбивается (лишние/недостающие поля в `TerritoryData`) — нужна сверка порядка |
 | `SCHeroRankingList` | `0x014` | **не подтверждён** | 824 байта тела, правило без полей — обязательна REA перед реализацией UI рейтингов |
-| `SCSiegeState` / `SCSiegeDeclared` / `SCSiegeMember` / `SCSiegeReinforce` / `SCSiegeAlert` / `SCSiegeSubHq` | `0x164` / `0x1A4` / `0x22F` / `0x026` / `0x26B` / `0x0C5` | **не подтверждены** | opcode есть, классов и тел нет |
+| `SCSiegeState` / `SCSiegeDeclared` / `SCSiegeMember` / `SCSiegeReinforce` / `SCSiegeAlert` / `SCSiegeSubHq` | `0x164` / `0x1A4` / `0x22F` / `0x026` / `0x26B` / `0x0C5` | **подтверждены** | тела сняты с IDA-ридеров (`sub_39925DB0/E30/E80/E60/EE0/FD0`): `SCSiegeState` несёт `newOwner` + `rst`, таймеры с `bdm` и двумя командами; `SCSiegeSubHq` повторяет `SCSiegeDeclared` и пока не отправляется — нет подтверждённой семантики |
 | `SCWorldQueue` | `0x1D3` | **подтверждён, C# неполон** | `{u8 worldId, u8 usergrade, u16 myTurn, u16 normalLength, u16 premiumLength, u32 dummyWaitTime}` = 10 байт; `SCWorldQueuePacket` пишет только 8 (нет `dummyWaitTime`), `usergrade` трактует как `bool isPremium` (по значению 0/1 совместимо) |
 | `SCScheduledEventStarted` | `0x23D` | **подтверждён** | `{u32 id, i32 v[21], i32 changes, u8 priority, u8 startDate, u8 periodDate, u8 hour, u8 min, i32 periodMin, u8 weekDay, str openMsg}` — как в Rust `npcs/schedule_events.rs` |
 | `SCScheduledEventEnded` | `0x111` | подтверждён по правилам | `{u32 id, str closeMsg}` |
@@ -163,7 +163,7 @@ Hero-ranking требуют восстановления раскладки по
 
 | Пункт | Что берём | C# | Rust | Оценка |
 |---|---|---|---|---|
-| Castles/Dominion/Sieges | Персистентность доминионов, календарь (auction→declare→warmup→battle→peace), налоговый реестр, захват вышек/осадные лагеря, HQ, roster-лимиты, seals | Dominion-персистентность, календарь, тела пакетов, рантайм фаз, ростер участников по персонажу и `SCSiegeDeclared`; HQ/налоги/лимиты — нет | `systems/housing/dominion/*` (~10 тыс. стр. + тесты), `systems/social/dominion/*` | **XL**, фазами |
+| Castles/Dominion/Sieges | Персистентность доминионов, календарь (auction→declare→warmup→battle→peace), налоговый реестр, захват вышек/осадные лагеря, HQ, roster-лимиты, seals | Dominion-персистентность, календарь, тела пакетов, рантайм фаз, ростер по персонажу, `SCSiegeDeclared`, таймеры/команды в `SCSiegeState`, лимиты из `siege_settings` и волна подкреплений (`SCSiegeReinforce`); HQ/налоги/лимиты на захват — нет | `systems/housing/dominion/*` (~10 тыс. стр. + тесты), `systems/social/dominion/*` | **XL**, фазами |
 | Player Nations & Diplomacy | Независимость гильдии → нация, приглашения/выход, переименование, монументы, вражда/дружба с таймерами | stub | `systems/social/nation/*` (3,2 тыс.) | **L** |
 | Achievements | Полный runtime: трекинг `char_records`, оценка `complete_num`/`complete_or`, каскад, награды с переполнением в почту, снапшот при входе | data-only; **провод `SCAchievements`/`Changed`/`Completed` подтверждён 3.5-логом** | `systems/social/achievement*.rs` (5,3 тыс.) + `rust/docs/achievement-hook-audit.txt` | **M–L** |
 | Rankings | Очки арены/рыбалки, периоды, выплаты, доски; затем UI-пакеты | нет; клиент **сам шлёт `CSHeroRankingList` 0x0F1 при входе** (пустое тело), ответ `SCHeroRankingList` не подтверждён | `systems/social/ranking_*.rs` (4,1 тыс.) | **L** (без UI — M) |
@@ -360,7 +360,7 @@ Hero-ranking требуют восстановления раскладки по
 1. **Dominion/Siege** фазами:
    * 4a: персистентность (`dominions`), claim, налоговый реестр, `SCDominion*`.
    * 4b: календарь и объявление, `SCSiegeDeclared/State`.
-   * 4c: участники, roster-лимиты, HQ, seals, reinforce.
+   * 4c: участники, roster-лимиты и волна подкреплений — сделано; HQ, seals — нет.
    * 4d: guard towers, siege shop, farm looting, outcome credit.
 2. **Player nations**: независимость, приглашения/выход, переименование, монументы,
    вражда/дружба, national tax rate.
@@ -575,6 +575,7 @@ Hero-ranking требуют восстановления раскладки по
 | Осады: реестр участников и `DoodadFuncDeclareSiege` | `feat(sieges): add the siege participant roster` |
 | Аукцион: live-уведомление продавцу о ставке/продаже | `feat(auction): notify the seller of a bid or sale` |
 | Осады: ростер по персонажу + `SCSiegeDeclared` | `feat(sieges): roster per character and send the declaration` |
+| Осады: снимок `SCSiegeState` (владелец, таймеры, команды), лимиты `siege_settings` и волна подкреплений | `feat(sieges): send the state snapshot and enforce roster caps` |
 | GM-почта с вложениями `/mail` | `feat(commands): add admin mail with attachments` |
 | WebAPI `GET /online` | `feat(webapi): expose the online list at /online` |
 | Кости лута: побеждает наибольший бросок | `fix(loot): award the loot dice to the highest roll` |
@@ -582,9 +583,8 @@ Hero-ranking требуют восстановления раскладки по
 | Полоса событий: `account_schedule_items`, тик, клейм, HUD | `feat(schedule-items): add the account event timer runtime` |
 | Тесты правил полосы событий | `test(schedule-items): cover the term, claim and reset rules` |
 
-Следующие шаги: тела `SCSiege*` по 3.5-дампу и участники/штабы осад,
-затем `enable_respawn`/`formation_tension` в спавне, налоговый реестр Dominion,
-ранги (Фаза 2–3) и Nations.
+Следующие шаги: HQ/подкрепления осад и seals, затем `formation_tension` в спавне,
+налоговый реестр Dominion, ранги (Фаза 2–3) и Nations.
 
 ---
 
