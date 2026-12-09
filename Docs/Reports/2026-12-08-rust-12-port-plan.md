@@ -606,8 +606,9 @@ Hero-ranking требуют восстановления раскладки по
 | Ранги: таблицы очков/выплат, менеджер периодов, `/ranking`, разбор запросов 0x0EF/0x081 | `feat(ranking): persist rank scores and parse the hero requests` |
 | Ранги: выплаты закрытых периодов письмами и `SCRankAlarm` по тикам | `feat(ranking): pay closed periods and broadcast the board alarms` |
 | Ранги: очки арены из `game_rule_sets` и очки рыбалки на вылове трофея | `feat(ranking): record arena and fishing scores from gameplay` |
+| Ранги: пакет `SCHeroRankingList` 0x014 (раскладка + тест) | `feat(ranking): add the hero ranking list packet layout` |
 
-Следующие шаги: ответный `SCHeroRankingList` и Nations.
+Следующие шаги: семантика ответа `SCHeroRankingList` по живому логу, затем Nations.
 
 ---
 
