@@ -43,6 +43,9 @@ public partial class Npc : Unit
     /// </summary>
     public long GroupSpawnToken { get; set; }
 
+    /// <summary>A group-formation move is running; stop it once when the member arrives.</summary>
+    public bool GroupFormationMoving { get; set; }
+
     /// <summary>
     /// This is the "Idle Animation Id" that is used in UnitModelChangePosture, it can change depending on the time of the day
     /// </summary>

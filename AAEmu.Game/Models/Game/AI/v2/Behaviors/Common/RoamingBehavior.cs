@@ -46,6 +46,16 @@ public class RoamingBehavior : BaseCombatBehavior
         if (!CheckAggression())
             CheckAlert();
 
+        if (!ReferenceEquals(Ai.GetCurrentBehavior(), this))
+            return;
+
+        if (NpcGroupFormation.TryTick(Ai, delta))
+        {
+            _targetRoamPosition = Vector3.Zero;
+            _roamLeg.Clear();
+            return;
+        }
+
         if (_targetRoamPosition.Equals(Vector3.Zero) && DateTime.UtcNow > _nextRoaming)
         {
             UpdateRoaming();

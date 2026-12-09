@@ -71,11 +71,15 @@ public class HoldPositionBehavior : BaseCombatBehavior
         // 2. Try to use idle self-skills
         ProcessSkillUsage();
 
-        // 3. Optional follow default NPC
+        // 3. Group formation follower: walk to the move leader's formation point.
+        if (NpcGroupFormation.TryTick(Ai, delta))
+            return;
+
+        // 4. Optional follow default NPC
         if (!_isFollowingNpc)
             ProcessNpcFollowing();
 
-        // 4. Talk has low priority
+        // 5. Talk has low priority
         CheckForTalk();
     }
 

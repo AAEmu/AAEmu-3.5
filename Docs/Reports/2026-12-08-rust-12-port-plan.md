@@ -203,7 +203,7 @@ Hero-ranking требуют восстановления раскладки по
 
 | Пункт | Что берём | Наш C# | Rust | Оценка |
 |---|---|---|---|---|
-| NPC groups | Формации, лидер, шаринг агро, возврат после боя, респавн недостающих, city guards assist | формации — заглушка; шаринг агро, `aggro_link_*` и частичный респавн `enable_respawn` сделаны | `ai/*` (54 тыс.), `npcs/*` | **M–L** |
+| NPC groups | Формации, лидер, шаринг агро, возврат после боя, респавн недостающих, city guards assist | runtime-формации (`formation_tension`, move leader, offsets) сделаны; шаринг агро, `aggro_link_*` и частичный респавн `enable_respawn` — тоже; city guards assist — нет | `ai/*` (54 тыс.), `npcs/*` | **M–L** |
 | A* | Кумулятивная g-стоимость, приоритетная очередь open-set, cross-sector links | **баг** `PathNode.cs:265` + линейный open-set | `ai/*`, `world/*` | **M** |
 | Funnel smoothing | String-pull вместо только Douglas–Peucker | нет | `ai/*` | **M** |
 | Collision/water | Точечно: течения в hull physics, наклонная вода, density | partial | `physics/*`, `world/*` | **L** (низкий приоритет) |
@@ -585,6 +585,7 @@ Hero-ranking требуют восстановления раскладки по
 | Скиллы: персистентность кулдаунов скиллов и тегов + `SCCooldowns` при входе | `feat(skills): persist skill and tag cooldowns across relogs` |
 | Dominion: `SCDominionData.ObjId` — 3-байтный bc, а не dword | `fix(dominion): write the territory object id as a bc` |
 | Бой: Bull's Eye/Flexibility по формулам 24/25/26 вместо 90/105 | `feat(combat): use the authored rating formulas for avoidance and criticals` |
+| AI: runtime-формации групп по `formation_tension` | `feat(ai): follow the move leader with the authored formation tension` |
 | GM-почта с вложениями `/mail` | `feat(commands): add admin mail with attachments` |
 | WebAPI `GET /online` | `feat(webapi): expose the online list at /online` |
 | Кости лута: побеждает наибольший бросок | `fix(loot): award the loot dice to the highest roll` |
@@ -592,8 +593,7 @@ Hero-ranking требуют восстановления раскладки по
 | Полоса событий: `account_schedule_items`, тик, клейм, HUD | `feat(schedule-items): add the account event timer runtime` |
 | Тесты правил полосы событий | `test(schedule-items): cover the term, claim and reset rules` |
 
-Следующие шаги: `formation_tension` в спавне, налоговый реестр Dominion,
-ранги (Фаза 2–3) и Nations.
+Следующие шаги: налоговый реестр Dominion, ранги (Фаза 2–3) и Nations.
 
 ---
 

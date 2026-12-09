@@ -7,6 +7,7 @@ using AAEmu.Game.Core.Managers.UnitManagers;
 using AAEmu.Game.Core.Managers.World;
 using AAEmu.Game.GameData;
 using AAEmu.Game.Models.Game.AI;
+using AAEmu.Game.Models.Game.NpcGroup;
 using AAEmu.Game.Models.Game.Char;
 using AAEmu.Game.Models.Game.Items.Containers;
 using AAEmu.Game.Models.Game.Skills.Effects;
@@ -61,6 +62,43 @@ public class NpcSpawner : Spawner<Npc>
     public bool IsGroupSpawner =>
         SpawnableNpcs.Count > 0 &&
         SpawnableNpcs.Any(line => string.Equals(line.MemberType, "NpcGroup", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>The authored group member row of an NPC template in this placement.</summary>
+    public NpcGroupMember GetGroupMember(uint npcTemplateId)
+    {
+        var line = SpawnableNpcs.FirstOrDefault(line =>
+            string.Equals(line.MemberType, "NpcGroup", StringComparison.OrdinalIgnoreCase));
+        if (line == null)
+            return null;
+
+        return NpcGroupGameData.Instance.GetNpcGroupMembers((int)line.MemberId)
+            .FirstOrDefault(member => member.NpcId == npcTemplateId);
+    }
+
+    /// <summary>The live move leader of one spawned group instance, when it is still alive.</summary>
+    public Npc GetGroupMoveLeader(long groupSpawnToken)
+    {
+        if (groupSpawnToken <= 0 || !SpawnedNpcs.TryGetValue(SpawnerId, out var list))
+            return null;
+
+        var line = SpawnableNpcs.FirstOrDefault(line =>
+            string.Equals(line.MemberType, "NpcGroup", StringComparison.OrdinalIgnoreCase));
+        if (line == null)
+            return null;
+
+        var leader = NpcGroupGameData.Instance.GetNpcGroupMembers((int)line.MemberId)
+            .FirstOrDefault(member => member.IsMoveLeader);
+        if (leader == null)
+            return null;
+
+        lock (list)
+        {
+            return list.FirstOrDefault(npc =>
+                npc.GroupSpawnToken == groupSpawnToken &&
+                npc.TemplateId == leader.NpcId &&
+                !npc.IsDead);
+        }
+    }
 
     /// <summary>
     /// Live population in slots: one unit per single NPC, one unit per group instance with any

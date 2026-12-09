@@ -26,6 +26,8 @@ public class ReturnStateBehavior : BaseCombatBehavior
     {
         // TODO : Autodisable
         Ai.Owner.ResetWalkerProgress();
+        if (NpcGroupFormation.TryGetFormationPoint(Ai.Owner, out var formationPoint))
+            Ai.IdlePosition = formationPoint;
         Ai.CombatApproachMoving = false;
 
         if (!Ai.Owner.AggroTable.IsEmpty)
