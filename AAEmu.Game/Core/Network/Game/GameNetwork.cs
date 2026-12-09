@@ -304,6 +304,7 @@ public class GameNetwork : Singleton<GameNetwork>
         RegisterPacket(CSOffsets.CSEnterBeautySalonPacket, 5, typeof(CSEnterBeautySalonPacket));
 
         RegisterPacket(CSOffsets.CSHeroRequestRankDataPacket, 5, typeof(CSHeroRequestRankDataPacket));
+        RegisterPacket(CSOffsets.CSGetRankerInformationPacket, 5, typeof(CSGetRankerInformationPacket));
         RegisterPacket(CSOffsets.CSRankCharacterPacket, 5, typeof(CSRankCharacterPacket));
         RegisterPacket(CSOffsets.CSRequestSecondPasswordKeyTablesPacket, 5, typeof(CSRequestSecondPasswordKeyTablesPacket));
         // 0x130 CSRankSnapshotPacket

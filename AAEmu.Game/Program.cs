@@ -220,6 +220,9 @@ public static class Program
                 services.AddSingleton<QuestManager>();
                 services.AddSingleton<IQuestManager>(sp => sp.GetRequiredService<QuestManager>());
 
+                services.AddSingleton<RankingManager>();
+                services.AddSingleton<IRankingManager>(sp => sp.GetRequiredService<RankingManager>());
+
                 services.AddSingleton<RadarManager>();
                 services.AddSingleton<IRadarManager>(sp => sp.GetRequiredService<RadarManager>());
 
