@@ -50,6 +50,11 @@ public class SystemFaction : PacketMarshaler
     {
         if (otherFaction == null) return RelationState.Neutral;
 
+        // A runtime (nation) relation is keyed by the exact faction; check it before the mother
+        // resolution so a nation's direct row is not shadowed by its root faction.
+        if (Relations.TryGetValue(otherFaction.Id, out var directRelation))
+            return directRelation.State;
+
         var factionId = MotherId != FactionsEnum.Invalid ? MotherId : Id;
         var otherFactionId = otherFaction.MotherId != 0 ? otherFaction.MotherId : otherFaction.Id;
 

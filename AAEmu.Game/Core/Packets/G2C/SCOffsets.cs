@@ -755,7 +755,7 @@ public static class SCOffsets
 
     // в версии 3030 в x2game.dll нет таких пакетов
     public const ushort SCFactionCreatedPacket = 0xfff;
-    public const ushort SCFactionSetRelationStatePacket = 0x143;
+    public const ushort SCFactionSetRelationStatePacket = 0xfff; // not present in the 3.5 S2C table; use SCFactionRelationList instead
     public const ushort SCDominionTaxRatePacket = 0x1E9;
     public const ushort SCNationalTaxRatePacket = 0x220;
     public const ushort SCDominionTaxBalancedPacket = 0xfff;

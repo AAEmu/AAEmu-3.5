@@ -11,7 +11,7 @@ public class ExpeditionIdManager() : IdManager("ExpeditionIdManager", FirstId, L
     private const uint FirstId = 1000; // Based on official packets
     private const uint LastId = 0xFFFFFFFF;
     private static readonly uint[] Exclude = [];
-    private static readonly string[,] ObjTables = { { "expeditions", "id" } };
+    private static readonly string[,] ObjTables = { { "expeditions", "id" }, { "nations", "id" } };
 
     public static ExpeditionIdManager Instance =>
         _instance ??= SingletonContainer.ServiceProvider?.GetService<ExpeditionIdManager>() ?? new ExpeditionIdManager();

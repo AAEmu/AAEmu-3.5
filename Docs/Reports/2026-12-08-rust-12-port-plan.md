@@ -607,8 +607,10 @@ Hero-ranking требуют восстановления раскладки по
 | Ранги: выплаты закрытых периодов письмами и `SCRankAlarm` по тикам | `feat(ranking): pay closed periods and broadcast the board alarms` |
 | Ранги: очки арены из `game_rule_sets` и очки рыбалки на вылове трофея | `feat(ranking): record arena and fishing scores from gameplay` |
 | Ранги: пакет `SCHeroRankingList` 0x014 (раскладка + тест) | `feat(ranking): add the hero ranking list packet layout` |
+| Nations: таблицы `nations`/`nation_relations`, лимиты, `NationManager`, `/nation`, независимость через эффект 71 | `feat(nations): persist player nations and their relation overlay` |
+| Nations: info-окно, список государств и счётчики участников (0x0AA/0x257/0x1A1/0x230) | `feat(nations): serve the nation info and member counters` |
 
-Следующие шаги: семантика ответа `SCHeroRankingList` по живому логу, затем Nations.
+Следующие шаги: иммиграция/дипломатия и национальные монументы/налоги; завершить ответ `SCHeroRankingList` по живому логу.
 
 ---
 

@@ -30,6 +30,83 @@ public class FactionManager(ILocalizationManager localizationManager) : Singleto
         _systemFactions.TryAdd(faction.Id, faction);
     }
 
+    /// <summary>The authored and runtime relation rows, as sent by <see cref="SendRelations"/>.</summary>
+    public IReadOnlyList<FactionRelation> Relations => _relations;
+
+    /// <summary>
+    /// Copies the relations that name <paramref name="templateId"/> as the other faction. Used
+    /// when a player nation is created from the authored independence template.
+    /// </summary>
+    public IReadOnlyList<(FactionsEnum Other, RelationState State)> GetTemplateRelations(uint templateId)
+    {
+        var result = new List<(FactionsEnum Other, RelationState State)>();
+        var seen = new HashSet<FactionsEnum>();
+        foreach (var relation in _relations)
+        {
+            FactionsEnum other;
+            if ((uint)relation.Faction1Id == templateId)
+                other = relation.Faction2Id;
+            else if ((uint)relation.Faction2Id == templateId)
+                other = relation.Faction1Id;
+            else
+                continue;
+
+            if ((uint)other == templateId || !seen.Add(other))
+                continue;
+
+            result.Add((other, relation.State));
+        }
+
+        return result;
+    }
+
+    /// <summary>Registers a runtime relation and mirrors it into both factions' relation maps.</summary>
+    public void AddRelation(FactionRelation relation)
+    {
+        if (!_relations.Contains(relation))
+            _relations.Add(relation);
+
+        if (_systemFactions.TryGetValue(relation.Faction1Id, out var faction1))
+            faction1.Relations[relation.Faction2Id] = relation;
+        if (_systemFactions.TryGetValue(relation.Faction2Id, out var faction2))
+            faction2.Relations[relation.Faction1Id] = relation;
+    }
+
+    /// <summary>Creates or updates the relation between two factions in both directions.</summary>
+    public void SetRelation(FactionsEnum faction1, FactionsEnum faction2, RelationState state)
+    {
+        var relation = _relations.FirstOrDefault(existing =>
+            (existing.Faction1Id == faction1 && existing.Faction2Id == faction2) ||
+            (existing.Faction1Id == faction2 && existing.Faction2Id == faction1));
+
+        if (relation == null)
+        {
+            relation = new FactionRelation
+            {
+                Id = 0,
+                Faction1Id = faction1,
+                Faction2Id = faction2,
+                State = state
+            };
+            _relations.Add(relation);
+        }
+        else
+        {
+            relation.State = state;
+        }
+
+        if (_systemFactions.TryGetValue(faction1, out var first))
+            first.Relations[faction2] = relation;
+        if (_systemFactions.TryGetValue(faction2, out var second))
+            second.Relations[faction1] = relation;
+    }
+
+    public void RemoveFaction(FactionsEnum id)
+    {
+        _systemFactions.Remove(id);
+        _relations.RemoveAll(relation => relation.Faction1Id == id || relation.Faction2Id == id);
+    }
+
     /// <summary>
     /// Загружает системные фракции и их отношения.
     /// </summary>

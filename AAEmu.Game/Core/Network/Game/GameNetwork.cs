@@ -53,6 +53,10 @@ public class GameNetwork : Singleton<GameNetwork>
         RegisterPacket(CSOffsets.CSFactionImmigrateToOriginPacket, 5, typeof(CSFactionImmigrateToOriginPacket));
         RegisterPacket(CSOffsets.CSFactionKickToOriginPacket, 5, typeof(CSFactionKickToOriginPacket));
         RegisterPacket(CSOffsets.CSFactionDeclareHostilePacket, 5, typeof(CSFactionDeclareHostilePacket));
+        RegisterPacket(CSOffsets.CSNationGetNationNamePacket, 5, typeof(CSNationGetNationNamePacket));
+        RegisterPacket(CSOffsets.CSSendNationInfoGetPacket, 5, typeof(CSSendNationInfoGetPacket));
+        RegisterPacket(CSOffsets.CSSendNationInfoSetPacket, 5, typeof(CSSendNationInfoSetPacket));
+        RegisterPacket(CSOffsets.CSSendNationMemberCountListPacket, 5, typeof(CSSendNationMemberCountListPacket));
         RegisterPacket(CSOffsets.CSFamilyInviteMemberPacket, 5, typeof(CSFamilyInviteMemberPacket));
         RegisterPacket(CSOffsets.CSFamilyReplyInvitationPacket, 5, typeof(CSFamilyReplyInvitationPacket));
         RegisterPacket(CSOffsets.CSFamilyLeavePacket, 5, typeof(CSFamilyLeavePacket));
