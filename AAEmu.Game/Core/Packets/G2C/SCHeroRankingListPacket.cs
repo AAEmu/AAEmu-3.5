@@ -4,7 +4,7 @@ using AAEmu.Game.Core.Network.Game;
 namespace AAEmu.Game.Core.Packets.G2C;
 
 /// <summary>One line of the 3.5 hero ranking list.</summary>
-public readonly record struct HeroRankingRow(uint Type, uint Leadership, uint Score, uint RankType);
+public readonly record struct HeroRankingRow(uint Type, int Leadership, int Score, uint RankType);
 
 /// <summary>
 /// 0x014: the hero ranking list. The 3.5 serializer (<c>0x3992B760</c>) writes
@@ -15,7 +15,7 @@ public readonly record struct HeroRankingRow(uint Type, uint Leadership, uint Sc
 /// count sits at <c>+0x658</c>, so 99 rows fit. The field meaning above is the serializer's
 /// attributed names; the request/response semantics are still being confirmed live.
 /// </remarks>
-public class SCHeroRankingListPacket(uint type, uint leadership, uint score, IReadOnlyList<HeroRankingRow> rows)
+public class SCHeroRankingListPacket(uint type, int leadership, int score, IReadOnlyList<HeroRankingRow> rows)
     : GamePacket(SCOffsets.SCHeroRankingListPacket, 5)
 {
     public const int MaxRows = 99;

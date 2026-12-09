@@ -610,8 +610,11 @@ Hero-ranking требуют восстановления раскладки по
 | Nations: таблицы `nations`/`nation_relations`, лимиты, `NationManager`, `/nation`, независимость через эффект 71 | `feat(nations): persist player nations and their relation overlay` |
 | Nations: info-окно, список государств и счётчики участников (0x0AA/0x257/0x1A1/0x230) | `feat(nations): serve the nation info and member counters` |
 | Nations/Dominion: национальная ставка 0..1000, суточный кулдаун, 0x157/0x220 | `feat(nations): let the king change the national tax rate` |
+| Nations: национальный монумент (`siege_zones.monument_doodad_id`) и `/dominion monument` | `feat(nations): place the national monument doodad` |
+| Дуды: `/doodad ground <objId>` для старых парящих посадок | `fix(doodads): snap existing doodads to the ground on demand` |
+| Ранги: ответ `SCHeroRankingList` по топу доски и делению | `feat(ranking): answer the hero ranking request` |
 
-Следующие шаги: иммиграция/дипломатия и национальные монументы, затем ответ `SCHeroRankingList` по живому логу.
+Следующие шаги: иммиграция/дипломатия, криминал/суд; остальные пункты каталога.
 
 ---
 
