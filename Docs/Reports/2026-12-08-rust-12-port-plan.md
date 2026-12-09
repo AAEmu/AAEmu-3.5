@@ -139,6 +139,7 @@
 | `SCWorldQueue` | `0x1D3` | **подтверждён, C# неполон** | `{u8 worldId, u8 usergrade, u16 myTurn, u16 normalLength, u16 premiumLength, u32 dummyWaitTime}` = 10 байт; `SCWorldQueuePacket` пишет только 8 (нет `dummyWaitTime`), `usergrade` трактует как `bool isPremium` (по значению 0/1 совместимо) |
 | `SCCooldowns` | `0x1DF` | **подтверждён (REA)** | reader `sub_39922220`: `i32 skillCount`, затем `(u32 id, u32 total, u32 remaining)`; `i32 tagCount`, затем такие же тройки. `SCCooldownsPacket` пишет ровно это |
 | `CSEventCenterAddAttendance` / `SCDbAttendanceTime` | `0x019` / `0x252` | **подтверждены (REA + лог)** | C2S: `u32 eventId`; S2C: `bool result`, `i64 dbAttendanceTime` (Unix seconds). Обработчик добавлен |
+| `SCAccountAttendance` | `0x298` | **подтверждён (лог)** | 31 × `i64` Unix-секунд, по одному слоту на день месяца; нулевой слот — день без отметки. Отправляется при выборе персонажа и после `CSEventCenterAddAttendance` |
 | `SCScheduledEventStarted` | `0x23D` | **подтверждён** | `{u32 id, i32 v[21], i32 changes, u8 priority, u8 startDate, u8 periodDate, u8 hour, u8 min, i32 periodMin, u8 weekDay, str openMsg}` — как в Rust `npcs/schedule_events.rs` |
 | `SCScheduledEventEnded` | `0x111` | подтверждён по правилам | `{u32 id, str closeMsg}` |
 | `SCFestivalZoneState` | `0x040` | существует в 3.5 | `{u16 type}` (в C# только константа) |
@@ -591,6 +592,7 @@ Hero-ranking требуют восстановления раскладки по
 | AI: runtime-формации групп по `formation_tension` | `feat(ai): follow the move leader with the authored formation tension` |
 | Dominion: property-tax 0..50 и часовой кулдаун | `fix(dominion): validate the property tax rate and its cooldown` |
 | События: обработка `CSEventCenterAddAttendance` | `feat(events): handle the event-center attendance request` |
+| События: календарь attendance (31 день, БД, выдача) | `feat(events): persist and return the account attendance calendar` |
 | Дудады: посадка деревьев/растений на землю | `fix(doodads): settle player-placed doodads on the ground` |
 | GM-почта с вложениями `/mail` | `feat(commands): add admin mail with attachments` |
 | WebAPI `GET /online` | `feat(webapi): expose the online list at /online` |

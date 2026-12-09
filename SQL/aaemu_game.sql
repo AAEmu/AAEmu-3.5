@@ -520,6 +520,15 @@ CREATE TABLE IF NOT EXISTS `account_schedule_items` (
   PRIMARY KEY (`account_id`, `schedule_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='Account-wide event timer progress';
 
+CREATE TABLE IF NOT EXISTS `account_attendance` (
+  `account_id`  bigint unsigned NOT NULL,
+  `year`        smallint unsigned NOT NULL,
+  `month`       tinyint unsigned NOT NULL,
+  `day`         tinyint unsigned NOT NULL,
+  `attended_at` bigint NOT NULL DEFAULT 0,
+  PRIMARY KEY (`account_id`, `year`, `month`, `day`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='Account-wide monthly attendance';
+
 CREATE TABLE IF NOT EXISTS `dominions` (
   `zone_group_id`                 int unsigned NOT NULL,
   `tower_house_id`                int unsigned NOT NULL DEFAULT 0,
