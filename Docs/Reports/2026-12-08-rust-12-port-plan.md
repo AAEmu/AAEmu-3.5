@@ -192,7 +192,7 @@ Hero-ranking требуют восстановления раскладки по
 | Final attribute caps + Flexibility/Bull's Eye по формулам | Убрать хардкод 5300/8000/90/105 | partial | `skills/stats.rs`, `effects/combat.rs` | **S–M** |
 | Honor modifiers | Модификаторы урона/наград за честь | атрибуты не используются | `skills/combat/*` | **S** |
 | Shared cooldown tags persist | Сохранять теги, а не только end-time | partial | `skills/*` | **S** |
-| Cast pushback | `CastingCancelPercent`/`CastingDelayTime`, `StopCastingOnBigHit` | загружается, не используется | `skills/cast_validation*` | **S** |
+| Cast pushback | `CastingCancelPercent`/`CastingDelayTime`, `StopCastingOnBigHit` | partial: движение отменяет `CastingCancelable`/`StopCastingByTurn`; delay/big-hit — нет | `skills/cast_validation*` | **S** |
 | Rank-based mana/cast time | Пересчёт по рангу скилла | частично (по ability level) | `skills/skill/*` | **S–M** |
 | `MateMakeGetUp` | Доделать эффект | TODO | `skills/effects/special/*` | **S** |
 | Buff: stealth angle/range | `DetectStealthRange*` | только тег-проверка | `skills/buffs/*` | **S** |
@@ -570,6 +570,7 @@ Hero-ranking требуют восстановления раскладки по
 | NPC: дистанция взаимодействия 3 м + радиус модели | `feat(npcs): enforce the interaction reach` |
 | Дудады: `once_one_man` удерживает timed-взаимодействие | `feat(doodads): hold once_one_man during timed interactions` |
 | Спавн: частичный респавн членов группы (`enable_respawn`) | `feat(spawn): respawn missing group members with enable_respawn` |
+| Каст: отмена при движении (`CastingCancelable`) | `feat(skills): cancel movement-sensitive casts when the caster moves` |
 | GM-почта с вложениями `/mail` | `feat(commands): add admin mail with attachments` |
 | WebAPI `GET /online` | `feat(webapi): expose the online list at /online` |
 | Кости лута: побеждает наибольший бросок | `fix(loot): award the loot dice to the highest roll` |
