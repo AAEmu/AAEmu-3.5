@@ -1,4 +1,6 @@
-﻿using AAEmu.Game.Models.Game.Units;
+﻿using AAEmu.Game.Core.Managers;
+using AAEmu.Game.Models.Game.Formulas;
+using AAEmu.Game.Models.Game.Units;
 
 namespace AAEmu.Game.Models.Game.Skills;
 
@@ -71,9 +73,14 @@ internal static class CombatDiceResults
         };
         // Formula 25 converts Flexibility to a share of the defender's facets.
         var flexibility = target.Flexibility;
-        return flexibility > 0 ? chance - GetRatingReduction(flexibility, target.Facets, 90f) : chance;
+        var formula = FormulaManager.Instance?.GetFormula((uint)FormulaKind.FlexibilityRatio);
+        var reduction = CombatRatingRules.FlexibilityReduction(flexibility, target.Facets,
+            formula == null
+                ? null
+                : value => formula.Evaluate(new Dictionary<string, double>
+                {
+                    ["flexibility"] = value
+                }));
+        return chance - reduction;
     }
-
-    internal static float GetRatingReduction(int rating, int facets, float multiplier) =>
-        facets > 0 ? rating * multiplier / facets * 100f : rating * 0.003f;
 }

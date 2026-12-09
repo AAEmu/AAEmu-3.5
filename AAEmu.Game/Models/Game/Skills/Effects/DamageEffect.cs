@@ -391,7 +391,18 @@ public class DamageEffect : EffectTemplate
             _ => (float?)null
         };
         if (criticalDamageBonus is { } criticalBonus)
-            finalDamage *= 1f + (criticalBonus + CriticalBonus - trg.Flexibility / 100f) / 100f;
+        {
+            // Formula 26 converts Flexibility to the critical-damage bonus.
+            var flexibilityFormula = FormulaManager.Instance?.GetFormula((uint)FormulaKind.FlexibilityBonus);
+            var flexibilityBonus = CombatRatingRules.FlexibilityBonus(trg.Flexibility,
+                flexibilityFormula == null
+                    ? null
+                    : value => flexibilityFormula.Evaluate(new Dictionary<string, double>
+                    {
+                        ["flexibility"] = value
+                    }));
+            finalDamage *= 1f + (criticalBonus + CriticalBonus - flexibilityBonus) / 100f;
+        }
 
         // Reduction
         var reductionMul = 1.0f;

@@ -47,12 +47,12 @@ public class FormulaManager : Singleton<FormulaManager>, IFormulaManager
 
     public WearableFormula GetWearableFormula(WearableFormulaType type)
     {
-        return _wearableFormulas.TryGetValue(type, out var value) ? value : null;
+        return _wearableFormulas?.TryGetValue(type, out var value) == true ? value : null;
     }
 
     public Formula GetFormula(uint id)
     {
-        return _formulas.TryGetValue(id, out var value) ? value : null;
+        return _formulas?.TryGetValue(id, out var value) == true ? value : null;
     }
 
     /// <summary>

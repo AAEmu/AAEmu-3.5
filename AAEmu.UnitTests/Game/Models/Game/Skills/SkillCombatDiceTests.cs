@@ -269,10 +269,11 @@ public sealed class SkillCombatDiceTests
     }
 
     [Test]
-    public async Task BullsEyeUsesTheAttackersFacetsForAvoidance()
+    public async Task BullsEyeUsesTheTargetsFacetsForAvoidance()
     {
-        var caster = new Unit { BullsEye = 100, Facets = 105_000 };
-        var target = new Unit { DodgeRate = 40 };
+        using var _ = new NpcFormulaScope();
+        var caster = new Unit { BullsEye = 100 };
+        var target = new Unit { DodgeRate = 40, Facets = 1000 };
 
         var hit = CombatDiceResolver.Resolve(caster, target, CombatDiceKind.Melee, DamageType.Melee, canDefend: true, roll: 0.35f);
 
@@ -282,8 +283,9 @@ public sealed class SkillCombatDiceTests
     [Test]
     public async Task FlexibilityUsesTheDefendersFacetsForCriticalChance()
     {
+        using var _ = new NpcFormulaScope();
         var caster = new Unit { SpellCritical = 40 };
-        var target = new Unit { Flexibility = 100, Facets = 90_000 };
+        var target = new Unit { Flexibility = 100, Facets = 1000 };
 
         var hit = CombatDiceResolver.Resolve(caster, target, CombatDiceKind.Spell, DamageType.Magic, canDefend: false, roll: 0.35f);
 
@@ -331,6 +333,13 @@ public sealed class SkillCombatDiceTests
                 new Dictionary<uint, Dictionary<UnitFormulaVariableType, Dictionary<uint, UnitFormulaVariable>>>
                 {
                     [18] = new() { [UnitFormulaVariableType.NpcKind] = new() { [0] = new UnitFormulaVariable { Value = 1 } } }
+                });
+            typeof(FormulaManager).GetField("_formulas", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(manager,
+                new Dictionary<uint, Formula>
+                {
+                    [(uint)FormulaKind.FacetsForBullsEye] = new("bulls_eye"),
+                    [(uint)FormulaKind.FlexibilityRatio] = new("flexibility"),
+                    [(uint)FormulaKind.FlexibilityBonus] = new("flexibility")
                 });
 
             void Add(UnitFormulaKind kind, string text, uint id = 0)

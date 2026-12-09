@@ -1,4 +1,6 @@
-﻿using AAEmu.Game.Models.Game.Skills.Static;
+﻿using AAEmu.Game.Core.Managers;
+using AAEmu.Game.Models.Game.Formulas;
+using AAEmu.Game.Models.Game.Skills.Static;
 using AAEmu.Game.Models.Game.Units;
 using AAEmu.Game.Utils;
 
@@ -59,9 +61,16 @@ internal static class CombatDiceResolver
     {
         if (canDefend)
         {
-            // Formula 24 converts Bull's Eye to a share of the attacker's facets.
+            // Formula 24 converts Bull's Eye to a share of the target's facets.
             var bullsEye = attacker.BullsEye;
-            var reduction = bullsEye > 0 ? CombatDiceResults.GetRatingReduction(bullsEye, attacker.Facets, 105f) : 0f;
+            var bullsEyeFormula = FormulaManager.Instance?.GetFormula((uint)FormulaKind.FacetsForBullsEye);
+            var reduction = CombatRatingRules.BullsEyeReduction(bullsEye, target.Facets,
+                bullsEyeFormula == null
+                    ? null
+                    : value => bullsEyeFormula.Evaluate(new Dictionary<string, double>
+                    {
+                        ["bulls_eye"] = value
+                    }));
             if (TakeOutcome(ref roll, target.DodgeRate - reduction))
                 return damageType == DamageType.Melee ? SkillHitType.MeleeDodge : SkillHitType.RangedDodge;
             if (TakeOutcome(ref roll, target.BlockRate - reduction))

@@ -189,7 +189,7 @@ Hero-ranking требуют восстановления раскладки по
 | Fixed-damage DoT split | Делить `FixedMin/Max` на тик (сейчас fixed перезаписывает уже делённый урон) | **баг** `DamageEffect.cs:273-315` | `skills/effects/combat.rs` | **S** |
 | Close-range archery penalty | Использовать `FormulaKind.DamageMultiplierByRange` | формула объявлена, не читается | `skills/effects/combat.rs` | **S** |
 | PvE level damage bonus | `DamageBonusMultiplierByLevel`/`Penalty…` | **сделано**: строка 20 применяется к персонажу по NPC (без манекенов/осадных орудий) | `skills/effects/combat.rs` | **S** |
-| Final attribute caps + Flexibility/Bull's Eye по формулам | Убрать хардкод 5300/8000/90/105 | partial | `skills/stats.rs`, `effects/combat.rs` | **S–M** |
+| Final attribute caps + Flexibility/Bull's Eye по формулам | Убрать хардкод 5300/8000/90/105 | **сделано** для 90/105: формулы 24/25/26 (`FacetsForBullsEye`/`FlexibilityRatio`/`FlexibilityBonus`) с native-fallback; `5300` оставлен как в референсе | `skills/stats.rs`, `effects/combat.rs` | **S–M** |
 | Honor modifiers | Модификаторы урона/наград за честь | атрибуты не используются | `skills/combat/*` | **S** |
 | Shared cooldown tags persist | Сохранять теги, а не только end-time | **сделано**: `character_cooldowns` (type 0/1) + `SCCooldowns` при входе; раскладка снята с 3.5-лога (`0x1DF`, count + тройки id/total/remaining) | `skills/*` | **S** |
 | Cast pushback | `CastingCancelPercent`/`CastingDelayTime`, `StopCastingOnBigHit` | partial: движение отменяет `CastingCancelable`/`StopCastingByTurn`; delay/big-hit — нет | `skills/cast_validation*` | **S** |
@@ -584,6 +584,7 @@ Hero-ranking требуют восстановления раскладки по
 | Осады: спавн defense-HQ и телепорт к штабу | `feat(sieges): spawn the defense headquarters and teleport to it` |
 | Скиллы: персистентность кулдаунов скиллов и тегов + `SCCooldowns` при входе | `feat(skills): persist skill and tag cooldowns across relogs` |
 | Dominion: `SCDominionData.ObjId` — 3-байтный bc, а не dword | `fix(dominion): write the territory object id as a bc` |
+| Бой: Bull's Eye/Flexibility по формулам 24/25/26 вместо 90/105 | `feat(combat): use the authored rating formulas for avoidance and criticals` |
 | GM-почта с вложениями `/mail` | `feat(commands): add admin mail with attachments` |
 | WebAPI `GET /online` | `feat(webapi): expose the online list at /online` |
 | Кости лута: побеждает наибольший бросок | `fix(loot): award the loot dice to the highest roll` |
