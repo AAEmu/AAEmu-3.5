@@ -1,8 +1,12 @@
 using AAEmu.Commons.Utils;
 using AAEmu.Commons.Utils.DB;
+using AAEmu.Game.Core.Managers.World;
+using AAEmu.Game.Core.Packets.G2C;
 using AAEmu.Game.GameData;
 using AAEmu.Game.GameData.Framework;
 using AAEmu.Game.Models.Game.Char;
+using AAEmu.Game.Models.Game.Items;
+using AAEmu.Game.Models.Game.Mails;
 using AAEmu.Game.Models.Game.Ranking;
 
 using NLog;
@@ -23,7 +27,12 @@ public class RankingManager(IGameDataManager gameDataManager) : Singleton<Rankin
     private readonly object _sync = new();
     private readonly Dictionary<(uint RankId, long PeriodStart), Dictionary<uint, RankScoreEntry>> _scores = [];
     private readonly HashSet<(uint RankId, long PeriodStart)> _paid = [];
+    private readonly Dictionary<(uint RankId, byte Kind), long> _alarms = [];
+    private DateTime _lastAlarmTick = DateTime.UtcNow;
     private bool _loaded;
+
+    private const string RewardMailSender = "Ranking Rewards";
+    private const string RewardMailTitle = "Ranking Reward";
 
     public void Load()
     {
@@ -35,9 +44,12 @@ public class RankingManager(IGameDataManager gameDataManager) : Singleton<Rankin
         {
             _scores.Clear();
             _paid.Clear();
+            _alarms.Clear();
             LoadScoresLocked();
             LoadPayoutsLocked();
         }
+
+        TickManager.Instance.OnTick.Subscribe(RankingTick, TimeSpan.FromMinutes(1), true);
 
         Logger.Info("Loaded ranking scores ({0} periods, {1} paid periods)", _scores.Count, _paid.Count);
         _loaded = true;
@@ -132,19 +144,204 @@ public class RankingManager(IGameDataManager gameDataManager) : Singleton<Rankin
     {
         lock (_sync)
         {
-            if (!_paid.Add((rankId, periodStart)))
+            if (_paid.Contains((rankId, periodStart)))
                 return;
 
-            using var connection = MySQL.CreateConnection();
-            using var command = connection.CreateCommand();
-            command.CommandText =
-                "INSERT INTO `rank_period_payouts` (`rank_id`, `period_start`, `paid_at`) " +
-                "VALUES (@rank, @start, @paid) ON DUPLICATE KEY UPDATE `paid_at` = VALUES(`paid_at`)";
-            command.Parameters.AddWithValue("@rank", rankId);
-            command.Parameters.AddWithValue("@start", periodStart);
-            command.Parameters.AddWithValue("@paid", paidAt);
-            command.ExecuteNonQuery();
+            try
+            {
+                using var connection = MySQL.CreateConnection();
+                using var command = connection.CreateCommand();
+                command.CommandText =
+                    "INSERT INTO `rank_period_payouts` (`rank_id`, `period_start`, `paid_at`) " +
+                    "VALUES (@rank, @start, @paid) ON DUPLICATE KEY UPDATE `paid_at` = VALUES(`paid_at`)";
+                command.Parameters.AddWithValue("@rank", rankId);
+                command.Parameters.AddWithValue("@start", periodStart);
+                command.Parameters.AddWithValue("@paid", paidAt);
+                command.ExecuteNonQuery();
+            }
+            catch (Exception exception)
+            {
+                Logger.Error(exception, "Could not record the paid ranking period {0}/{1}", rankId, periodStart);
+                return;
+            }
+
+            _paid.Add((rankId, periodStart));
         }
+    }
+
+    /// <summary>
+    /// Mails the rewards of every closed, unpaid period once. The period is recorded as paid
+    /// before the letters are built, so a failing letter is skipped rather than duplicated on
+    /// the next tick. Only item rewards are granted; appellations are logged and skipped.
+    /// </summary>
+    public int PayClosedPeriods(DateTime nowUtc)
+    {
+        var letters = new List<(uint RankId, uint CharacterId)>();
+        lock (_sync)
+        {
+            foreach (var (key, rows) in _scores)
+            {
+                if (_paid.Contains(key))
+                    continue;
+
+                var board = RankingGameData.Instance.GetRank(key.RankId);
+                if (board is not { } rank || !rank.IsSupported)
+                    continue;
+
+                if (rows.Values.All(row => row.PeriodEnd > Unix(nowUtc)))
+                    continue;
+
+                MarkPaid(key.RankId, key.PeriodStart, Unix(nowUtc));
+
+                var ranked = rows.Values
+                    .OrderByDescending(row => row.V1)
+                    .ThenByDescending(row => row.V2)
+                    .ThenBy(row => row.Updated)
+                    .ThenBy(row => row.CharacterId)
+                    .ToList();
+                var scopes = RankingGameData.Instance.ScopeRewardsOf(key.RankId);
+
+                for (var index = 0; index < ranked.Count; index++)
+                {
+                    var place = index + 1;
+                    var pair = scopes.FirstOrDefault(entry => entry.Scope.Contains(place));
+                    if (pair.Reward == null)
+                        continue;
+
+                    if (SendReward(rank, ranked[index].CharacterId, place, pair.Reward))
+                        letters.Add((key.RankId, ranked[index].CharacterId));
+                }
+            }
+        }
+
+        foreach (var letter in letters)
+            WorldManager.Instance.GetCharacterById(letter.CharacterId)?.SendPacket(new SCRankRewardMailPacket(letter.RankId));
+
+        return letters.Count;
+    }
+
+    /// <summary>Broadcasts each authored alarm crossing at most once per board, kind and period.</summary>
+    public int SendDueAlarms(DateTime prevTick, DateTime nowUtc)
+    {
+        if (nowUtc <= prevTick)
+            return 0;
+
+        var due = new List<(uint RankId, byte Kind)>();
+        lock (_sync)
+        {
+            foreach (var board in RankingGameData.Instance.SupportedRanks)
+            {
+                var startMessage = !string.IsNullOrWhiteSpace(board.StartTimeAlarmMessage);
+                var endMessage = !string.IsNullOrWhiteSpace(board.EndTimeAlarmMessage);
+                if (!startMessage && !endMessage)
+                    continue;
+
+                var period = board.PeriodAt(nowUtc);
+                if (period is not { } p)
+                    continue;
+
+                foreach (var window in board.WindowsNear(nowUtc))
+                {
+                    if (startMessage && Crossed(window.Start.AddMinutes(board.StartTimeAlarm), prevTick, nowUtc))
+                        QueueAlarm(due, board.Id, 0, Unix(p.Start));
+                    if (endMessage && Crossed(window.End.AddMinutes(board.EndTimeAlarm), prevTick, nowUtc))
+                        QueueAlarm(due, board.Id, 1, Unix(p.Start));
+                }
+            }
+        }
+
+        foreach (var (rankId, kind) in due)
+            WorldManager.Instance.BroadcastPacketToServer(new SCRankAlarmPacket(rankId, kind));
+
+        return due.Count;
+    }
+
+    private void QueueAlarm(List<(uint RankId, byte Kind)> due, uint rankId, byte kind, long periodStart)
+    {
+        if (_alarms.TryGetValue((rankId, kind), out var sentPeriod) && sentPeriod == periodStart)
+            return;
+
+        _alarms[(rankId, kind)] = periodStart;
+        due.Add((rankId, kind));
+    }
+
+    private static bool Crossed(DateTime moment, DateTime prevTick, DateTime nowUtc) =>
+        moment > prevTick && moment <= nowUtc;
+
+    private void RankingTick(TimeSpan delta)
+    {
+        var now = DateTime.UtcNow;
+        var prev = _lastAlarmTick;
+        _lastAlarmTick = now;
+
+        try
+        {
+            var paid = PayClosedPeriods(now);
+            if (paid > 0)
+                Logger.Info("Ranking: mailed {0} period reward(s)", paid);
+        }
+        catch (Exception exception)
+        {
+            Logger.Error(exception, "Ranking payout failed");
+        }
+
+        try
+        {
+            var alarms = SendDueAlarms(prev, now);
+            if (alarms > 0)
+                Logger.Info("Ranking: sent {0} board alarm(s)", alarms);
+        }
+        catch (Exception exception)
+        {
+            Logger.Error(exception, "Ranking alarm tick failed");
+        }
+    }
+
+    private static bool SendReward(RankDefinition board, uint characterId, int place, RankReward reward)
+    {
+        if (reward.AppellationId != 0)
+            Logger.Warn("Ranking reward {0} grants appellation {1}, which is not supported", reward.Id, reward.AppellationId);
+
+        if (reward.ItemId == 0 || reward.ItemCount <= 0)
+            return false;
+
+        var receiverName = NameManager.Instance.GetCharacterName(characterId);
+        if (string.IsNullOrEmpty(receiverName))
+        {
+            Logger.Warn("Ranking reward {0}: character {1} has no name; not mailed", reward.Id, characterId);
+            return false;
+        }
+
+        var grade = reward.ItemGradeId is >= 0 and <= byte.MaxValue ? (byte)reward.ItemGradeId : (byte)0;
+        var item = ItemManager.Instance.Create(reward.ItemId, reward.ItemCount, grade, true);
+        if (item == null)
+        {
+            Logger.Warn("Ranking reward {0}: item template {1} does not exist; not mailed", reward.Id, reward.ItemId);
+            return false;
+        }
+
+        item.OwnerId = characterId;
+        item.SlotType = SlotType.Mail;
+
+        var mail = new BaseMail
+        {
+            MailType = MailType.SysExpress,
+            Title = RewardMailTitle,
+            ReceiverName = receiverName
+        };
+        mail.Header.SenderId = 0;
+        mail.Header.SenderName = RewardMailSender;
+        mail.Header.ReceiverId = characterId;
+        mail.Body.Text = $"Reward for place {place} on the {board.Name} ranking.";
+        mail.Body.SendDate = DateTime.UtcNow;
+        mail.Body.RecvDate = DateTime.UtcNow;
+        mail.Body.Attachments.Add(item);
+
+        if (mail.Send())
+            return true;
+
+        Logger.Warn("Ranking reward {0}: letter to {1} ({2}) could not be sent", reward.Id, receiverName, characterId);
+        return false;
     }
 
     private int Record(Character character, RankKind kind, uint zoneGroupId, int addV1, int addV2)

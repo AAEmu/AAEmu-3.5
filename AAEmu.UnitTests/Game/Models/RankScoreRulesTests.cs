@@ -53,4 +53,18 @@ public class RankScoreRulesTests
         await Assert.That(high).IsEqualTo(int.MaxValue);
         await Assert.That(low).IsEqualTo(int.MinValue);
     }
+
+    [Test]
+    public async Task RewardScopeIsTheFirstMatchingPlaceBand()
+    {
+        var scopes = new List<RankScope>
+        {
+            new() { Id = 1, ScopeFrom = 1, ScopeTo = 3 },
+            new() { Id = 2, ScopeFrom = 4, ScopeTo = 10 }
+        };
+
+        await Assert.That(RankRewardRules.FindScope(scopes, 2)?.Id).IsEqualTo(1u);
+        await Assert.That(RankRewardRules.FindScope(scopes, 5)?.Id).IsEqualTo(2u);
+        await Assert.That(RankRewardRules.FindScope(scopes, 11)).IsNull();
+    }
 }

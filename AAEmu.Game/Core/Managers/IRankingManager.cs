@@ -37,4 +37,10 @@ public interface IRankingManager : ILoadable
     bool IsPaid(uint rankId, long periodStart);
 
     void MarkPaid(uint rankId, long periodStart, long paidAt);
+
+    /// <summary>Mails the rewards of every closed, unpaid period. Returns the number of letters.</summary>
+    int PayClosedPeriods(DateTime nowUtc);
+
+    /// <summary>Broadcasts the board alarms crossed between the two tick moments.</summary>
+    int SendDueAlarms(DateTime prevTick, DateTime nowUtc);
 }

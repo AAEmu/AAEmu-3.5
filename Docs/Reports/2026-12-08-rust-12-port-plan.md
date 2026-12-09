@@ -604,8 +604,9 @@ Hero-ranking требуют восстановления раскладки по
 | Dominion: накопление property-tax с счетов домов и выплата казны главой экспедиции | `feat(dominion): accrue and pay out the property treasury` |
 | Ранги: загрузка `ranks`/`rank_scopes`/`rank_rewards` и календарные правила | `feat(ranking): load the authored rank boards and calendar rules` |
 | Ранги: таблицы очков/выплат, менеджер периодов, `/ranking`, разбор запросов 0x0EF/0x081 | `feat(ranking): persist rank scores and parse the hero requests` |
+| Ранги: выплаты закрытых периодов письмами и `SCRankAlarm` по тикам | `feat(ranking): pay closed periods and broadcast the board alarms` |
 
-Следующие шаги: очки арены/рыбалки из событий, выплаты и ответный `SCHeroRankingList`, затем Nations.
+Следующие шаги: производители очков арены/рыбалки, ответный `SCHeroRankingList`, затем Nations.
 
 ---
 
