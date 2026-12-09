@@ -51,6 +51,23 @@ public class UnitCooldowns
         Volatile.Read(ref _tagCooldowns)?.TryRemove(tagId, out _);
     }
 
+    /// <summary>Running shared-tag cooldowns, for persistence.</summary>
+    internal IReadOnlyDictionary<int, DateTime> GetTagCooldowns() =>
+        Volatile.Read(ref _tagCooldowns) ?? EmptyTagCooldowns;
+
+    private static readonly IReadOnlyDictionary<int, DateTime> EmptyTagCooldowns =
+        new Dictionary<int, DateTime>();
+
+    /// <summary>Restores a shared-tag cooldown, keeping an existing longer expiry.</summary>
+    internal void RestoreTagCooldown(int tagId, DateTime endsAt)
+    {
+        if (tagId <= 0)
+            return;
+
+        var tags = LazyInitializer.EnsureInitialized(ref _tagCooldowns);
+        SetTagCooldown(tags, tagId, endsAt);
+    }
+
     public void RemoveCooldown(uint skillId)
     {
         Cooldowns.TryRemove(skillId, out _);

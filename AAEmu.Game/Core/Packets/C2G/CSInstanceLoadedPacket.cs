@@ -13,7 +13,7 @@ public class CSInstanceLoadedPacket() : GamePacket(CSOffsets.CSInstanceLoadedPac
         // TODO Debug
 
         Connection.SendPacket(new SCUnitStatePacket(Connection.ActiveChar));
-        // Connection.SendPacket(new SCCooldownsPacket(Connection.ActiveChar));
+        Connection.SendPacket(new SCCooldownsPacket(Connection.ActiveChar));
         Connection.SendPacket(new SCDetailedTimeOfDayPacket(TimeManager.Instance.GetTime));
 
         Connection.ActiveChar.DisabledSetPosition = false;

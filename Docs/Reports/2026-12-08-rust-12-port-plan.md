@@ -191,7 +191,7 @@ Hero-ranking требуют восстановления раскладки по
 | PvE level damage bonus | `DamageBonusMultiplierByLevel`/`Penalty…` | **сделано**: строка 20 применяется к персонажу по NPC (без манекенов/осадных орудий) | `skills/effects/combat.rs` | **S** |
 | Final attribute caps + Flexibility/Bull's Eye по формулам | Убрать хардкод 5300/8000/90/105 | partial | `skills/stats.rs`, `effects/combat.rs` | **S–M** |
 | Honor modifiers | Модификаторы урона/наград за честь | атрибуты не используются | `skills/combat/*` | **S** |
-| Shared cooldown tags persist | Сохранять теги, а не только end-time | partial | `skills/*` | **S** |
+| Shared cooldown tags persist | Сохранять теги, а не только end-time | **сделано**: `character_cooldowns` (type 0/1) + `SCCooldowns` при входе; раскладка снята с 3.5-лога (`0x1DF`, count + тройки id/total/remaining) | `skills/*` | **S** |
 | Cast pushback | `CastingCancelPercent`/`CastingDelayTime`, `StopCastingOnBigHit` | partial: движение отменяет `CastingCancelable`/`StopCastingByTurn`; delay/big-hit — нет | `skills/cast_validation*` | **S** |
 | Rank-based mana/cast time | Пересчёт по рангу скилла | частично (по ability level) | `skills/skill/*` | **S–M** |
 | `MateMakeGetUp` | Доделать эффект | TODO | `skills/effects/special/*` | **S** |
@@ -433,7 +433,8 @@ Hero-ranking требуют восстановления раскладки по
 `account_shop_purchases`, `dominions`, `dominion_siege_participants`, `nations`,
 `nation_relations`, `nation_relation_offers`, `premium_services`, `shipyards`,
 `tower_def_occurrences`, `doodad_spawn_states`, `character_crafts`, `character_cooldowns`
-(у нас есть `character_skill_cooldowns` — сверить назначение).
+(заведено: `character_cooldowns` для скилловых и теговых строк; `character_skill_cooldowns`
+остаётся для старых Memory Ember-записей и читается при входе).
 
 Готовые DDL — в `AAEmu-1.2-Rust/SQL/updates/2026-*` и `SQL/aaemu_game.sql`
 (адаптировать типы/индексы под наш стиль).
@@ -581,6 +582,7 @@ Hero-ranking требуют восстановления раскладки по
 | Осады: гейт использования предметов `siege_items` | `feat(sieges): gate item use by the authored siege situations` |
 | Осады: привязка offense-HQ к лагерю объявления | `feat(sieges): bind the declaration camp as the offense headquarters` |
 | Осады: спавн defense-HQ и телепорт к штабу | `feat(sieges): spawn the defense headquarters and teleport to it` |
+| Скиллы: персистентность кулдаунов скиллов и тегов + `SCCooldowns` при входе | `feat(skills): persist skill and tag cooldowns across relogs` |
 | GM-почта с вложениями `/mail` | `feat(commands): add admin mail with attachments` |
 | WebAPI `GET /online` | `feat(webapi): expose the online list at /online` |
 | Кости лута: побеждает наибольший бросок | `fix(loot): award the loot dice to the highest roll` |
