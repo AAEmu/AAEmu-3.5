@@ -25,6 +25,9 @@ namespace AAEmu.Commons.Cryptography
         public static bool needNewkey1;
         private static bool AdjustCryptConstantEnable;
         private static string XorKeyValueFilePath;
+        // Built-in fallback for the 3.5.3.0 client, used when Configurations/xorKeyValue.txt is missing.
+        private const uint DefaultXorKeyConstant1 = 0x7535357E;
+        private const uint DefaultXorKeyConstant2 = 0xDBE3545C;
 
         public void Load()
         {
@@ -138,6 +141,17 @@ namespace AAEmu.Commons.Cryptography
         {
             var worldPath = Path.Combine(FileManager.AppPath, "Configurations");
             XorKeyValueFilePath = Path.Combine(worldPath, "xorKeyValue.txt");
+
+            // The constants are mandatory for decoding; fall back to the built-in 3.5 values if the
+            // configuration file is not deployed next to the executable.
+            keys.XorKeyConstant1 = DefaultXorKeyConstant1;
+            keys.XorKeyConstant2 = DefaultXorKeyConstant2;
+            if (!File.Exists(XorKeyValueFilePath))
+            {
+                Logger.Warn("Configurations/xorKeyValue.txt not found; using built-in 3.5 XOR constants 0x{0:X8}/0x{1:X8}.", DefaultXorKeyConstant1, DefaultXorKeyConstant2);
+                return;
+            }
+
             using var reader = new StreamReader(XorKeyValueFilePath);
             while (!reader.EndOfStream)
             {
@@ -167,6 +181,13 @@ namespace AAEmu.Commons.Cryptography
         {
             var worldPath = Path.Combine(FileManager.AppPath, "Configurations");
             XorKeyValueFilePath = Path.Combine(worldPath, "xorKeyValue.txt");
+            if (!File.Exists(XorKeyValueFilePath))
+            {
+                AdjustCryptConstantEnable = false;
+                Logger.Warn("Configurations/xorKeyValue.txt not found; XOR constant auto-tuning stays disabled.");
+                return;
+            }
+
             using var reader = new StreamReader(XorKeyValueFilePath);
             while (!reader.EndOfStream)
             {
