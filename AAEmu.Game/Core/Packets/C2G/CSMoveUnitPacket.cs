@@ -5,9 +5,11 @@ using AAEmu.Game.Core.Packets.G2C;
 using AAEmu.Game.Models.Game.Char;
 using AAEmu.Game.Models.Game.DoodadObj.Static;
 using AAEmu.Game.Models.Game.Skills.Buffs;
+using AAEmu.Game.Models.Game.Skills;
 using AAEmu.Game.Models.Game.Units;
 using AAEmu.Game.Models.Game.Units.Movements;
 using AAEmu.Game.Models.StaticValues;
+using AAEmu.Game.Models.Tasks.Skills;
 using AAEmu.Game.Utils;
 
 namespace AAEmu.Game.Core.Packets.C2G;
@@ -176,6 +178,19 @@ public class CSMoveUnitPacket() : GamePacket(CSOffsets.CSMoveUnitPacket, 5)
 
                         // Player moved
                         player.SetPlayerMoved();
+
+                        // A movement packet interrupts a cancelable cast (the client does not
+                        // gate this server-side).
+                        if (ReferenceEquals(player, character) && player.SkillTask is CastTask cast)
+                        {
+                            var oldPosition = player.Transform.World.Position;
+                            var moved = MathF.Abs(dmt.X - oldPosition.X) > 0.05f ||
+                                        MathF.Abs(dmt.Y - oldPosition.Y) > 0.05f ||
+                                        MathF.Abs(dmt.Z - oldPosition.Z) > 0.05f;
+                            if (CastMovementRules.ShouldCancel(cast.Skill.Template.CastingCancelable,
+                                    cast.Skill.Template.StopCastingByTurn, moved, false))
+                                player.InterruptSkills();
+                        }
                     }
 
                     var isStandingOnObject = dmt.Flags.HasFlag(MoveTypeFlags.StandingOnObject);
