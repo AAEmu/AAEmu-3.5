@@ -40,6 +40,19 @@ public enum DominionNationalTaxChangeResult
     NotFound
 }
 
+/// <summary>Outcome of a national monument placement.</summary>
+public enum DominionMonumentResult
+{
+    Success,
+    NoPermission,
+    NotFound,
+    AlreadyExists,
+    DuringSiege,
+    OutOfRange,
+    NoTemplate,
+    Failed
+}
+
 /// <summary>Authority and revenue of one property-tax payment inside a dominion.</summary>
 public readonly record struct DominionPropertyTaxAssessment(bool HasAuthority, uint ZoneGroupId, int TaxRate, int Revenue);
 
@@ -711,6 +724,100 @@ public class DominionManager : Singleton<DominionManager>
             new SCNationalTaxRatePacket(zoneGroupId, rate, previous, FromUnix(now)));
         Logger.Info("Dominion {0}: national tax rate {1} -> {2}", zoneGroupId, previous, rate);
         return DominionNationalTaxChangeResult.Success;
+    }
+
+    /// <summary>
+    /// Places the territory's national monument (the authored <c>siege_zones.monument_doodad_id</c>)
+    /// when the caller is the king of the nation that owns the territory. The statue must be
+    /// within 20 m of the king, in the same zone group, and not during warmup/siege.
+    /// </summary>
+    public DominionMonumentResult PlaceNationalMonument(Character character, ushort zoneGroupId,
+        float x, float y, float z)
+    {
+        if (character?.ParentWorld == null || !float.IsFinite(x) || !float.IsFinite(y) || !float.IsFinite(z))
+            return DominionMonumentResult.Failed;
+
+        var nation = NationManager.Instance.GetNationForCharacter(character);
+        if (nation == null || nation.OwnerCharacterId != character.Id)
+            return DominionMonumentResult.NoPermission;
+
+        DominionRecord record;
+        SiegeSchedule schedule;
+        lock (_sync)
+        {
+            EnsureLoadedLocked();
+            if (!_records.TryGetValue(zoneGroupId, out record))
+                return DominionMonumentResult.NotFound;
+            if (record.OwnerExpeditionId == 0)
+                return DominionMonumentResult.NoPermission;
+
+            var ownerNation = NationManager.Instance.GetNationForExpedition(record.OwnerExpeditionId);
+            if (ownerNation == null || ownerNation.Id != nation.Id)
+                return DominionMonumentResult.NoPermission;
+            if (record.NationalMonumentDbId != 0)
+                return DominionMonumentResult.AlreadyExists;
+
+            schedule = ZoneManager.Instance.GetSiegeZones()
+                .FirstOrDefault(entry => entry.ZoneGroupId == zoneGroupId);
+            if (schedule == null || schedule.MonumentDoodadId == 0)
+                return DominionMonumentResult.NoTemplate;
+
+            var phase = SiegePhaseRules.GetPhase(schedule, DateTime.UtcNow).Phase;
+            if (phase is SiegePhase.Warmup or SiegePhase.Siege)
+                return DominionMonumentResult.DuringSiege;
+        }
+
+        var here = character.Transform.World.Position;
+        var dx = here.X - x;
+        var dy = here.Y - y;
+        var dz = here.Z - z;
+        if (dx * dx + dy * dy + dz * dz > 20f * 20f)
+            return DominionMonumentResult.OutOfRange;
+
+        var zone = ZoneManager.Instance.GetZoneByKey(character.Transform.ZoneId);
+        if (zone == null || zone.GroupId != zoneGroupId)
+            return DominionMonumentResult.OutOfRange;
+
+        var doodad = DoodadManager.Instance.Create(character.ParentWorld, 0, schedule.MonumentDoodadId);
+        if (doodad == null)
+        {
+            Logger.Warn("Nation monument template {0} is missing", schedule.MonumentDoodadId);
+            return DominionMonumentResult.NoTemplate;
+        }
+
+        doodad.Transform.Local.SetPosition(x, y, z);
+        doodad.Transform.ZoneId = WorldManager.Instance.GetZoneId(character.ParentWorld.Template, x, y);
+        doodad.IsPersistent = true;
+        doodad.InitDoodad();
+        doodad.Spawn();
+        doodad.Save();
+
+        if (doodad.DbId == 0)
+        {
+            doodad.Delete();
+            return DominionMonumentResult.Failed;
+        }
+
+        lock (_sync)
+        {
+            if (!_records.TryGetValue(zoneGroupId, out record) || record.NationalMonumentDbId != 0)
+            {
+                doodad.Delete();
+                return DominionMonumentResult.AlreadyExists;
+            }
+
+            record.NationalMonumentDbId = doodad.DbId;
+            record.NationalMonumentX = x;
+            record.NationalMonumentY = y;
+            record.NationalMonumentZ = z;
+            SaveLocked(record);
+        }
+
+        WorldManager.Instance.BroadcastPacketToServer(
+            new SCNationalMonumentChangedPacket(zoneGroupId, doodad.DbId, x, y, z));
+        Logger.Info("Dominion {0}: national monument doodad {1} placed at {2},{3},{4}",
+            zoneGroupId, doodad.DbId, x, y, z);
+        return DominionMonumentResult.Success;
     }
 
     /// <summary>

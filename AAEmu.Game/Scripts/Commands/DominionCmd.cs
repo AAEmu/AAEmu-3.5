@@ -3,6 +3,8 @@ using AAEmu.Game.Models.Game;
 using AAEmu.Game.Models.Game.Char;
 using AAEmu.Game.Utils.Scripts;
 
+using System.Globalization;
+
 namespace AAEmu.Game.Scripts.Commands;
 
 /// <summary>Dominion territory inspection and tax administration.</summary>
@@ -17,15 +19,16 @@ public class DominionCmd : ICommand
 
     public string GetCommandLineHelp()
     {
-        return "list|tax <zoneGroupId> <rate>|nationaltax <zoneGroupId> <rate>|collect <zoneGroupId>";
+        return "list|tax <zoneGroupId> <rate>|nationaltax <zoneGroupId> <rate>|" +
+               "monument <zoneGroupId> <x> <y> <z>|collect <zoneGroupId>";
     }
 
     public string GetCommandHelpText()
     {
         return "Dominion territories. 'list' shows the persisted ownership and treasuries, " +
                "'tax' sets the property rate as an administrator, 'nationaltax' sets the national " +
-               "rate as the owning nation's king, and 'collect' pays the accumulated property tax " +
-               "to the owning expedition's leader.";
+               "rate as the owning nation's king, 'monument' places the national statue as the king, " +
+               "and 'collect' pays the accumulated property tax to the owning expedition's leader.";
     }
 
     public void Execute(Character character, string[] args, IMessageOutput messageOutput)
@@ -90,6 +93,54 @@ public class DominionCmd : ICommand
                     case DominionNationalTaxChangeResult.NotOwner:
                         CommandManager.SendErrorText(this, messageOutput,
                             "Only the king of the nation owning the territory may change its national rate.");
+                        break;
+                }
+
+                break;
+
+            case "monument":
+                if (args.Length < 5 || !ushort.TryParse(args[1], out var monumentZoneGroupId) ||
+                    !float.TryParse(args[2], NumberStyles.Float, CultureInfo.InvariantCulture, out var monumentX) ||
+                    !float.TryParse(args[3], NumberStyles.Float, CultureInfo.InvariantCulture, out var monumentY) ||
+                    !float.TryParse(args[4], NumberStyles.Float, CultureInfo.InvariantCulture, out var monumentZ))
+                {
+                    CommandManager.SendErrorText(this, messageOutput, "monument <zoneGroupId> <x> <y> <z>");
+                    return;
+                }
+
+                switch (DominionManager.Instance.PlaceNationalMonument(character, monumentZoneGroupId,
+                            monumentX, monumentY, monumentZ))
+                {
+                    case DominionMonumentResult.Success:
+                        CommandManager.SendNormalText(this, messageOutput,
+                            $"National monument placed for zone group {monumentZoneGroupId}.");
+                        break;
+                    case DominionMonumentResult.NoPermission:
+                        CommandManager.SendErrorText(this, messageOutput,
+                            "Only the king of the nation owning the territory may place the monument.");
+                        break;
+                    case DominionMonumentResult.NotFound:
+                        CommandManager.SendErrorText(this, messageOutput,
+                            $"No territory for zone group {monumentZoneGroupId}");
+                        break;
+                    case DominionMonumentResult.AlreadyExists:
+                        CommandManager.SendErrorText(this, messageOutput,
+                            "This territory already has a national monument.");
+                        break;
+                    case DominionMonumentResult.DuringSiege:
+                        CommandManager.SendErrorText(this, messageOutput,
+                            "A national monument cannot be placed during warmup or siege.");
+                        break;
+                    case DominionMonumentResult.OutOfRange:
+                        CommandManager.SendErrorText(this, messageOutput,
+                            "The placement point must be within 20 m and inside the same zone group.");
+                        break;
+                    case DominionMonumentResult.NoTemplate:
+                        CommandManager.SendErrorText(this, messageOutput,
+                            "The territory authors no monument doodad.");
+                        break;
+                    case DominionMonumentResult.Failed:
+                        CommandManager.SendErrorText(this, messageOutput, "The monument could not be placed.");
                         break;
                 }
 
