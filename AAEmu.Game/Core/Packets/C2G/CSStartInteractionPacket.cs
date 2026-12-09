@@ -1,4 +1,5 @@
 ﻿using AAEmu.Commons.Network;
+using AAEmu.Game.Core.Managers;
 using AAEmu.Game.Core.Network.Game;
 using AAEmu.Game.Core.Packets.G2C;
 using AAEmu.Game.GameData;
@@ -23,9 +24,18 @@ public class CSStartInteractionPacket() : GamePacket(CSOffsets.CSStartInteractio
             npcObjId, objId, extraInfo, pickId, mouseButton, modifierKeys);
 
         var npc = Connection.ActiveChar?.ParentWorld?.GetNpc(npcObjId);
-        // TODO: Distance-check
         if (npc != null)
         {
+            // The client opens the window within 3 m of the target's shape but does not gate
+            // the send; refuse a forged far interaction silently (native behaviour).
+            var radius = ModelManager.Instance.GetActorModel(npc.ModelId)?.Radius ?? 0f;
+            if (!InteractionReachRules.InReach(Connection.ActiveChar.GetDistanceTo(npc), radius))
+            {
+                Logger.Warn("StartInteraction refused: npc {0} is too far from {1}", npcObjId,
+                    Connection.ActiveChar.Name);
+                return;
+            }
+
             // The returned skillsList is supposed to be a list of what actions you can take, and the client will
             // use the first one regardless of what you put in there.
             // Also noted is that even when you send a zero (0) skill list back (one skill of 0),
