@@ -16,6 +16,25 @@ public static class DominionTaxRules
 
     public static bool CanChangePropertyRate(long lastChangedAt, long now) =>
         lastChangedAt <= 0 || now - lastChangedAt >= PropertyTaxRateChangeCooldownSeconds;
+
+    /// <summary>
+    /// A property surcharge only applies to ordinary heavy-tax buildings. Forts and guard
+    /// towers carry a guard-tower setting and are excluded, matching the reference quote.
+    /// </summary>
+    public static bool IsTaxableProperty(bool heavyTax, uint guardTowerSettingId) =>
+        heavyTax && guardTowerSettingId == 0;
+
+    /// <summary>
+    /// Revenue of one weekly property payment: the authored percentage of the weekly tax
+    /// after the multiple-property heavy-tax scaling. Integer copper, never rounded up.
+    /// </summary>
+    public static int GetPropertyRevenue(int oneWeekTaxCount, int taxRate)
+    {
+        if (oneWeekTaxCount <= 0 || !IsValidPropertyRate(taxRate))
+            return 0;
+
+        return (int)((long)oneWeekTaxCount * taxRate / 100);
+    }
 }
 
 /// <summary>Outcome of a property-tax rate change request.</summary>

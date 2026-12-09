@@ -439,6 +439,10 @@ public class MailManager(IMailIdManager mailIdManager, INameManager nameManager,
             return false;
         }
 
+        // Keep the charged copper so the territory share can be derived after the bill is
+        // mutated by the certificate branch.
+        var billedAmount = mail.Body.BillingAmount;
+
         if (FeaturesManager.Fsets.Check(Feature.taxItem))
         {
             // use Tax Certificates as payment
@@ -510,6 +514,17 @@ public class MailManager(IMailIdManager mailIdManager, INameManager nameManager,
             character.SendPacket(new SCMailDeletedPacket(false, mail.Id, false, character.Mails.UnreadMailCount));
             DeleteMail(mail);
             character.Mails.SendUnreadMailCount();
+
+            // Credit only the part of the bill that covered the territory share. The weekly
+            // amount itself is the house owner's tax, not dominion revenue.
+            HousingManager.Instance.CalculateBuildingTaxInfo(house.AccountId, house.Template, false,
+                out _, out _, out _, out _, out var oneWeekTaxCount);
+            var propertyTax = DominionManager.Instance.AssessPropertyTax(house, oneWeekTaxCount);
+            if (propertyTax.HasAuthority && propertyTax.Revenue > 0)
+            {
+                var revenue = Math.Min(propertyTax.Revenue, Math.Max(0, billedAmount - oneWeekTaxCount));
+                DominionManager.Instance.CreditPropertyTax(propertyTax.ZoneGroupId, revenue);
+            }
         }
 
         return true;

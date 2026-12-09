@@ -601,8 +601,9 @@ Hero-ranking требуют восстановления раскладки по
 | Аукцион: сортировка «истекает» по `EndTime` | `fix(auction): sort the expiry view by the actual expiry time` |
 | Полоса событий: `account_schedule_items`, тик, клейм, HUD | `feat(schedule-items): add the account event timer runtime` |
 | Тесты правил полосы событий | `test(schedule-items): cover the term, claim and reset rules` |
+| Dominion: накопление property-tax с счетов домов и выплата казны главой экспедиции | `feat(dominion): accrue and pay out the property treasury` |
 
-Следующие шаги: накопление/выплаты налогов Dominion, ранги (Фаза 2–3) и Nations.
+Следующие шаги: ранги (Фаза 2–3) и Nations.
 
 ---
 

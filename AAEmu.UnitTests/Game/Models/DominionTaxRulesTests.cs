@@ -22,4 +22,23 @@ public class DominionTaxRulesTests
         await Assert.That(DominionTaxRules.CanChangePropertyRate(now - 3599, now)).IsFalse();
         await Assert.That(DominionTaxRules.CanChangePropertyRate(now - 3600, now)).IsTrue();
     }
+
+    [Test]
+    public async Task OnlyOrdinaryHeavyTaxBuildingsPayTheSurcharge()
+    {
+        await Assert.That(DominionTaxRules.IsTaxableProperty(true, 0)).IsTrue();
+        await Assert.That(DominionTaxRules.IsTaxableProperty(false, 0)).IsFalse();
+        await Assert.That(DominionTaxRules.IsTaxableProperty(true, 6)).IsFalse();
+    }
+
+    [Test]
+    public async Task RevenueIsTheAuthoredShareOfTheWeeklyTax()
+    {
+        await Assert.That(DominionTaxRules.GetPropertyRevenue(250_000, 50)).IsEqualTo(125_000);
+        await Assert.That(DominionTaxRules.GetPropertyRevenue(250_000, 1)).IsEqualTo(2_500);
+        await Assert.That(DominionTaxRules.GetPropertyRevenue(9_999, 1)).IsEqualTo(99); // truncated, not rounded
+        await Assert.That(DominionTaxRules.GetPropertyRevenue(0, 50)).IsEqualTo(0);
+        await Assert.That(DominionTaxRules.GetPropertyRevenue(250_000, 0)).IsEqualTo(0);
+        await Assert.That(DominionTaxRules.GetPropertyRevenue(250_000, 51)).IsEqualTo(0);
+    }
 }

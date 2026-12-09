@@ -10,6 +10,7 @@ using AAEmu.Game.Models.Game.DoodadObj;
 using AAEmu.Game.Models.Game.Housing;
 using AAEmu.Game.Models.Game.Items;
 using AAEmu.Game.Models.Game.Items.Actions;
+using AAEmu.Game.Models.Game.Mails;
 using AAEmu.Game.Models.Game.World.Zones;
 using AAEmu.Game.Utils.DB;
 
@@ -18,6 +19,19 @@ using MySql.Data.MySqlClient;
 using NLog;
 
 namespace AAEmu.Game.Core.Managers;
+
+/// <summary>Outcome of collecting the property treasury of a territory.</summary>
+public enum DominionCollectResult
+{
+    Success,
+    NotFound,
+    NotOwner,
+    NothingToCollect,
+    MailFailed
+}
+
+/// <summary>Authority and revenue of one property-tax payment inside a dominion.</summary>
+public readonly record struct DominionPropertyTaxAssessment(bool HasAuthority, uint ZoneGroupId, int TaxRate, int Revenue);
 
 /// <summary>
 /// Persistent territory ownership for the Dominion UI.
@@ -622,6 +636,8 @@ public class DominionManager : Singleton<DominionManager>
             SaveLocked(record);
         }
 
+        // Existing unpaid bills must show the new territory share before they are paid.
+        HousingManager.Instance.RefreshTaxMails(zoneGroupId);
         Broadcast(record);
         return DominionTaxChangeResult.Success;
     }
@@ -645,15 +661,146 @@ public class DominionManager : Singleton<DominionManager>
         return true;
     }
 
+    /// <summary>
+    /// Returns the territory rate and the revenue share of one weekly property payment for a
+    /// placed house. Only ordinary heavy-tax buildings inside an owned territory are taxable.
+    /// </summary>
+    public DominionPropertyTaxAssessment AssessPropertyTax(House house, int oneWeekTaxCount)
+    {
+        if (house?.Template == null)
+            return default;
+
+        var zone = ZoneManager.Instance.GetZoneByKey(house.Transform.ZoneId);
+        if (zone == null || zone.GroupId == 0)
+            return default;
+
+        return AssessPropertyTax(zone.GroupId, house.Template, oneWeekTaxCount);
+    }
+
+    /// <summary>
+    /// Zone-group variant used by construction previews, where the house does not exist yet.
+    /// </summary>
+    public DominionPropertyTaxAssessment AssessPropertyTax(uint zoneGroupId, HousingTemplate template, int oneWeekTaxCount)
+    {
+        if (template == null || !DominionTaxRules.IsTaxableProperty(template.HeavyTax, template.GuardTowerSettingId))
+            return default;
+
+        lock (_sync)
+        {
+            EnsureLoadedLocked();
+            if (!_records.TryGetValue(zoneGroupId, out var record))
+                return default;
+            if (record.OwnerExpeditionId == 0 || !DominionTaxRules.IsValidPropertyRate(record.TaxRate))
+                return default;
+
+            var revenue = DominionTaxRules.GetPropertyRevenue(oneWeekTaxCount, record.TaxRate);
+            return new DominionPropertyTaxAssessment(true, zoneGroupId, record.TaxRate, revenue);
+        }
+    }
+
+    /// <summary>
+    /// Adds the collected property share to the territory treasury. The caller must have
+    /// charged the same amount to the player; no revenue is fabricated here.
+    /// </summary>
+    public void CreditPropertyTax(uint zoneGroupId, int amount)
+    {
+        if (amount <= 0)
+            return;
+
+        lock (_sync)
+        {
+            EnsureLoadedLocked();
+            if (!_records.TryGetValue(zoneGroupId, out var record))
+                return;
+
+            var total = (long)record.CurHouseTaxMoney + amount;
+            if (total > int.MaxValue)
+            {
+                Logger.Warn("Dominion {0}: property treasury overflow, clamping {1} + {2}",
+                    zoneGroupId, record.CurHouseTaxMoney, amount);
+                total = int.MaxValue;
+            }
+
+            record.CurHouseTaxMoney = (int)total;
+            SaveLocked(record);
+        }
+    }
+
+    /// <summary>
+    /// Pays the accumulated property treasury to the current owning expedition's leader as a
+    /// balance-receipt mail, then clears the ledger. Nothing is cleared when the mail fails.
+    /// </summary>
+    public DominionCollectResult CollectPropertyTax(Character character, ushort zoneGroupId)
+    {
+        if (character?.Expedition == null)
+            return DominionCollectResult.NotOwner;
+
+        DominionRecord record;
+        lock (_sync)
+        {
+            EnsureLoadedLocked();
+            if (!_records.TryGetValue(zoneGroupId, out record))
+                return DominionCollectResult.NotFound;
+            if (record.OwnerExpeditionId != (uint)character.Expedition.Id ||
+                character.Expedition.OwnerId != character.Id)
+                return DominionCollectResult.NotOwner;
+
+            var amount = record.CurHouseTaxMoney;
+            if (amount <= 0)
+                return DominionCollectResult.NothingToCollect;
+
+            var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            var start = Math.Max(record.LastPaidAt, record.ReignStartAt);
+            if (!SendBalanceReceipt(character, zoneGroupId, amount, start, now))
+                return DominionCollectResult.MailFailed;
+
+            record.CurHouseTaxMoney = 0;
+            record.LastPaidAt = now;
+            SaveLocked(record);
+        }
+
+        BroadcastTaxChanged(record);
+        character.SendPacket(new SCDominionDataPacket(BuildData(record), false, true));
+        Logger.Info("Dominion: {0} collected the property tax of zone group {1}", character.Name, zoneGroupId);
+        return DominionCollectResult.Success;
+    }
+
+    private void BroadcastTaxChanged(DominionRecord record) =>
+        WorldManager.Instance.BroadcastPacketToServer(
+            new SCDominionTaxChangedPacket((ushort)record.ZoneGroupId, record.PeaceTaxMoney, record.PeaceTaxAaPoint, true));
+
+    private static bool SendBalanceReceipt(Character character, ushort zoneGroupId, int amount, long start, long now)
+    {
+        var mail = new BaseMail
+        {
+            MailType = MailType.BalanceReceipt,
+            Title = $"title({zoneGroupId})",
+            ReceiverName = character.Name
+        };
+        mail.Header.SenderId = 0;
+        mail.Header.SenderName = ".balanceReceipt";
+        mail.Header.ReceiverId = character.Id;
+        // Original 1.2 locale.mail.balanceReceipt.body's eleven arguments.
+        mail.Body.Text = $"body('{start}','{now}','{amount}','0','0','0','{amount}','0','0','0','0')";
+        mail.Body.CopperCoins = amount;
+        mail.Body.SendDate = DateTime.UtcNow;
+        mail.Body.RecvDate = DateTime.UtcNow;
+        return mail.Send();
+    }
+
     /// <summary>All persisted territories, for the GM surface and the Web API.</summary>
-    public IReadOnlyList<(uint ZoneGroupId, uint OwnerExpeditionId, uint TowerHouseId, int TaxRate, int NationalTaxRate)> Snapshot()
+    public IReadOnlyList<(uint ZoneGroupId, uint OwnerExpeditionId, uint TowerHouseId, int TaxRate,
+        int NationalTaxRate, int HouseTaxMoney, int HuntTaxMoney, int PeaceTaxMoney, int HouseTaxAaPoint,
+        int PeaceTaxAaPoint)> Snapshot()
     {
         lock (_sync)
         {
             EnsureLoadedLocked();
             return _records.Values
                 .Select(record => (record.ZoneGroupId, record.OwnerExpeditionId, record.TowerHouseId,
-                    record.TaxRate, (int)record.NationalTaxRate))
+                    record.TaxRate, (int)record.NationalTaxRate, record.CurHouseTaxMoney,
+                    record.CurHuntTaxMoney, record.PeaceTaxMoney, record.CurHouseTaxAaPoint,
+                    record.PeaceTaxAaPoint))
                 .ToList();
         }
     }

@@ -17,13 +17,14 @@ public class DominionCmd : ICommand
 
     public string GetCommandLineHelp()
     {
-        return "list|tax <zoneGroupId> <rate>";
+        return "list|tax <zoneGroupId> <rate>|collect <zoneGroupId>";
     }
 
     public string GetCommandHelpText()
     {
-        return "Dominion territories. 'list' shows the persisted ownership, 'tax' sets the tax rate " +
-               "of one territory as an administrator.";
+        return "Dominion territories. 'list' shows the persisted ownership and treasuries, " +
+               "'tax' sets the tax rate of one territory as an administrator, and 'collect' " +
+               "pays the accumulated property tax to the owning expedition's leader.";
     }
 
     public void Execute(Character character, string[] args, IMessageOutput messageOutput)
@@ -41,7 +42,8 @@ public class DominionCmd : ICommand
                 {
                     CommandManager.SendNormalText(this, messageOutput,
                         $"  zoneGroup={row.ZoneGroupId} expedition={row.OwnerExpeditionId} " +
-                        $"towerHouse={row.TowerHouseId} tax={row.TaxRate} nationalTax={row.NationalTaxRate}");
+                        $"towerHouse={row.TowerHouseId} tax={row.TaxRate} nationalTax={row.NationalTaxRate} " +
+                        $"houseTax={row.HouseTaxMoney} huntTax={row.HuntTaxMoney} peaceTax={row.PeaceTaxMoney}");
                 }
 
                 break;
@@ -58,6 +60,39 @@ public class DominionCmd : ICommand
                     DominionManager.Instance.SetTaxRateAdmin(zoneGroupId, rate)
                         ? $"Zone group {zoneGroupId} tax rate set to {rate}"
                         : $"No territory for zone group {zoneGroupId}");
+                break;
+
+            case "collect":
+                if (args.Length < 2 || !ushort.TryParse(args[1], out var collectZoneGroupId))
+                {
+                    CommandManager.SendErrorText(this, messageOutput, "collect <zoneGroupId>");
+                    return;
+                }
+
+                switch (DominionManager.Instance.CollectPropertyTax(character, collectZoneGroupId))
+                {
+                    case DominionCollectResult.Success:
+                        CommandManager.SendNormalText(this, messageOutput,
+                            $"Collected the property tax of zone group {collectZoneGroupId} by mail.");
+                        break;
+                    case DominionCollectResult.NotFound:
+                        CommandManager.SendErrorText(this, messageOutput,
+                            $"No territory for zone group {collectZoneGroupId}");
+                        break;
+                    case DominionCollectResult.NotOwner:
+                        CommandManager.SendErrorText(this, messageOutput,
+                            "Only the owning expedition's leader may collect the property tax.");
+                        break;
+                    case DominionCollectResult.NothingToCollect:
+                        CommandManager.SendNormalText(this, messageOutput,
+                            $"The property treasury of zone group {collectZoneGroupId} is empty.");
+                        break;
+                    case DominionCollectResult.MailFailed:
+                        CommandManager.SendErrorText(this, messageOutput,
+                            "The balance receipt could not be sent; the treasury was not cleared.");
+                        break;
+                }
+
                 break;
 
             default:

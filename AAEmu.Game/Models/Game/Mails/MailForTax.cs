@@ -46,8 +46,17 @@ public class MailForTax : BaseMail
         mail.Title = "title(" + zone.GroupId.ToString() + ")"; // Title calls a function to call zone group name
 
         // Get Tax info
-        if (!HousingManager.Instance.CalculateBuildingTaxInfo(house.AccountId, house.Template, false, out var totalTaxAmountDue, out var heavyTaxHouseCount, out var normalTaxHouseCount, out var hostileTaxRate, out _))
+        if (!HousingManager.Instance.CalculateBuildingTaxInfo(house.AccountId, house.Template, false, out var totalTaxAmountDue, out var heavyTaxHouseCount, out var normalTaxHouseCount, out var hostileTaxRate, out var oneWeekTaxCount))
             return false;
+
+        // Ordinary heavy-tax buildings pay the owning territory's percentage on top of the
+        // weekly amount; the surcharge is collected into the territory treasury on payment.
+        var propertyTax = DominionManager.Instance.AssessPropertyTax(house, oneWeekTaxCount);
+        if (propertyTax.HasAuthority)
+        {
+            totalTaxAmountDue += propertyTax.Revenue;
+            hostileTaxRate = propertyTax.TaxRate;
+        }
 
         // Note: I'm sure this can be done better, but it works and displays correctly
         var lateFees = 0;

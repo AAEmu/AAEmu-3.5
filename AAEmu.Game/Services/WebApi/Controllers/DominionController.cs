@@ -21,7 +21,12 @@ internal class DominionController : BaseController
                 ownerExpeditionId = row.OwnerExpeditionId,
                 towerHouseId = row.TowerHouseId,
                 taxRate = row.TaxRate,
-                nationalTaxRate = row.NationalTaxRate
+                nationalTaxRate = row.NationalTaxRate,
+                houseTaxMoney = row.HouseTaxMoney,
+                huntTaxMoney = row.HuntTaxMoney,
+                peaceTaxMoney = row.PeaceTaxMoney,
+                houseTaxAaPoint = row.HouseTaxAaPoint,
+                peaceTaxAaPoint = row.PeaceTaxAaPoint
             });
         return OkJson(rows);
     }

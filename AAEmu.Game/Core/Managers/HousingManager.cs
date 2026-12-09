@@ -431,6 +431,19 @@ public class HousingManager(
         var baseTax = (int)(houseTemplate.Taxation?.Tax ?? 0);
         var depositTax = baseTax * 2;
 
+        // Include the owning territory's share of the first weekly payment in the preview.
+        var worldTemplate = worldManager.GetWorld(connection.ActiveChar.Transform.WorldId)?.Template;
+        var zoneGroupId = ZoneManager.Instance.GetZoneByKey(worldManager.GetZoneId(worldTemplate, x, y))?.GroupId ?? 0;
+        if (zoneGroupId != 0)
+        {
+            var propertyTax = DominionManager.Instance.AssessPropertyTax(zoneGroupId, houseTemplate, oneWeekTaxCount);
+            if (propertyTax.HasAuthority)
+            {
+                totalTaxAmountDue += propertyTax.Revenue;
+                hostileTaxRate = propertyTax.TaxRate;
+            }
+        }
+
         connection.SendPacket(
             new SCConstructHouseTaxPacket(designId,
                 heavyTaxHouseCount,
@@ -455,10 +468,16 @@ public class HousingManager(
         if (!_housesTl.TryGetValue(tlId, out var house))
             return;
 
-        CalculateBuildingTaxInfo(house.AccountId, house.Template, false, out var totalTaxAmountDue, out _, out _, out _, out _);
+        CalculateBuildingTaxInfo(house.AccountId, house.Template, false, out var totalTaxAmountDue, out _, out _, out _, out var oneWeekTaxCount);
 
         var baseTax = (int)(house.Template.Taxation?.Tax ?? 0);
         var depositTax = baseTax * 2;
+
+        // Ordinary heavy-tax buildings pay the owning territory's percentage on top of the
+        // weekly amount. The client shows it as the dominion rate in the tax window.
+        var propertyTax = DominionManager.Instance.AssessPropertyTax(house, oneWeekTaxCount);
+        if (propertyTax.HasAuthority)
+            totalTaxAmountDue += propertyTax.Revenue;
 
         // Note: I'm sure this can be done better, but it works and displays correctly
         var requiresPayment = false;
@@ -480,8 +499,8 @@ public class HousingManager(
         connection.SendPacket(
             new SCHouseTaxInfoPacket(
                 house.TlId,
-                0,  // TODO: implement when castles are added
-                0,  // TODO: implement hostile tax rate when nation/territory taxes are added
+                propertyTax.HasAuthority ? propertyTax.TaxRate : 0,
+                0,  // hostile tax rate is a nation/territory relation value, not implemented yet
                 depositTax, // this is used in the help text on (?) when you hover your mouse over it to display deposit tax for this building
                 totalTaxAmountDue, // Amount Due
                 house.ProtectionEndDate,
@@ -525,7 +544,16 @@ public class HousingManager(
         // var zoneId = worldManager.GetZoneId(connection.ActiveChar.Transform.WorldId, posX, posY);
 
         var houseTemplate = HousingGameData.Instance.GetTemplate(designId);
-        CalculateBuildingTaxInfo(connection.ActiveChar.AccountId, houseTemplate, true, out var totalTaxAmountDue, out _, out _, out _, out _);
+        CalculateBuildingTaxInfo(connection.ActiveChar.AccountId, houseTemplate, true, out var totalTaxAmountDue, out _, out _, out _, out var oneWeekTaxCount);
+
+        // First weekly payment includes the owning territory's share; the deposit does not.
+        var buildWorldTemplate = worldManager.GetWorld(connection.ActiveChar.Transform.WorldId)?.Template;
+        var buildZoneGroupId = ZoneManager.Instance.GetZoneByKey(worldManager.GetZoneId(buildWorldTemplate, posX, posY))?.GroupId ?? 0;
+        var buildPropertyTax = buildZoneGroupId == 0
+            ? default
+            : DominionManager.Instance.AssessPropertyTax(buildZoneGroupId, houseTemplate, oneWeekTaxCount);
+        if (buildPropertyTax.HasAuthority)
+            totalTaxAmountDue += buildPropertyTax.Revenue;
 
         if (FeaturesManager.Fsets.Check(Models.Game.Features.Feature.taxItem))
         {
@@ -578,6 +606,9 @@ public class HousingManager(
             }
             connection.ActiveChar.SubtractMoney(SlotType.Inventory, totalTaxAmountDue, ItemTaskType.HouseCreation);
         }
+
+        if (buildPropertyTax.HasAuthority)
+            DominionManager.Instance.CreditPropertyTax(buildZoneGroupId, buildPropertyTax.Revenue);
 
         if (connection.ActiveChar.Inventory.Bag.ConsumeItem(ItemTaskType.HouseBuilding, sourceDesignItem.TemplateId, 1, sourceDesignItem) <= 0)
         {
@@ -847,6 +878,23 @@ public class HousingManager(
                     Logger.Trace($"Tax Mail {mail.Id} updated for {house.Name} ({house.Id}) owned by {house.OwnerId}");
                 }
             }
+        }
+    }
+
+    /// <summary>
+    /// Rewrites the open tax bills of one territory so the displayed amount matches the
+    /// current property rate. Bills are created with the current rate later otherwise.
+    /// </summary>
+    public void RefreshTaxMails(ushort zoneGroupId)
+    {
+        foreach (var house in _houses.Values)
+        {
+            var zone = zoneManager.GetZoneByKey(house.Transform.ZoneId);
+            if (zone == null || zone.GroupId != zoneGroupId)
+                continue;
+
+            foreach (var mail in mailManager.GetMyHouseMails(house.Id))
+                MailForTax.UpdateTaxInfo(mail, house);
         }
     }
 
