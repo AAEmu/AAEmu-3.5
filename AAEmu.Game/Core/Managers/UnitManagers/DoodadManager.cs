@@ -3,8 +3,10 @@
 using AAEmu.Commons.Utils;
 using AAEmu.Commons.Utils.Creatures;
 using AAEmu.Game.Core.Managers.Id;
+using AAEmu.Game.Core.Managers.World;
 using AAEmu.Game.Core.Packets.G2C;
 using AAEmu.Game.Models.Game;
+using AAEmu.Game.Models.Game.AI;
 using AAEmu.Game.Models.Game.Char;
 using AAEmu.Game.Models.Game.CommonFarm.Static;
 using AAEmu.Game.Models.Game.DoodadObj;
@@ -3033,12 +3035,21 @@ public class DoodadManager(IObjectIdManager objectIdManager, IDoodadIdManager do
         // NOTE: If you would ever want to use player housing outside of main_world, you'll need to modify this
         var targetHouse = !ignoreHouses ? housingManager.Value.GetHouseAtLocation(x, y) : null;
 
+        var zoneKey = WorldManager.Instance.GetZoneId(character.ParentWorld.Template, x, y);
+        // The client sends the placement point; on open land its Z can be above the terrain (slope,
+        // bridge or a stale pick), which leaves planted trees floating. Settle it onto the ground
+        // with the same resolver used for NPC spawns. House-attached doodads keep the client Z
+        // because their parent transform already supplies the floor height.
+        if (targetHouse == null)
+            z = NpcSpawnHeightRules.Refine(character.ParentWorld, zoneKey, x, y, z);
+
         // Create doodad
         var doodad = Instance.Create(character.ParentWorld, 0, id, character, true);
         doodad.IsPersistent = true;
         doodad.Transform = character.Transform.CloneDetached(doodad);
         doodad.Transform.InstanceId = character.ParentWorld.Id;
         doodad.Transform.Local.SetPosition(x, y, z);
+        doodad.Transform.ZoneId = zoneKey;
         doodad.Transform.Local.SetRotation(0, 0, zRot);
         // doodad.Transform.WorldId = world.Template.Id;
         doodad.ItemId = itemId;

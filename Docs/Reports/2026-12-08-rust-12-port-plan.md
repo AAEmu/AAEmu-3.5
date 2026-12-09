@@ -591,6 +591,7 @@ Hero-ranking требуют восстановления раскладки по
 | AI: runtime-формации групп по `formation_tension` | `feat(ai): follow the move leader with the authored formation tension` |
 | Dominion: property-tax 0..50 и часовой кулдаун | `fix(dominion): validate the property tax rate and its cooldown` |
 | События: обработка `CSEventCenterAddAttendance` | `feat(events): handle the event-center attendance request` |
+| Дудады: посадка деревьев/растений на землю | `fix(doodads): settle player-placed doodads on the ground` |
 | GM-почта с вложениями `/mail` | `feat(commands): add admin mail with attachments` |
 | WebAPI `GET /online` | `feat(webapi): expose the online list at /online` |
 | Кости лута: побеждает наибольший бросок | `fix(loot): award the loot dice to the highest roll` |
