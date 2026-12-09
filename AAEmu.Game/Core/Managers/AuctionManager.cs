@@ -64,6 +64,7 @@ public class AuctionManager(IItemManager itemManager, INameManager nameManager, 
                     var sellMail = new MailForAuction(newItem, itemToRemove.ClientId, soldAmount, recalculatedFee);
                     sellMail.FinalizeForSaleSeller((int)moneyAfterFee, (int)(soldAmount - moneyAfterFee));
                     sellMail.Send();
+                    NotifySeller(itemToRemove.ClientId, 1, newItem.TemplateId, soldAmount);
                 }
 
                 var buyMail = new MailForAuction(newItem, itemToRemove.ClientId, soldAmount, recalculatedFee);
@@ -250,6 +251,15 @@ public class AuctionManager(IItemManager itemManager, INameManager nameManager, 
 
         player.SendPacket(new SCAuctionBidPacket(bid, false, auctionLot.Item.TemplateId));
         auctionLot.IsDirty = true;
+
+        NotifySeller(auctionLot.ClientId, 0, auctionLot.Item.TemplateId, bid.Money);
+    }
+
+    /// <summary>Sends a live notice to an online seller (0 = bid, 1 = bought).</summary>
+    private void NotifySeller(uint sellerId, byte messageType, uint itemTemplateId, int money)
+    {
+        var seller = WorldManager.Instance.GetCharacterById(sellerId);
+        seller?.SendPacket(new SCAuctionMessagePacket(messageType, itemTemplateId, money));
     }
 
     public void GetBidAuctionLots(Character player, int page)
