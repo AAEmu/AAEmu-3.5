@@ -274,7 +274,7 @@ Hero-ranking требуют восстановления раскладки по
 | Пункт | Что берём | Наш C# | Rust | Оценка |
 |---|---|---|---|---|
 | Doodad phases | Mining/shearing/Bubble/OpenPaper, `once_one_man`, рост, public farm | partial: `once_one_man` ограничивает аттачменты одним местом; timed-hold и остальные фазы — нет | `npcs/doodad/*` | **M** |
-| NPC interaction skills | Authored interaction-set skills | **сделано**: набор `npc_interactions` отправляется; раскладка 0x10F (u32 id + `mkeys`) сверена с правилом PDEC 3503AAC | `npcs/*` | **S** |
+| NPC interaction skills | Authored interaction-set skills | **сделано**: набор `npc_interactions`, раскладка 0x10F (u32 id + `mkeys`), дистанция 3 м + радиус модели | `npcs/*` | **S** |
 | Portals | Safe Portal Mode, cooldown 10 с, book delete/re-discover, navi signs | partial: сделаны кулдаун 10 с и `SCUnitPortalUsed`; safe mode/book/navi — нет | `npcs/portal/*` | **S–M** |
 | World clock | Wall-clock-производное время, непрерывное через рестарт | **сброс на 12:00** | `managers/time.rs`, `config/world.rs` (`GameTimeOffset`) | **S** |
 
@@ -567,6 +567,7 @@ Hero-ranking требуют восстановления раскладки по
 | `SCDominionData` 0x1F8: территория/жители по PDEC 3503AAC | `fix(dominion): match the 3.5 SCDominionData layout` |
 | Пакеты осад/доминиона по IDA-ридерам + `Id2` территории | `feat(sieges): add the 3.5 siege and dominion packets` |
 | Дудады: `once_one_man` ограничивает аттачмент одним местом | `feat(doodads): enforce once_one_man on attachments` |
+| NPC: дистанция взаимодействия 3 м + радиус модели | `feat(npcs): enforce the interaction reach` |
 | GM-почта с вложениями `/mail` | `feat(commands): add admin mail with attachments` |
 | WebAPI `GET /online` | `feat(webapi): expose the online list at /online` |
 | Кости лута: побеждает наибольший бросок | `fix(loot): award the loot dice to the highest roll` |
