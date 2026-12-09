@@ -163,7 +163,7 @@ Hero-ranking требуют восстановления раскладки по
 
 | Пункт | Что берём | C# | Rust | Оценка |
 |---|---|---|---|---|
-| Castles/Dominion/Sieges | Персистентность доминионов, календарь (auction→declare→warmup→battle→peace), налоговый реестр, захват вышек/осадные лагеря, HQ, roster-лимиты, seals | Dominion-персистентность, календарь, тела пакетов, рантайм фаз и реестр участников (`SCSiegeMember`); HQ/налоги/лимиты — нет | `systems/housing/dominion/*` (~10 тыс. стр. + тесты), `systems/social/dominion/*` | **XL**, фазами |
+| Castles/Dominion/Sieges | Персистентность доминионов, календарь (auction→declare→warmup→battle→peace), налоговый реестр, захват вышек/осадные лагеря, HQ, roster-лимиты, seals | Dominion-персистентность, календарь, тела пакетов, рантайм фаз, ростер участников по персонажу и `SCSiegeDeclared`; HQ/налоги/лимиты — нет | `systems/housing/dominion/*` (~10 тыс. стр. + тесты), `systems/social/dominion/*` | **XL**, фазами |
 | Player Nations & Diplomacy | Независимость гильдии → нация, приглашения/выход, переименование, монументы, вражда/дружба с таймерами | stub | `systems/social/nation/*` (3,2 тыс.) | **L** |
 | Achievements | Полный runtime: трекинг `char_records`, оценка `complete_num`/`complete_or`, каскад, награды с переполнением в почту, снапшот при входе | data-only; **провод `SCAchievements`/`Changed`/`Completed` подтверждён 3.5-логом** | `systems/social/achievement*.rs` (5,3 тыс.) + `rust/docs/achievement-hook-audit.txt` | **M–L** |
 | Rankings | Очки арены/рыбалки, периоды, выплаты, доски; затем UI-пакеты | нет; клиент **сам шлёт `CSHeroRankingList` 0x0F1 при входе** (пустое тело), ответ `SCHeroRankingList` не подтверждён | `systems/social/ranking_*.rs` (4,1 тыс.) | **L** (без UI — M) |
@@ -574,6 +574,7 @@ Hero-ranking требуют восстановления раскладки по
 | Осады: `SCSiegeState` на смене фазы и при входе | `feat(sieges): broadcast the siege phase on calendar edges` |
 | Осады: реестр участников и `DoodadFuncDeclareSiege` | `feat(sieges): add the siege participant roster` |
 | Аукцион: live-уведомление продавцу о ставке/продаже | `feat(auction): notify the seller of a bid or sale` |
+| Осады: ростер по персонажу + `SCSiegeDeclared` | `feat(sieges): roster per character and send the declaration` |
 | GM-почта с вложениями `/mail` | `feat(commands): add admin mail with attachments` |
 | WebAPI `GET /online` | `feat(webapi): expose the online list at /online` |
 | Кости лута: побеждает наибольший бросок | `fix(loot): award the loot dice to the highest roll` |
