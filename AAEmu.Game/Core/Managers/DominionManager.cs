@@ -5,6 +5,7 @@ using AAEmu.Game.Core.Packets.G2C;
 using AAEmu.Game.Models.Game;
 using AAEmu.Game.Models.Game.Char;
 using AAEmu.Game.Models.Game.Housing;
+using AAEmu.Game.Models.Game.World.Zones;
 using AAEmu.Game.Utils.DB;
 
 using MySql.Data.MySqlClient;
@@ -68,6 +69,9 @@ public class DominionManager : Singleton<DominionManager>
     private readonly object _sync = new();
     private readonly Dictionary<uint, DominionRecord> _records = [];
     private readonly Dictionary<uint, GuardTowerSetting> _guardSettings = [];
+    private readonly Dictionary<uint, SiegePhase> _lastSiegePhases = [];
+    private readonly object _siegeLock = new();
+    private bool _siegeTickSubscribed;
     private bool _loaded;
 
     /// <summary>Claims a territory for the caster's expedition. Returns false when it is already owned.</summary>
@@ -128,6 +132,12 @@ public class DominionManager : Singleton<DominionManager>
 
         foreach (var record in snapshot)
             character.SendPacket(new SCDominionDataPacket(BuildData(record), false, true));
+
+        foreach (var schedule in ZoneManager.Instance.GetSiegeZones())
+        {
+            var (phase, until) = SiegePhaseRules.GetPhase(schedule, DateTime.UtcNow);
+            character.SendPacket(BuildSiegeState(schedule, phase, until));
+        }
     }
 
     /// <summary>Changes the territory tax rate. Only the owning expedition may do this.</summary>
@@ -252,6 +262,72 @@ public class DominionManager : Singleton<DominionManager>
     private static DateTime FromUnix(long seconds) =>
         seconds <= 0 ? DateTime.MinValue : DateTimeOffset.FromUnixTimeSeconds(seconds).UtcDateTime;
 
+    private DominionTerritoryData BuildTerritory(uint zoneGroupId)
+    {
+        var settingId = _records.TryGetValue(zoneGroupId, out var record) ? record.GuardTowerSettingId : 6u;
+        var setting = _guardSettings.GetValueOrDefault(settingId)
+                      ?? _guardSettings.GetValueOrDefault(6u)
+                      ?? new GuardTowerSetting(6, 4771, 35, 1, 1, 50, 250, 110, 100, 250);
+
+        return new DominionTerritoryData
+        {
+            Id = setting.Id,
+            Id2 = setting.InitialBuffId,
+            MaxDominionBuildings = setting.MaxDominionBuildings,
+            MaxGates = setting.MaxGates,
+            MaxKeeps = setting.MaxKeeps,
+            MaxWalls = setting.MaxWalls,
+            RadiusDeclare = setting.RadiusDeclare,
+            RadiusDominion = setting.RadiusDominion,
+            RadiusOffenseHq = setting.RadiusOffenseHq,
+            RadiusSiege = setting.RadiusSiege
+        };
+    }
+
+    private SCSiegeStatePacket BuildSiegeState(SiegeSchedule schedule, SiegePhase phase, DateTime until)
+    {
+        var timers = new DominionSiegeTimers
+        {
+            Durations = [0, 0, 0, 0, 0],
+            Started = DateTime.UtcNow,
+            Fixed = until == DateTime.MaxValue ? DateTime.MinValue : until,
+            Bdm = 0,
+            SiegePeriod = (byte)phase,
+            UnkData = new DominionUnkData { UnkIds = [] },
+            Unk2Data = new DominionUnkData { UnkIds = [] }
+        };
+
+        return new SCSiegeStatePacket(
+            (ushort)schedule.ZoneGroupId,
+            BuildTerritory(schedule.ZoneGroupId),
+            timers,
+            (uint)phase,
+            until == DateTime.MaxValue ? null : until);
+    }
+
+    /// <summary>Broadcasts the siege phase on a calendar edge (server-side state only for now).</summary>
+    private void SiegeTick(TimeSpan delta)
+    {
+        foreach (var schedule in ZoneManager.Instance.GetSiegeZones())
+        {
+            var (phase, until) = SiegePhaseRules.GetPhase(schedule, DateTime.UtcNow);
+            bool changed;
+            lock (_siegeLock)
+            {
+                changed = !_lastSiegePhases.TryGetValue(schedule.ZoneGroupId, out var previous) ||
+                          previous != phase;
+                _lastSiegePhases[schedule.ZoneGroupId] = phase;
+            }
+
+            if (!changed)
+                continue;
+
+            WorldManager.Instance.BroadcastPacketToServer(BuildSiegeState(schedule, phase, until));
+            Logger.Info("Siege: zone group {0} entered phase {1} (until {2})",
+                schedule.ZoneGroupId, phase, until);
+        }
+    }
+
     private void EnsureLoadedLocked()
     {
         if (_loaded)
@@ -302,6 +378,12 @@ public class DominionManager : Singleton<DominionManager>
         {
             // A database without the update keeps territories in memory for this run.
             Logger.Error(exception, "Dominion: failed to load territories");
+        }
+
+        if (!_siegeTickSubscribed)
+        {
+            _siegeTickSubscribed = true;
+            TickManager.Instance.OnTick.Subscribe(SiegeTick, TimeSpan.FromSeconds(30), true);
         }
     }
 
