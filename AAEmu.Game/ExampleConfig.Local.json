@@ -21,6 +21,11 @@
         "ClientNpcSpawnEnabled": true,
         "ClientNpcSpawnZoneKeys": [ 129, 179 ]
     },
+    "Dominion": {
+        "DefenseHqTemplateId": 3410,
+        "DefenseHqOffset": [ 0, 0, 0 ],
+        "HeadquartersBindRadius": 5
+    },
     "ScheduledEvents": {
         "Enabled": false,
         "Events": [

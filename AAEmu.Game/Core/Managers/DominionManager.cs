@@ -1,7 +1,9 @@
 using AAEmu.Commons.Utils;
 using AAEmu.Commons.Utils.DB;
+using AAEmu.Game.Core.Managers.UnitManagers;
 using AAEmu.Game.Core.Managers.World;
 using AAEmu.Game.Core.Packets.G2C;
+using AAEmu.Game.Models;
 using AAEmu.Game.Models.Game;
 using AAEmu.Game.Models.Game.Char;
 using AAEmu.Game.Models.Game.DoodadObj;
@@ -459,7 +461,7 @@ public class DominionManager : Singleton<DominionManager>
         return record;
     }
 
-    private static bool IsSameHeadquarters(Doodad doodad, HeadquartersRecord record)
+    private bool IsSameHeadquarters(Doodad doodad, HeadquartersRecord record)
     {
         if (doodad.TemplateId != record.TemplateId || doodad.Transform == null)
             return false;
@@ -468,7 +470,129 @@ public class DominionManager : Singleton<DominionManager>
         var dx = (double)position.X - record.X;
         var dy = (double)position.Y - record.Y;
         var dz = (double)position.Z - record.Z;
-        return dx * dx + dy * dy + dz * dz <= 25.0;
+        var radius = Math.Max(0f, AppConfiguration.Instance.Dominion?.HeadquartersBindRadius ?? 5f);
+        return dx * dx + dy * dy + dz * dz <= (double)radius * radius;
+    }
+
+    /// <summary>
+    /// The current headquarters of one side: the bound offense camp or the defense lodestone.
+    /// </summary>
+    public SiegeHeadquarters? GetSiegeHeadquarters(uint zoneGroupId, bool defense)
+    {
+        if (defense)
+        {
+            DominionRecord territory;
+            lock (_sync)
+            {
+                EnsureLoadedLocked();
+                _records.TryGetValue(zoneGroupId, out territory);
+            }
+
+            if (territory == null || territory.OwnerExpeditionId == 0)
+                return null;
+
+            return new SiegeHeadquarters(territory.TowerObjId,
+                territory.HouseX, territory.HouseY, territory.HouseZ);
+        }
+
+        var hq = GetHeadquarters(zoneGroupId, false);
+        return hq == null ? null : new SiegeHeadquarters(hq.ObjId, hq.X, hq.Y, hq.Z);
+    }
+
+    /// <summary>True when the character is enlisted on the requested side of this siege.</summary>
+    public bool IsSiegeParticipantOnSide(Character character, uint zoneGroupId, bool defense)
+    {
+        if (character?.Expedition == null)
+            return false;
+
+        var expeditionId = (uint)character.Expedition.Id;
+        lock (_siegeLock)
+        {
+            return _siegeParticipants.Any(p =>
+                p.ZoneGroupId == zoneGroupId && p.CharacterId == character.Id &&
+                p.Defense == defense && p.ExpeditionId == expeditionId);
+        }
+    }
+
+    /// <summary>
+    /// Spawns the defense headquarters at the configured lodestone offset when a declared
+    /// siege reaches the warmup. A zero offset keeps the reference default: no spawn.
+    /// </summary>
+    private void EnsureDefenseHeadquarters(DominionRecord territory)
+    {
+        if (territory == null || territory.OwnerExpeditionId == 0)
+            return;
+
+        var config = AppConfiguration.Instance.Dominion;
+        var offset = config?.DefenseHqOffset;
+        if (offset == null || offset.Length < 3 ||
+            (offset[0] == 0f && offset[1] == 0f && offset[2] == 0f))
+            return;
+
+        if (GetHeadquarters(territory.ZoneGroupId, true) != null)
+            return;
+
+        var house = HousingManager.Instance.GetHouseById(territory.TowerHouseId);
+        if (house?.ParentWorld == null)
+            return;
+
+        var templateId = config.DefenseHqTemplateId != 0 ? config.DefenseHqTemplateId : 3410;
+        var doodad = DoodadManager.Instance.Create(house.ParentWorld, 0, templateId);
+        if (doodad == null)
+        {
+            Logger.Warn("Siege: defense HQ template {0} is missing", templateId);
+            return;
+        }
+
+        var x = territory.HouseX + offset[0];
+        var y = territory.HouseY + offset[1];
+        var z = territory.HouseZ + offset[2];
+        doodad.Transform.Local.SetPosition(x, y, z);
+        doodad.Transform.ZoneId = WorldManager.Instance.GetZoneId(house.ParentWorld.Template, x, y);
+        doodad.InitDoodad();
+        doodad.Spawn();
+
+        var record = new HeadquartersRecord
+        {
+            ZoneGroupId = territory.ZoneGroupId,
+            Defense = true,
+            TemplateId = templateId,
+            ObjId = doodad.ObjId,
+            WorldId = house.Transform.WorldId,
+            X = x,
+            Y = y,
+            Z = z,
+            BoundAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds()
+        };
+
+        lock (_sync)
+        {
+            _headquarters[(territory.ZoneGroupId, true)] = record;
+            SaveHeadquartersLocked(record);
+        }
+
+        Logger.Info("Siege: defense headquarters spawned for zone group {0} at {1},{2},{3}",
+            territory.ZoneGroupId, x, y, z);
+    }
+
+    /// <summary>Removes a spawned defense headquarters once its cycle is over.</summary>
+    private void ClearDefenseHeadquarters(uint zoneGroupId)
+    {
+        HeadquartersRecord record;
+        lock (_sync)
+        {
+            EnsureLoadedLocked();
+            if (!_headquarters.TryGetValue((zoneGroupId, true), out record))
+                return;
+
+            _headquarters.Remove((zoneGroupId, true));
+            DeleteHeadquartersLocked(record);
+        }
+
+        var doodads = WorldManager.Instance.GetAllDoodadsFromWorld(record.WorldId);
+        var live = doodads.FirstOrDefault(doodad => doodad.ObjId == record.ObjId)
+                   ?? doodads.FirstOrDefault(doodad => IsSameHeadquarters(doodad, record));
+        live?.Delete();
     }
 
     /// <summary>Changes the territory tax rate. Only the owning expedition may do this.</summary>
@@ -786,6 +910,11 @@ public class DominionManager : Singleton<DominionManager>
             if (phase == SiegePhase.Siege)
                 TrySendReinforcements(schedule, territory?.OwnerExpeditionId ?? 0, now);
 
+            if (phase == SiegePhase.Warmup)
+                EnsureDefenseHeadquarters(territory);
+            else if (phase is SiegePhase.Peace or SiegePhase.Auction)
+                ClearDefenseHeadquarters(schedule.ZoneGroupId);
+
             if (phase is SiegePhase.Warmup or SiegePhase.Siege)
                 ReconcileSiegeSeals(schedule);
             else
@@ -1087,6 +1216,25 @@ public class DominionManager : Singleton<DominionManager>
         catch (Exception exception)
         {
             Logger.Error(exception, "Dominion: failed to save headquarters for zone {0}",
+                record.ZoneGroupId);
+        }
+    }
+
+    private void DeleteHeadquartersLocked(HeadquartersRecord record)
+    {
+        try
+        {
+            using var connection = MySQL.CreateConnection();
+            using var command = connection.CreateCommand();
+            command.CommandText =
+                "DELETE FROM dominion_headquarters WHERE `zone_group_id` = @zone AND `side` = @side";
+            command.Parameters.AddWithValue("@zone", record.ZoneGroupId);
+            command.Parameters.AddWithValue("@side", record.Defense ? 1 : 0);
+            command.ExecuteNonQuery();
+        }
+        catch (Exception exception)
+        {
+            Logger.Error(exception, "Dominion: failed to delete headquarters for zone {0}",
                 record.ZoneGroupId);
         }
     }

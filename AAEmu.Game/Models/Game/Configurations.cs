@@ -9,9 +9,24 @@ public class Configurations : PacketMarshaler
     public string Value { get; set; }
 }
 
-public class WorldConfig
+/// <summary>Siege headquarters settings.</summary>
+public class DominionConfig
 {
-    public enum WindModelType
+    /// <summary>Authored defense headquarters doodad (<c>Defense Respawn</c>).</summary>
+    public uint DefenseHqTemplateId { get; set; } = 3410;
+
+    /// <summary>
+    /// Offset of the spawned defense headquarters from the lodestone. A zero vector disables
+    /// the automatic spawn (the reference server default).
+    /// </summary>
+    public float[] DefenseHqOffset { get; set; } = [0, 0, 0];
+
+    /// <summary>Radius used to rebind a persisted headquarters after a restart.</summary>
+    public float HeadquartersBindRadius { get; set; } = 5f;
+}
+
+public class WorldConfig
+{    public enum WindModelType
     {
         /// <summary>Retail-like: wind only along N↔S axis. 15 angle bonus for wind in the direction of the ship.</summary>
         Official,
