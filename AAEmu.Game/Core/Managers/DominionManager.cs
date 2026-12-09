@@ -54,6 +54,8 @@ public class DominionManager : Singleton<DominionManager>
         public float HouseZ;
     }
 
+    private sealed record SiegeParticipantRecord(uint ZoneGroupId, uint ExpeditionId, bool Defense, long JoinedAt);
+
     private sealed record GuardTowerSetting(
         uint Id,
         uint InitialBuffId,
@@ -70,6 +72,7 @@ public class DominionManager : Singleton<DominionManager>
     private readonly Dictionary<uint, DominionRecord> _records = [];
     private readonly Dictionary<uint, GuardTowerSetting> _guardSettings = [];
     private readonly Dictionary<uint, SiegePhase> _lastSiegePhases = [];
+    private readonly List<SiegeParticipantRecord> _siegeParticipants = [];
     private readonly object _siegeLock = new();
     private bool _siegeTickSubscribed;
     private bool _loaded;
@@ -137,6 +140,68 @@ public class DominionManager : Singleton<DominionManager>
         {
             var (phase, until) = SiegePhaseRules.GetPhase(schedule, DateTime.UtcNow);
             character.SendPacket(BuildSiegeState(schedule, phase, until));
+        }
+
+        List<SiegeParticipantRecord> participants;
+        lock (_siegeLock)
+            participants = _siegeParticipants.ToList();
+        foreach (var participant in participants)
+            character.SendPacket(new SCSiegeMemberPacket((ushort)participant.ZoneGroupId,
+                participant.ExpeditionId, 1, true));
+    }
+
+    /// <summary>
+    /// Adds the character's expedition to a siege roster. The owner expedition is the defense;
+    /// every other expedition joins as offense. The declaration window is the calendar's
+    /// Declare phase.
+    /// </summary>
+    public bool JoinSiege(Character character, uint zoneGroupId, bool defense)
+    {
+        if (character?.Expedition == null)
+            return false;
+
+        var schedule = ZoneManager.Instance.GetSiegeZone(zoneGroupId);
+        if (schedule == null)
+            return false;
+
+        var (phase, _) = SiegePhaseRules.GetPhase(schedule, DateTime.UtcNow);
+        if (phase != SiegePhase.Declare)
+            return false;
+
+        var expeditionId = (uint)character.Expedition.Id;
+
+        SiegeParticipantRecord record;
+        lock (_sync)
+        {
+            EnsureLoadedLocked();
+            if (_siegeParticipants.Any(p => p.ZoneGroupId == zoneGroupId && p.ExpeditionId == expeditionId))
+                return false;
+
+            // The territory owner defends; every other expedition attacks.
+            var isDefense = _records.TryGetValue(zoneGroupId, out var territory) &&
+                            territory.OwnerExpeditionId == expeditionId;
+
+            record = new SiegeParticipantRecord(zoneGroupId, expeditionId, isDefense,
+                DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+            _siegeParticipants.Add(record);
+            SaveSiegeParticipantLocked(record);
+        }
+
+        WorldManager.Instance.BroadcastPacketToServer(
+            new SCSiegeMemberPacket((ushort)zoneGroupId, expeditionId, 1, true));
+        Logger.Info("Siege: expedition {0} joined zone group {1} ({2})",
+            expeditionId, zoneGroupId, record.Defense ? "defense" : "offense");
+        return true;
+    }
+
+    public IReadOnlyList<(uint ZoneGroupId, uint ExpeditionId, bool Defense)> GetSiegeParticipants(uint zoneGroupId)
+    {
+        lock (_siegeLock)
+        {
+            return _siegeParticipants
+                .Where(p => p.ZoneGroupId == zoneGroupId)
+                .Select(p => (p.ZoneGroupId, p.ExpeditionId, p.Defense))
+                .ToList();
         }
     }
 
@@ -380,10 +445,58 @@ public class DominionManager : Singleton<DominionManager>
             Logger.Error(exception, "Dominion: failed to load territories");
         }
 
+        LoadSiegeParticipantsLocked();
+
         if (!_siegeTickSubscribed)
         {
             _siegeTickSubscribed = true;
             TickManager.Instance.OnTick.Subscribe(SiegeTick, TimeSpan.FromSeconds(30), true);
+        }
+    }
+
+    private void LoadSiegeParticipantsLocked()
+    {
+        _siegeParticipants.Clear();
+        try
+        {
+            using var connection = MySQL.CreateConnection();
+            using var command = connection.CreateCommand();
+            command.CommandText = "SELECT * FROM dominion_siege_participants";
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                _siegeParticipants.Add(new SiegeParticipantRecord(
+                    reader.GetUInt32("zone_group_id"),
+                    reader.GetUInt32("expedition_id"),
+                    reader.GetInt32("side") != 0,
+                    reader.GetInt64("joined_at")));
+            }
+        }
+        catch (Exception exception)
+        {
+            Logger.Error(exception, "Dominion: failed to load siege participants");
+        }
+    }
+
+    private void SaveSiegeParticipantLocked(SiegeParticipantRecord record)
+    {
+        try
+        {
+            using var connection = MySQL.CreateConnection();
+            using var command = connection.CreateCommand();
+            command.CommandText =
+                "REPLACE INTO dominion_siege_participants (`zone_group_id`, `expedition_id`, `side`, `joined_at`) " +
+                "VALUES (@zone, @expedition, @side, @joined)";
+            command.Parameters.AddWithValue("@zone", record.ZoneGroupId);
+            command.Parameters.AddWithValue("@expedition", record.ExpeditionId);
+            command.Parameters.AddWithValue("@side", record.Defense ? 1 : 0);
+            command.Parameters.AddWithValue("@joined", record.JoinedAt);
+            command.ExecuteNonQuery();
+        }
+        catch (Exception exception)
+        {
+            Logger.Error(exception, "Dominion: failed to save siege participant {0}/{1}",
+                record.ZoneGroupId, record.ExpeditionId);
         }
     }
 

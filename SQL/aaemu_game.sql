@@ -570,6 +570,14 @@ CREATE TABLE IF NOT EXISTS `housing_health` (
   PRIMARY KEY (`housing_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='Persistent building health';
 
+CREATE TABLE IF NOT EXISTS `dominion_siege_participants` (
+  `zone_group_id` int unsigned NOT NULL,
+  `expedition_id` int unsigned NOT NULL,
+  `side`          tinyint unsigned NOT NULL DEFAULT 0,
+  `joined_at`     bigint NOT NULL DEFAULT 0,
+  PRIMARY KEY (`zone_group_id`, `expedition_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='Siege participants';
+
 
 CREATE TABLE IF NOT EXISTS `uccs` (
   `id` int NOT NULL AUTO_INCREMENT,
