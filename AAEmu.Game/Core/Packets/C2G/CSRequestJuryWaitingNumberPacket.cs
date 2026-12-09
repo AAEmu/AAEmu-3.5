@@ -1,5 +1,6 @@
 ﻿using AAEmu.Commons.Network;
 using AAEmu.Game.Core.Network.Game;
+using AAEmu.Game.Core.Packets.G2C;
 
 namespace AAEmu.Game.Core.Packets.C2G;
 
@@ -7,7 +8,6 @@ public class CSRequestJuryWaitingNumberPacket() : GamePacket(CSOffsets.CSRequest
 {
     public override void Read(PacketStream stream)
     {
-        // Empty struct
-        Logger.Warn("RequestJuryWaitingNumber");
+        Connection.ActiveChar?.SendPacket(new SCJuryWaitingNumberPacket(Connection.ActiveChar.JuryPoint));
     }
 }

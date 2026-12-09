@@ -613,8 +613,9 @@ Hero-ranking требуют восстановления раскладки по
 | Nations: национальный монумент (`siege_zones.monument_doodad_id`) и `/dominion monument` | `feat(nations): place the national monument doodad` |
 | Дуды: `/doodad ground <objId>` для старых парящих посадок | `fix(doodads): snap existing doodads to the ground on demand` |
 | Ранги: ответ `SCHeroRankingList` по топу доски и делению | `feat(ranking): answer the hero ranking request` |
+| Криминал/суд: ответ на `CSRequestJuryWaitingNumber` и `/jury` | `feat(crime): report the jury waiting number and expose jury points` |
 
-Следующие шаги: иммиграция/дипломатия, криминал/суд; остальные пункты каталога.
+Следующие шаги: полный суд присяжных, иммиграция/дипломатия; остальные пункты каталога.
 
 ---
 
