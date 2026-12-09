@@ -163,7 +163,7 @@ Hero-ranking требуют восстановления раскладки по
 
 | Пункт | Что берём | C# | Rust | Оценка |
 |---|---|---|---|---|
-| Castles/Dominion/Sieges | Персистентность доминионов, календарь (auction→declare→warmup→battle→peace), налоговый реестр, захват вышек/осадные лагеря, HQ, roster-лимиты, seals | Dominion-персистентность, серверный недельный календарь, `SCDominionData` сверен с PDEC 3503AAC (территория/жители); `SCSiege*` — только пустые правила | `systems/housing/dominion/*` (~10 тыс. стр. + тесты), `systems/social/dominion/*` | **XL**, фазами |
+| Castles/Dominion/Sieges | Персистентность доминионов, календарь (auction→declare→warmup→battle→peace), налоговый реестр, захват вышек/осадные лагеря, HQ, roster-лимиты, seals | Dominion-персистентность, недельный календарь, `SCDominionData` сверен; тела `SCSiegeState/Declared/SubHq/Reinforce/Member/Alert` сняты с IDA-ридеров и классы добавлены, рантайма осад нет | `systems/housing/dominion/*` (~10 тыс. стр. + тесты), `systems/social/dominion/*` | **XL**, фазами |
 | Player Nations & Diplomacy | Независимость гильдии → нация, приглашения/выход, переименование, монументы, вражда/дружба с таймерами | stub | `systems/social/nation/*` (3,2 тыс.) | **L** |
 | Achievements | Полный runtime: трекинг `char_records`, оценка `complete_num`/`complete_or`, каскад, награды с переполнением в почту, снапшот при входе | data-only; **провод `SCAchievements`/`Changed`/`Completed` подтверждён 3.5-логом** | `systems/social/achievement*.rs` (5,3 тыс.) + `rust/docs/achievement-hook-audit.txt` | **M–L** |
 | Rankings | Очки арены/рыбалки, периоды, выплаты, доски; затем UI-пакеты | нет; клиент **сам шлёт `CSHeroRankingList` 0x0F1 при входе** (пустое тело), ответ `SCHeroRankingList` не подтверждён | `systems/social/ranking_*.rs` (4,1 тыс.) | **L** (без UI — M) |
@@ -565,6 +565,7 @@ Hero-ranking требуют восстановления раскладки по
 | NPC: отправка авторского набора interaction-скиллов | `feat(npcs): send the authored interaction skill set` |
 | Пакет `SCNpcInteractionSkillList` 0x10F: u32 id + `mkeys` | `fix(packets): match the 3.5 SCNpcInteractionSkillList layout` |
 | `SCDominionData` 0x1F8: территория/жители по PDEC 3503AAC | `fix(dominion): match the 3.5 SCDominionData layout` |
+| Пакеты осад/доминиона по IDA-ридерам + `Id2` территории | `feat(sieges): add the 3.5 siege and dominion packets` |
 | GM-почта с вложениями `/mail` | `feat(commands): add admin mail with attachments` |
 | WebAPI `GET /online` | `feat(webapi): expose the online list at /online` |
 | Кости лута: побеждает наибольший бросок | `fix(loot): award the loot dice to the highest roll` |
