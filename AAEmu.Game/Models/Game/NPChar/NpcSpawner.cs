@@ -6,6 +6,7 @@ using AAEmu.Game.Core.Managers;
 using AAEmu.Game.Core.Managers.UnitManagers;
 using AAEmu.Game.Core.Managers.World;
 using AAEmu.Game.GameData;
+using AAEmu.Game.Models.Game.AI;
 using AAEmu.Game.Models.Game.Char;
 using AAEmu.Game.Models.Game.Items.Containers;
 using AAEmu.Game.Models.Game.Skills.Effects;
@@ -875,13 +876,58 @@ public class NpcSpawner : Spawner<Npc>
         }
     }
 
+    /// <summary>
+    /// Respawns one missing member of a still-living group when <c>npc_groups.enable_respawn</c>
+    /// is set. Without it the whole pack waits for the normal slot respawn.
+    /// </summary>
+    private bool TryRespawnGroupMember(Npc dead)
+    {
+        if (!ZonePopulationManaged || !IsGroupSpawner || dead == null || dead.GroupSpawnToken <= 0)
+            return false;
+
+        var groupLine = SpawnableNpcs.FirstOrDefault(line =>
+            string.Equals(line.MemberType, "NpcGroup", StringComparison.OrdinalIgnoreCase));
+        if (groupLine == null)
+            return false;
+
+        var group = NpcGroupGameData.Instance.GetNpcGroup((int)groupLine.MemberId);
+        if (group is not { EnableRespawn: true })
+            return false;
+
+        if (!SpawnedNpcs.TryGetValue(SpawnerId, out var list))
+            return false;
+
+        bool hasLivingMember;
+        lock (list)
+        {
+            hasLivingMember = list.Any(n => n.GroupSpawnToken == dead.GroupSpawnToken && !n.IsDead);
+        }
+
+        if (!NpcGroupRespawnRules.ShouldRespawnMember(group.EnableRespawn, IsGroupSpawner, hasLivingMember))
+            return false;
+
+        var replacement = groupLine.SpawnGroupMember(this, dead.TemplateId, dead.OwnerId,
+            dead.GroupSpawnToken, dead.Transform.CloneAsSpawnPosition());
+        if (replacement == null)
+            return false;
+
+        lock (_spawnLock)
+            AddNpcToSpawned(replacement.Spawner?.SpawnerId ?? SpawnerId, replacement);
+
+        Logger.Debug("Respawned missing member {0} of group {1} for spawner {2} (token {3})",
+            dead.TemplateId, group.Id, SpawnerId, dead.GroupSpawnToken);
+        return true;
+    }
+
     private void TryZoneRespawnAfterCorpseRemoved(Npc npc)
     {
+        if (TryRespawnGroupMember(npc))
+            return;
+
         if (ZoneNpcSpawnRules.RespawnFromDeathEnabled || !ZonePopulationManaged)
             return;
         if (RespawnTime <= 0 || AreOtherNpcsInSpawnZone().Item2 + _scheduledCount >= Template.MaxPopulation)
-            return;
-        var world = npc.ParentWorld;
+            return;        var world = npc.ParentWorld;
         if (world?.ZoneNpcSpawn?.OwnsPlacement(SpawnerId) != true)
             return;
 

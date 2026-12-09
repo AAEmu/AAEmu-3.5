@@ -88,6 +88,11 @@ public class NpcSpawnerNpc : Spawner<Npc>
         return npc == null ? [] : [npc];
     }
 
+    /// <summary>Spawns one member of an already-running group at a supplied anchor.</summary>
+    public Npc SpawnGroupMember(NpcSpawner spawner, uint npcId, uint ownerId, long groupSpawnToken,
+        WorldSpawnPosition basePosition) =>
+        SpawnOne(spawner, npcId, Vector3.Zero, ownerId, groupSpawnToken, basePosition);
+
     /// <summary>
     /// Spawns one NPC at the spawner position plus an optional formation offset (ArcheageZones
     /// group members carry their slot in <c>npc_group_members.formation_offset_*</c>).
