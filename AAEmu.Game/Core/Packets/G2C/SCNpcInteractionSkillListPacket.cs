@@ -45,9 +45,11 @@ public class SCNpcInteractionSkillListPacket : GamePacket
         stream.Write(_skillList.Length);
         foreach (var skillId in _skillList)
         {
-            stream.Write((ushort)skillId);
+            // 3.5 wire: each interaction skill id is a dword (PDEC 3503AAC rule).
+            stream.Write(skillId);
         }
         stream.Write(true); // interactable
+        stream.Write(_modifierKeys); // echoed from CSStartInteraction
 
         return stream;
     }
