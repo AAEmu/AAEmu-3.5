@@ -1,3 +1,4 @@
+-- AAEmu: replay-safe
 -- Persistent territory ownership for the Dominion UI. One row per zone group (territory);
 -- timestamps are Unix seconds UTC. The siege calendar/participants are a later phase.
 

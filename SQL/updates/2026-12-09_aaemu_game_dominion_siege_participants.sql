@@ -1,3 +1,4 @@
+-- AAEmu: replay-safe
 -- Siege participants. `side` 0 = offense, 1 = defense (the territory owner).
 -- Timestamps are Unix seconds UTC.
 

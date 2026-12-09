@@ -59,10 +59,10 @@ public partial class AppConfiguration
         public MySqlConnectionSettings MySQLProvider { get; set; }
 
         /// <summary>
-        /// Gets or sets whether to automatically apply database schema updates without an interactive prompt.
-        /// Intended for unattended environments such as Aspire or CI. Not recommended for production use, as it may apply
-        /// updates without proper review.
+        /// Gets or sets whether to apply database schema updates automatically without an interactive prompt.
+        /// Defaults to true so the bundled patches are applied on startup; set it to false to require an
+        /// explicit YES/SKIP answer. Unattended environments such as Aspire or CI should keep it enabled.
         /// </summary>
-        public bool AutoApplyUpdates { get; set; }
+        public bool AutoApplyUpdates { get; set; } = true;
     }
 }

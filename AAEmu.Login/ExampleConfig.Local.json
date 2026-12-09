@@ -1,5 +1,6 @@
 {
     "Connections": {
+        "AutoApplyUpdates": true,
         "MySQLProvider": {
             "Database": "aaemu_login",
             "Host": "127.0.0.1",

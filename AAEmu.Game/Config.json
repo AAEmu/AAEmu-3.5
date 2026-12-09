@@ -20,6 +20,7 @@
         "Port": "%login_port%"
     },
     "Connections": {
+        "AutoApplyUpdates": true,
         "MySQLProvider": {
             "Host": "%db_host%",
             "Port": "%db_port%",

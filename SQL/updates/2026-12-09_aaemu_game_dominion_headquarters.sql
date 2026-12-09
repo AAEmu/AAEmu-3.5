@@ -1,3 +1,4 @@
+-- AAEmu: replay-safe
 -- Bound siege headquarters. `side` 0 = offense (the declaration camp), 1 = defense.
 -- The doodad obj id is runtime-only; after a restart the row is rebound by its position.
 

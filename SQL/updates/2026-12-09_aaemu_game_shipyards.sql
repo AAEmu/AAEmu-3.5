@@ -1,3 +1,4 @@
+-- AAEmu: replay-safe
 -- Persistent player shipyards. One row per placed shipyard, including the live build step
 -- (current_step/num_action) and its decay/protection state. Timestamps are Unix seconds UTC.
 

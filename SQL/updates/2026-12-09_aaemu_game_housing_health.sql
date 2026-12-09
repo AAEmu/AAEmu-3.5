@@ -1,3 +1,4 @@
+-- AAEmu: replay-safe
 -- Persistent building health. One row per house; `updated` is Unix seconds UTC.
 
 CREATE TABLE IF NOT EXISTS `housing_health` (

@@ -1,3 +1,4 @@
+-- AAEmu: replay-safe
 -- Per-character achievement state: the values the achievement engine has reported for the
 -- content's `char_records` rows, and the progress/completion of each achievement.
 --

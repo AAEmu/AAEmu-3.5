@@ -1,3 +1,4 @@
+-- AAEmu: replay-safe
 -- Skill and shared-tag cooldowns were runtime-only for everything except the two territorial
 -- Memory Embers: a relog cleared them, so a character could recast a long cooldown at once.
 -- `cooldown_type` 0 is an individual skill id (`skills.id`), 1 is a shared cooldown tag

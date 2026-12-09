@@ -18,6 +18,7 @@
 		"Port": 1237
 	},
 	"Connections": {
+		"AutoApplyUpdates": true,
 		"MySQLProvider": {
 			"Database": "aaemu_login",
 			"Host": "%db_host%",

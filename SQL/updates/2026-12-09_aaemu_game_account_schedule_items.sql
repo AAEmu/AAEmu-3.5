@@ -1,3 +1,4 @@
+-- AAEmu: replay-safe
 -- Account-wide progress for the event timer bar (schedule_items).
 -- `cumulated` is online seconds accrued toward the next receipt, capped at `give_term * 60`;
 -- `gave` is the number of receipts already delivered; `updated` is Unix seconds UTC and doubles
