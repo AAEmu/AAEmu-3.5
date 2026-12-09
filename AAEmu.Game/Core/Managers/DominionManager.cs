@@ -596,26 +596,26 @@ public class DominionManager : Singleton<DominionManager>
     }
 
     /// <summary>Changes the territory tax rate. Only the owning expedition may do this.</summary>
-    public bool SetTaxRate(Character character, ushort zoneGroupId, int taxRate)
+    public DominionTaxChangeResult SetTaxRate(Character character, ushort zoneGroupId, int taxRate)
     {
         if (character?.Expedition == null)
-            return false;
+            return DominionTaxChangeResult.NotOwner;
 
         if (!DominionTaxRules.IsValidPropertyRate(taxRate))
-            return false;
+            return DominionTaxChangeResult.InvalidRate;
 
         DominionRecord record;
         lock (_sync)
         {
             EnsureLoadedLocked();
             if (!_records.TryGetValue(zoneGroupId, out record))
-                return false;
+                return DominionTaxChangeResult.NotOwner;
             if (record.OwnerExpeditionId != (uint)character.Expedition.Id)
-                return false;
+                return DominionTaxChangeResult.NotOwner;
 
             var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             if (!DominionTaxRules.CanChangePropertyRate(record.LastTaxRateChangedAt, now))
-                return false;
+                return DominionTaxChangeResult.ChangeLater;
 
             record.TaxRate = taxRate;
             record.LastTaxRateChangedAt = now;
@@ -623,7 +623,7 @@ public class DominionManager : Singleton<DominionManager>
         }
 
         Broadcast(record);
-        return true;
+        return DominionTaxChangeResult.Success;
     }
 
     /// <summary>Changes the tax rate without the ownership check (GM surface).</summary>

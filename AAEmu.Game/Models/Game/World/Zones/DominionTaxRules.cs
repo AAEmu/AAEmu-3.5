@@ -17,3 +17,12 @@ public static class DominionTaxRules
     public static bool CanChangePropertyRate(long lastChangedAt, long now) =>
         lastChangedAt <= 0 || now - lastChangedAt >= PropertyTaxRateChangeCooldownSeconds;
 }
+
+/// <summary>Outcome of a property-tax rate change request.</summary>
+public enum DominionTaxChangeResult
+{
+    Success,
+    NotOwner,
+    InvalidRate,
+    ChangeLater
+}
