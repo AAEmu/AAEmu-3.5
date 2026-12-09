@@ -203,7 +203,7 @@ Hero-ranking требуют восстановления раскладки по
 
 | Пункт | Что берём | Наш C# | Rust | Оценка |
 |---|---|---|---|---|
-| NPC groups | Формации, лидер, шаринг агро, возврат после боя, респавн недостающих, city guards assist | формации — заглушка; шаринг агро, `aggro_link_special_ignore_npc_attacker` и «дружелюбный не помогает» — сделаны | `ai/*` (54 тыс.), `npcs/*` | **M–L** |
+| NPC groups | Формации, лидер, шаринг агро, возврат после боя, респавн недостающих, city guards assist | формации — заглушка; шаринг агро, `aggro_link_*` и частичный респавн `enable_respawn` сделаны | `ai/*` (54 тыс.), `npcs/*` | **M–L** |
 | A* | Кумулятивная g-стоимость, приоритетная очередь open-set, cross-sector links | **баг** `PathNode.cs:265` + линейный open-set | `ai/*`, `world/*` | **M** |
 | Funnel smoothing | String-pull вместо только Douglas–Peucker | нет | `ai/*` | **M** |
 | Collision/water | Точечно: течения в hull physics, наклонная вода, density | partial | `physics/*`, `world/*` | **L** (низкий приоритет) |
@@ -569,6 +569,7 @@ Hero-ranking требуют восстановления раскладки по
 | Дудады: `once_one_man` ограничивает аттачмент одним местом | `feat(doodads): enforce once_one_man on attachments` |
 | NPC: дистанция взаимодействия 3 м + радиус модели | `feat(npcs): enforce the interaction reach` |
 | Дудады: `once_one_man` удерживает timed-взаимодействие | `feat(doodads): hold once_one_man during timed interactions` |
+| Спавн: частичный респавн членов группы (`enable_respawn`) | `feat(spawn): respawn missing group members with enable_respawn` |
 | GM-почта с вложениями `/mail` | `feat(commands): add admin mail with attachments` |
 | WebAPI `GET /online` | `feat(webapi): expose the online list at /online` |
 | Кости лута: побеждает наибольший бросок | `fix(loot): award the loot dice to the highest roll` |
