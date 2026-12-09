@@ -21,13 +21,14 @@ public class DoodadFuncAttachment : DoodadFuncTemplate
         {
             if (BondKindId > BondKind.BondInvalid)
             {
-                var spot = owner.Seat.LoadPassenger(character, owner.ObjId, Space); // ask for a free meta number for landing
+                var space = DoodadOccupancyRules.EffectiveSpace(owner.Template?.OnceOneMan == true, Space);
+                var spot = owner.Seat.LoadPassenger(character, owner.ObjId, space); // ask for a free meta number for landing
                 if (spot == -1)
                 {
                     return; // we leave if there is no place
                 }
 
-                character.Bonding = new BondDoodad(owner, AttachPointId, BondKindId, Space, spot);
+                character.Bonding = new BondDoodad(owner, AttachPointId, BondKindId, space, spot);
                 character.BroadcastPacket(new SCBondDoodadPacket(caster.ObjId, character.Bonding), true);
                 character.Transform.StickyParent = owner.Transform.StickyParent;
                 character.Transform.Parent = owner.Transform;
