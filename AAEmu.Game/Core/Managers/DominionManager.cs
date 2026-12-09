@@ -55,8 +55,9 @@ public class DominionManager : Singleton<DominionManager>
 
     private sealed record GuardTowerSetting(
         uint Id,
-        uint InitialBuffId,
+        uint MaxDominionBuildings,
         byte MaxGates,
+        byte MaxKeeps,
         byte MaxWalls,
         short RadiusDeclare,
         ushort RadiusDominion,
@@ -192,7 +193,7 @@ public class DominionManager : Singleton<DominionManager>
     {
         var setting = _guardSettings.GetValueOrDefault(record.GuardTowerSettingId)
                       ?? _guardSettings.GetValueOrDefault(6u)
-                      ?? new GuardTowerSetting(6, 4771, 1, 50, 250, 110, 100, 250);
+                      ?? new GuardTowerSetting(6, 35, 1, 1, 50, 250, 110, 100, 250);
 
         return new DominionData
         {
@@ -222,8 +223,9 @@ public class DominionManager : Singleton<DominionManager>
             TerritoryData = new DominionTerritoryData
             {
                 Id = setting.Id,
-                Id2 = setting.InitialBuffId,
+                MaxDominionBuildings = setting.MaxDominionBuildings,
                 MaxGates = setting.MaxGates,
+                MaxKeeps = setting.MaxKeeps,
                 MaxWalls = setting.MaxWalls,
                 RadiusDeclare = setting.RadiusDeclare,
                 RadiusDominion = setting.RadiusDominion,
@@ -313,8 +315,9 @@ public class DominionManager : Singleton<DominionManager>
             {
                 var setting = new GuardTowerSetting(
                     reader.GetUInt32("id"),
-                    reader.GetUInt32("initial_buff_id", 0),
+                    reader.GetUInt32("max_dominion_buildings", 35),
                     (byte)reader.GetInt32("max_gates", 1),
+                    (byte)reader.GetInt32("max_keeps", 1),
                     (byte)reader.GetInt32("max_walls", 50),
                     (short)reader.GetInt32("radius_declare", 250),
                     (ushort)reader.GetInt32("radius_dominion", 110),

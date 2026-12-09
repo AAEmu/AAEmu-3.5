@@ -57,7 +57,8 @@ public class DominionData : PacketMarshaler
         stream.Write(Helpers.ConvertLongX(NationalMonumentX));
         stream.Write(Helpers.ConvertLongY(NationalMonumentY));
         stream.Write(NationalMonumentZ);
-        stream.WriteBc(ObjId);
+        // PDEC 3503AAC reads a dword here (not a bc id).
+        stream.Write(ObjId);
         stream.Write(TerritoryData);
         stream.Write(SiegeTimers);
         stream.Write(NonPvPStart);
@@ -69,8 +70,9 @@ public class DominionData : PacketMarshaler
 public class DominionTerritoryData : PacketMarshaler
 {
     public uint Id { get; set; }
-    public uint Id2 { get; set; }
+    public uint MaxDominionBuildings { get; set; }
     public byte MaxGates { get; set; }
+    public byte MaxKeeps { get; set; }
     public byte MaxWalls { get; set; }
     public short RadiusDeclare { get; set; }
     public ushort RadiusDominion { get; set; }
@@ -80,8 +82,9 @@ public class DominionTerritoryData : PacketMarshaler
     public override PacketStream Write(PacketStream stream)
     {
         stream.Write(Id);
-        stream.Write(Id2);
+        stream.Write(MaxDominionBuildings);
         stream.Write(MaxGates);
+        stream.Write(MaxKeeps);
         stream.Write(MaxWalls);
         stream.Write(RadiusDeclare);
         stream.Write(RadiusDominion);
@@ -131,6 +134,8 @@ public class DominionUnkData : PacketMarshaler
 
     public byte Limit { get; set; }
     public uint[] UnkIds { get; set; }
+    /// <summary>Occupant positions (objId, world x/y/z) that follow the id list.</summary>
+    public List<(uint ObjId, float X, float Y, float Z)> Units { get; set; } = [];
 
     public override PacketStream Write(PacketStream stream)
     {
@@ -146,6 +151,14 @@ public class DominionUnkData : PacketMarshaler
         stream.Write((byte)UnkIds.Length);
         foreach (var unkId in UnkIds)
             stream.Write(unkId);
+        stream.Write((byte)Units.Count);
+        foreach (var (objId, x, y, z) in Units)
+        {
+            stream.WriteBc(objId);
+            stream.Write(Helpers.ConvertLongX(x));
+            stream.Write(Helpers.ConvertLongY(y));
+            stream.Write(z);
+        }
         return stream;
     }
 }
