@@ -272,6 +272,65 @@ public class DominionManager : Singleton<DominionManager>
         return setting == null ? SiegeRosterLimits.Native : SiegeRosterLimits.FromSetting(setting);
     }
 
+    /// <summary>
+    /// The <c>siege_items</c> gate: true when the authored row refuses this use right now.
+    /// Unlisted items are never refused; a zone without a siege schedule uses the
+    /// <c>outside_siege_zone</c> flag.
+    /// </summary>
+    public bool IsSiegeItemRefused(Character character, uint itemTemplateId)
+    {
+        var item = ZoneManager.Instance.GetSiegeItem(itemTemplateId);
+        if (item == null || character?.Transform == null)
+            return false;
+
+        var zone = ZoneManager.Instance.GetZoneByKey(character.Transform.ZoneId);
+        var schedule = zone == null ? null : ZoneManager.Instance.GetSiegeZone(zone.GroupId);
+        if (schedule == null)
+            return !item.OutsideSiegeZone;
+
+        DominionRecord territory = null;
+        short radiusSiege = 250;
+        lock (_sync)
+        {
+            EnsureLoadedLocked();
+            if (_records.TryGetValue(zone.GroupId, out territory))
+            {
+                var setting = _guardSettings.GetValueOrDefault(territory.GuardTowerSettingId)
+                              ?? _guardSettings.GetValueOrDefault(6u);
+                if (setting != null)
+                    radiusSiege = setting.RadiusSiege;
+            }
+        }
+
+        if (territory == null)
+        {
+            // The calendar describes the zone but no expedition owns it: no dominion.
+            return !SiegeItemRules.Allows(item,
+                new SiegeItemSituation(false, 0, false, false, false));
+        }
+
+        var (phase, _) = SiegePhaseRules.GetPhase(schedule, DateTime.UtcNow);
+        var situation = new SiegeItemSituation(
+            false,
+            SiegePhaseRules.ToWirePeriod(phase, true),
+            false,
+            false,
+            false);
+
+        if (phase is SiegePhase.Warmup or SiegePhase.Siege)
+        {
+            var position = character.Transform.World.Position;
+            var dx = (double)position.X - territory.HouseX;
+            var dy = (double)position.Y - territory.HouseY;
+            situation = situation with
+            {
+                InsideSiegeArea = dx * dx + dy * dy <= (double)radiusSiege * radiusSiege
+            };
+        }
+
+        return !SiegeItemRules.Allows(item, situation);
+    }
+
     /// <summary>Changes the territory tax rate. Only the owning expedition may do this.</summary>
     public bool SetTaxRate(Character character, ushort zoneGroupId, int taxRate)
     {
@@ -471,7 +530,7 @@ public class DominionManager : Singleton<DominionManager>
             Started = cycle == default ? DateTime.MinValue : cycle.AuctionStart,
             Fixed = DateTime.MinValue,
             Bdm = Math.Max(0, schedule.ReinforceDefenseDelayMins) * 60,
-            SiegePeriod = ToWirePeriod(phase, ownerExpeditionId != 0),
+            SiegePeriod = SiegePhaseRules.ToWirePeriod(phase, ownerExpeditionId != 0),
             UnkData = defender,
             Unk2Data = attacker
         };
@@ -488,7 +547,7 @@ public class DominionManager : Singleton<DominionManager>
                 Started = DateTime.MinValue,
                 Fixed = DateTime.MinValue,
                 Bdm = 0,
-                SiegePeriod = ToWirePeriod(SiegePhase.Peace, ownerExpeditionId != 0),
+                SiegePeriod = SiegePhaseRules.ToWirePeriod(SiegePhase.Peace, ownerExpeditionId != 0),
                 UnkData = new DominionUnkData { UnkIds = [] },
                 Unk2Data = new DominionUnkData { UnkIds = [] }
             };
@@ -497,16 +556,6 @@ public class DominionManager : Singleton<DominionManager>
         var (phase, _) = SiegePhaseRules.GetPhase(schedule, DateTime.UtcNow);
         return BuildSiegeTimers(schedule, phase, ownerExpeditionId);
     }
-
-    /// <summary>Wire period ids: 0 none, 1 auction, 2 declare, 3 warmup, 4 siege, 5 peace.</summary>
-    private static byte ToWirePeriod(SiegePhase phase, bool owned) => phase switch
-    {
-        SiegePhase.Auction => 1,
-        SiegePhase.Declare => 2,
-        SiegePhase.Warmup => 3,
-        SiegePhase.Siege => 4,
-        _ => owned ? (byte)5 : (byte)0
-    };
 
     /// <summary>
     /// True while the defender row schedules a wave that has not arrived yet. The declare and

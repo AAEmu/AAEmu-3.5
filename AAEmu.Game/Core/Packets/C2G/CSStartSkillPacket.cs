@@ -64,6 +64,15 @@ public class CSStartSkillPacket() : GamePacket(CSOffsets.CSStartSkillPacket, 5)
             return;
         }
 
+        // The client pre-checks the authored siege-item situations; this is the server gate.
+        if (skillCaster is SkillItem siegeItem &&
+            DominionManager.Instance.IsSiegeItemRefused(player, siegeItem.ItemTemplateId))
+        {
+            player.SendErrorMessage(ErrorMessageType.CannotUseSiegeItem);
+            Refuse(player, skillId, skillCaster, skillCastTarget, skillObject, SkillResult.NoPerm);
+            return;
+        }
+
         if (skillCaster is SkillCasterUnit && player.IsAutoAttack && skillId == player.AutoAttackTask?.Skill?.Template?.Id)
             return;
 

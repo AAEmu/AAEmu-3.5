@@ -163,7 +163,7 @@ Hero-ranking требуют восстановления раскладки по
 
 | Пункт | Что берём | C# | Rust | Оценка |
 |---|---|---|---|---|
-| Castles/Dominion/Sieges | Персистентность доминионов, календарь (auction→declare→warmup→battle→peace), налоговый реестр, захват вышек/осадные лагеря, HQ, roster-лимиты, seals | Dominion-персистентность, календарь, тела пакетов, рантайм фаз, ростер по персонажу, `SCSiegeDeclared`, таймеры/команды в `SCSiegeState`, лимиты из `siege_settings`, волна подкреплений (`SCSiegeReinforce`) и печати участников (`defense/offense_ticket_id`); HQ/налоги/лимиты на захват — нет | `systems/housing/dominion/*` (~10 тыс. стр. + тесты), `systems/social/dominion/*` | **XL**, фазами |
+| Castles/Dominion/Sieges | Персистентность доминионов, календарь (auction→declare→warmup→battle→peace), налоговый реестр, захват вышек/осадные лагеря, HQ, roster-лимиты, seals | Dominion-персистентность, календарь, тела пакетов, рантайм фаз, ростер по персонажу, `SCSiegeDeclared`, таймеры/команды в `SCSiegeState`, лимиты из `siege_settings`, волна подкреплений (`SCSiegeReinforce`), печати участников и гейт `siege_items`; HQ/налоги/лимиты на захват — нет | `systems/housing/dominion/*` (~10 тыс. стр. + тесты), `systems/social/dominion/*` | **XL**, фазами |
 | Player Nations & Diplomacy | Независимость гильдии → нация, приглашения/выход, переименование, монументы, вражда/дружба с таймерами | stub | `systems/social/nation/*` (3,2 тыс.) | **L** |
 | Achievements | Полный runtime: трекинг `char_records`, оценка `complete_num`/`complete_or`, каскад, награды с переполнением в почту, снапшот при входе | data-only; **провод `SCAchievements`/`Changed`/`Completed` подтверждён 3.5-логом** | `systems/social/achievement*.rs` (5,3 тыс.) + `rust/docs/achievement-hook-audit.txt` | **M–L** |
 | Rankings | Очки арены/рыбалки, периоды, выплаты, доски; затем UI-пакеты | нет; клиент **сам шлёт `CSHeroRankingList` 0x0F1 при входе** (пустое тело), ответ `SCHeroRankingList` не подтверждён | `systems/social/ranking_*.rs` (4,1 тыс.) | **L** (без UI — M) |
@@ -577,6 +577,7 @@ Hero-ranking требуют восстановления раскладки по
 | Осады: ростер по персонажу + `SCSiegeDeclared` | `feat(sieges): roster per character and send the declaration` |
 | Осады: снимок `SCSiegeState` (владелец, таймеры, команды), лимиты `siege_settings` и волна подкреплений | `feat(sieges): send the state snapshot and enforce roster caps` |
 | Осады: печати участников (Guardian/Marching Seal) | `feat(sieges): hand out and reclaim the participant seals` |
+| Осады: гейт использования предметов `siege_items` | `feat(sieges): gate item use by the authored siege situations` |
 | GM-почта с вложениями `/mail` | `feat(commands): add admin mail with attachments` |
 | WebAPI `GET /online` | `feat(webapi): expose the online list at /online` |
 | Кости лута: побеждает наибольший бросок | `fix(loot): award the loot dice to the highest roll` |

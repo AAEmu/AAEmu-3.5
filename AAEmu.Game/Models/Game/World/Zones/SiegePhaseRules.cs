@@ -142,6 +142,16 @@ public static class SiegePhaseRules
         return transitions;
     }
 
+    /// <summary>Wire period ids: 0 none, 1 auction, 2 declare, 3 warmup, 4 siege, 5 peace.</summary>
+    public static byte ToWirePeriod(SiegePhase phase, bool owned) => phase switch
+    {
+        SiegePhase.Auction => 1,
+        SiegePhase.Declare => 2,
+        SiegePhase.Warmup => 3,
+        SiegePhase.Siege => 4,
+        _ => owned ? (byte)5 : (byte)0
+    };
+
     private static SiegeCycle BuildCycle(SiegeSchedule schedule, DateTime weekStart)
     {
         var auction = At(weekStart, schedule.StartAuctionWeekday, schedule.StartAuctionHour, schedule.StartAuctionMin);

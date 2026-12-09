@@ -24,6 +24,7 @@ public class ZoneManager(IWorldManager worldManager) : Singleton<ZoneManager>, I
     private Dictionary<ushort, ZoneConflict> _conflicts;
     private Dictionary<uint, SiegeSchedule> _siegeZones;
     private Dictionary<uint, SiegeSetting> _siegeSettings;
+    private Dictionary<uint, SiegeItem> _siegeItems;
     private Dictionary<uint, ZoneGroupBannedTag> _groupBannedTags;
     private Dictionary<uint, ZoneClimateElem> _climateElem;
 
@@ -40,6 +41,9 @@ public class ZoneManager(IWorldManager worldManager) : Singleton<ZoneManager>, I
     /// </summary>
     public SiegeSetting GetSiegeSetting(uint totalCastles) =>
         _siegeSettings.GetValueOrDefault(totalCastles);
+
+    /// <summary>The authored usage row of a siege item, or null when it is unrestricted.</summary>
+    public SiegeItem GetSiegeItem(uint itemId) => _siegeItems.GetValueOrDefault(itemId);
 
     public Zone GetZoneById(uint zoneId)
     {
@@ -94,6 +98,7 @@ public class ZoneManager(IWorldManager worldManager) : Singleton<ZoneManager>, I
         _conflicts = [];
         _siegeZones = [];
         _siegeSettings = [];
+        _siegeItems = [];
         _groupBannedTags = [];
         _climateElem = [];
         Logger.Info("Loading ZoneManager...");
@@ -297,6 +302,38 @@ public class ZoneManager(IWorldManager worldManager) : Singleton<ZoneManager>, I
             }
 
             Logger.Info("Loaded {0} siege settings", _siegeSettings.Count);
+
+            using (var command = connection.CreateCommand())
+            {
+                command.CommandText = "SELECT * FROM siege_items";
+                command.Prepare();
+                using (var reader = new SQLiteWrapperReader(command.ExecuteReader()))
+                {
+                    while (reader.Read())
+                    {
+                        var item = new SiegeItem
+                        {
+                            ItemId = reader.GetUInt32("id"),
+                            DuringDeclare = reader.GetBoolean("during_declare"),
+                            DuringNoDominion = reader.GetBoolean("during_no_dominion"),
+                            DuringPeace = reader.GetBoolean("during_peace"),
+                            OutsideSiegeZone = reader.GetBoolean("outside_siege_zone"),
+                            OutsideSiegeAreaDuringWarmup = reader.GetBoolean("outside_siege_area_during_warmup"),
+                            OutsideSiegeAreaDuringSiege = reader.GetBoolean("outside_siege_area_during_siege"),
+                            SiegeCircleDuringWarmup = reader.GetBoolean("siege_circle_during_warmup"),
+                            SiegeCircleDuringSiege = reader.GetBoolean("siege_circle_during_siege"),
+                            OffenseHqDuringWarmup = reader.GetBoolean("offense_hq_during_warmup"),
+                            OffenseHqDuringSiege = reader.GetBoolean("offense_hq_during_siege"),
+                            DefenseHqDuringWarmup = reader.GetBoolean("defense_hq_during_warmup"),
+                            DefenseHqDuringSiege = reader.GetBoolean("defense_hq_during_siege"),
+                            Usage = reader.GetString("usage", string.Empty)
+                        };
+                        _siegeItems[item.ItemId] = item;
+                    }
+                }
+            }
+
+            Logger.Info("Loaded {0} siege items", _siegeItems.Count);
 
             using (var command = connection.CreateCommand())
             {
