@@ -5,6 +5,8 @@ using AAEmu.Game.Core.Packets.G2C;
 using AAEmu.Game.Models.Game;
 using AAEmu.Game.Models.Game.Char;
 using AAEmu.Game.Models.Game.Housing;
+using AAEmu.Game.Models.Game.Items;
+using AAEmu.Game.Models.Game.Items.Actions;
 using AAEmu.Game.Models.Game.World.Zones;
 using AAEmu.Game.Utils.DB;
 
@@ -73,6 +75,7 @@ public class DominionManager : Singleton<DominionManager>
     private readonly Dictionary<uint, GuardTowerSetting> _guardSettings = [];
     private readonly Dictionary<uint, SiegePhase> _lastSiegePhases = [];
     private readonly Dictionary<uint, long> _reinforcedSiegeCycle = [];
+    private readonly Dictionary<(uint ZoneGroupId, uint CharacterId), bool> _siegeSeals = [];
     private readonly List<SiegeParticipantRecord> _siegeParticipants = [];
     private readonly object _siegeLock = new();
     private bool _siegeTickSubscribed;
@@ -563,6 +566,107 @@ public class DominionManager : Singleton<DominionManager>
 
             if (phase == SiegePhase.Siege)
                 TrySendReinforcements(schedule, ownerExpeditionId, now);
+
+            if (phase is SiegePhase.Warmup or SiegePhase.Siege)
+                ReconcileSiegeSeals(schedule);
+            else
+                ReleaseSiegeSeals(schedule.ZoneGroupId);
+        }
+    }
+
+    /// <summary>
+    /// Hands the authored Guardian/Marching seal to every online roster member that still
+    /// belongs to its side's expedition. The grant is idempotent: a member who already holds
+    /// the item (bought from a merchant or granted before a restart) is left alone.
+    /// </summary>
+    private void ReconcileSiegeSeals(SiegeSchedule schedule)
+    {
+        List<SiegeParticipantRecord> participants;
+        HashSet<uint> tracked;
+        lock (_siegeLock)
+        {
+            participants = _siegeParticipants
+                .Where(p => p.ZoneGroupId == schedule.ZoneGroupId)
+                .ToList();
+            tracked = _siegeSeals.Keys
+                .Where(key => key.ZoneGroupId == schedule.ZoneGroupId)
+                .Select(key => key.CharacterId)
+                .ToHashSet();
+        }
+
+        var online = WorldManager.Instance.GetAllCharacters()
+            .ToDictionary(character => character.Id);
+
+        foreach (var participant in participants)
+        {
+            if (tracked.Contains(participant.CharacterId))
+                continue;
+
+            var itemId = SiegeSealRules.SealItemId(schedule, participant.Defense);
+            if (itemId == 0)
+                continue;
+
+            if (!online.TryGetValue(participant.CharacterId, out var character))
+                continue;
+
+            var currentExpeditionId = character.Expedition == null ? 0 : (uint)character.Expedition.Id;
+            if (!SiegeSealRules.IsEntitled(participant.ExpeditionId, currentExpeditionId))
+                continue;
+
+            if (character.Inventory.Bag.GetAllItemsByTemplate(itemId, -1, out _, out var held) && held > 0)
+                continue;
+
+            if (!character.Inventory.Bag.AcquireDefaultItem(
+                    ItemTaskType.SkillEffectSiegeTicket, itemId, 1))
+                continue;
+
+            lock (_siegeLock)
+                _siegeSeals[(schedule.ZoneGroupId, participant.CharacterId)] = participant.Defense;
+        }
+    }
+
+    /// <summary>
+    /// Takes back the seals this server handed out once the siege cycle no longer entitles the
+    /// member. A seal held while offline is left to the authored item lifetime.
+    /// </summary>
+    private void ReleaseSiegeSeals(uint zoneGroupId)
+    {
+        List<((uint ZoneGroupId, uint CharacterId) Key, bool Defense)> tracked;
+        lock (_siegeLock)
+        {
+            tracked = _siegeSeals
+                .Where(entry => entry.Key.ZoneGroupId == zoneGroupId)
+                .Select(entry => (entry.Key, entry.Value))
+                .ToList();
+
+            foreach (var entry in tracked)
+                _siegeSeals.Remove(entry.Key);
+        }
+
+        if (tracked.Count == 0)
+            return;
+
+        var schedule = ZoneManager.Instance.GetSiegeZone(zoneGroupId);
+        if (schedule == null)
+            return;
+
+        var online = WorldManager.Instance.GetAllCharacters()
+            .ToDictionary(character => character.Id);
+
+        foreach (var (key, defense) in tracked)
+        {
+            var itemId = SiegeSealRules.SealItemId(schedule, defense);
+            if (itemId == 0)
+                continue;
+
+            if (!online.TryGetValue(key.CharacterId, out var character))
+                continue;
+
+            if (character.Inventory.Bag.GetAllItemsByTemplate(itemId, -1, out _, out var held) && held > 0)
+            {
+                character.Inventory.ConsumeItem([SlotType.Inventory],
+                    ItemTaskType.SkillEffectSiegeTicket, itemId, 1, null);
+            }
         }
     }
 
