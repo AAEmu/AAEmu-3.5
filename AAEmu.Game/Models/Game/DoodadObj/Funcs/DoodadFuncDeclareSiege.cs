@@ -19,6 +19,9 @@ public class DoodadFuncDeclareSiege : DoodadPhaseFuncTemplate
         if (zone == null)
             return false;
 
-        return DominionManager.Instance.JoinSiege(character, zone.GroupId, false);
+        var joined = DominionManager.Instance.JoinSiege(character, zone.GroupId, false);
+        if (joined)
+            DominionManager.Instance.BindOffenseHeadquarters(character, zone.GroupId, owner);
+        return joined;
     }
 }

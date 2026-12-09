@@ -4,6 +4,7 @@ using AAEmu.Game.Core.Managers.World;
 using AAEmu.Game.Core.Packets.G2C;
 using AAEmu.Game.Models.Game;
 using AAEmu.Game.Models.Game.Char;
+using AAEmu.Game.Models.Game.DoodadObj;
 using AAEmu.Game.Models.Game.Housing;
 using AAEmu.Game.Models.Game.Items;
 using AAEmu.Game.Models.Game.Items.Actions;
@@ -58,6 +59,19 @@ public class DominionManager : Singleton<DominionManager>
 
     private sealed record SiegeParticipantRecord(uint ZoneGroupId, uint ExpeditionId, uint CharacterId, bool Defense, long JoinedAt);
 
+    private sealed class HeadquartersRecord
+    {
+        public uint ZoneGroupId;
+        public bool Defense;
+        public uint TemplateId;
+        public uint ObjId;
+        public uint WorldId;
+        public float X;
+        public float Y;
+        public float Z;
+        public long BoundAt;
+    }
+
     private sealed record GuardTowerSetting(
         uint Id,
         uint InitialBuffId,
@@ -76,6 +90,7 @@ public class DominionManager : Singleton<DominionManager>
     private readonly Dictionary<uint, SiegePhase> _lastSiegePhases = [];
     private readonly Dictionary<uint, long> _reinforcedSiegeCycle = [];
     private readonly Dictionary<(uint ZoneGroupId, uint CharacterId), bool> _siegeSeals = [];
+    private readonly Dictionary<(uint ZoneGroupId, bool Defense), HeadquartersRecord> _headquarters = [];
     private readonly List<SiegeParticipantRecord> _siegeParticipants = [];
     private readonly object _siegeLock = new();
     private bool _siegeTickSubscribed;
@@ -148,8 +163,7 @@ public class DominionManager : Singleton<DominionManager>
         {
             var (phase, _) = SiegePhaseRules.GetPhase(schedule, DateTime.UtcNow);
             territories.TryGetValue(schedule.ZoneGroupId, out var territory);
-            character.SendPacket(BuildSiegeState(schedule, phase, territory?.OwnerExpeditionId ?? 0,
-                territory?.ReignStartAt ?? 0));
+            character.SendPacket(BuildSiegeState(schedule, phase, territory));
         }
 
         List<SiegeParticipantRecord> participants;
@@ -221,17 +235,18 @@ public class DominionManager : Singleton<DominionManager>
 
         if (!record.Defense)
         {
-            var position = character.Transform.World.Position;
+            List<SiegeParticipantRecord> offense;
+            lock (_siegeLock)
+            {
+                offense = _siegeParticipants
+                    .Where(p => p.ZoneGroupId == zoneGroupId && !p.Defense &&
+                                p.ExpeditionId == expeditionId)
+                    .ToList();
+            }
+
             WorldManager.Instance.BroadcastPacketToServer(
-                new SCSiegeDeclaredPacket((ushort)zoneGroupId, new DominionUnkData
-                {
-                    Id = expeditionId,
-                    ObjId = character.ObjId,
-                    X = position.X,
-                    Y = position.Y,
-                    Z = position.Z,
-                    UnkIds = []
-                }));
+                new SCSiegeDeclaredPacket((ushort)zoneGroupId,
+                    BuildAttackerTeam(zoneGroupId, expeditionId, offense, limits)));
         }
 
         Logger.Info("Siege: character {0} (expedition {1}) joined zone group {2} ({3})",
@@ -290,6 +305,7 @@ public class DominionManager : Singleton<DominionManager>
 
         DominionRecord territory = null;
         short radiusSiege = 250;
+        short radiusOffenseHq = 100;
         lock (_sync)
         {
             EnsureLoadedLocked();
@@ -298,7 +314,10 @@ public class DominionManager : Singleton<DominionManager>
                 var setting = _guardSettings.GetValueOrDefault(territory.GuardTowerSettingId)
                               ?? _guardSettings.GetValueOrDefault(6u);
                 if (setting != null)
+                {
                     radiusSiege = setting.RadiusSiege;
+                    radiusOffenseHq = setting.RadiusOffenseHq;
+                }
             }
         }
 
@@ -322,13 +341,134 @@ public class DominionManager : Singleton<DominionManager>
             var position = character.Transform.World.Position;
             var dx = (double)position.X - territory.HouseX;
             var dy = (double)position.Y - territory.HouseY;
+            var distanceToTower = dx * dx + dy * dy;
+
+            var offenseHq = GetHeadquarters(zone.GroupId, false);
+            var insideOffenseHq = false;
+            if (offenseHq != null)
+            {
+                var hx = (double)position.X - offenseHq.X;
+                var hy = (double)position.Y - offenseHq.Y;
+                insideOffenseHq = hx * hx + hy * hy <= (double)radiusOffenseHq * radiusOffenseHq;
+            }
+
             situation = situation with
             {
-                InsideSiegeArea = dx * dx + dy * dy <= (double)radiusSiege * radiusSiege
+                InsideSiegeArea = distanceToTower <= (double)radiusSiege * radiusSiege,
+                InsideDefenseHq = distanceToTower <= (double)radiusOffenseHq * radiusOffenseHq,
+                InsideOffenseHq = insideOffenseHq
             };
         }
 
         return !SiegeItemRules.Allows(item, situation);
+    }
+
+    /// <summary>
+    /// Binds the declaration camp doodad as the offense headquarters and refreshes the
+    /// declared team. The caller has already accepted the character into the roster.
+    /// </summary>
+    public bool BindOffenseHeadquarters(Character character, uint zoneGroupId, Doodad doodad)
+    {
+        if (character?.Expedition == null || doodad?.Transform == null)
+            return false;
+
+        var zone = ZoneManager.Instance.GetZoneByKey(doodad.Transform.ZoneId);
+        if (zone == null || zone.GroupId != zoneGroupId)
+            return false;
+
+        var expeditionId = (uint)character.Expedition.Id;
+        lock (_siegeLock)
+        {
+            if (!_siegeParticipants.Any(p =>
+                    p.ZoneGroupId == zoneGroupId && p.CharacterId == character.Id &&
+                    p.ExpeditionId == expeditionId))
+                return false;
+        }
+
+        var position = doodad.Transform.World.Position;
+        var record = new HeadquartersRecord
+        {
+            ZoneGroupId = zoneGroupId,
+            Defense = false,
+            TemplateId = doodad.TemplateId,
+            ObjId = doodad.ObjId,
+            WorldId = doodad.Transform.WorldId,
+            X = position.X,
+            Y = position.Y,
+            Z = position.Z,
+            BoundAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds()
+        };
+
+        uint ownerExpeditionId;
+        lock (_sync)
+        {
+            EnsureLoadedLocked();
+            ownerExpeditionId = _records.TryGetValue(zoneGroupId, out var territory)
+                ? territory.OwnerExpeditionId
+                : 0;
+            _headquarters[(zoneGroupId, false)] = record;
+            SaveHeadquartersLocked(record);
+        }
+
+        List<SiegeParticipantRecord> offense;
+        lock (_siegeLock)
+        {
+            offense = _siegeParticipants
+                .Where(p => p.ZoneGroupId == zoneGroupId && !p.Defense &&
+                            p.ExpeditionId == expeditionId)
+                .ToList();
+        }
+
+        var limits = GetSiegeLimits(ownerExpeditionId);
+        WorldManager.Instance.BroadcastPacketToServer(
+            new SCSiegeDeclaredPacket((ushort)zoneGroupId,
+                BuildAttackerTeam(zoneGroupId, expeditionId, offense, limits)));
+
+        Logger.Info("Siege: zone group {0} offense headquarters bound to doodad {1}",
+            zoneGroupId, doodad.ObjId);
+        return true;
+    }
+
+    /// <summary>
+    /// The live headquarters binding. The doodad obj id is runtime-only, so after a restart the
+    /// persisted template and position are matched against the loaded world.
+    /// </summary>
+    private HeadquartersRecord GetHeadquarters(uint zoneGroupId, bool defense)
+    {
+        HeadquartersRecord record;
+        lock (_sync)
+        {
+            EnsureLoadedLocked();
+            if (!_headquarters.TryGetValue((zoneGroupId, defense), out record))
+                return null;
+        }
+
+        var doodads = WorldManager.Instance.GetAllDoodadsFromWorld(record.WorldId);
+        var live = doodads.FirstOrDefault(doodad => doodad.ObjId == record.ObjId);
+        if (live == null)
+        {
+            live = doodads.FirstOrDefault(doodad => IsSameHeadquarters(doodad, record));
+            if (live == null)
+                return null;
+
+            record.ObjId = live.ObjId;
+            lock (_sync)
+                SaveHeadquartersLocked(record);
+        }
+
+        return record;
+    }
+
+    private static bool IsSameHeadquarters(Doodad doodad, HeadquartersRecord record)
+    {
+        if (doodad.TemplateId != record.TemplateId || doodad.Transform == null)
+            return false;
+
+        var position = doodad.Transform.World.Position;
+        var dx = (double)position.X - record.X;
+        var dy = (double)position.Y - record.Y;
+        var dz = (double)position.Z - record.Z;
+        return dx * dx + dy * dy + dz * dz <= 25.0;
     }
 
     /// <summary>Changes the territory tax rate. Only the owning expedition may do this.</summary>
@@ -435,7 +575,7 @@ public class DominionManager : Singleton<DominionManager>
                 RadiusOffenseHq = setting.RadiusOffenseHq,
                 RadiusSiege = setting.RadiusSiege
             },
-            SiegeTimers = BuildSiegeTimersForZone(record.ZoneGroupId, record.OwnerExpeditionId),
+            SiegeTimers = BuildSiegeTimersForZone(record.ZoneGroupId, record),
             NonPvPStart = DateTime.UtcNow,
             NonPvPDuration = 0
         };
@@ -467,21 +607,24 @@ public class DominionManager : Singleton<DominionManager>
     }
 
     private SCSiegeStatePacket BuildSiegeState(SiegeSchedule schedule, SiegePhase phase,
-        uint ownerExpeditionId, long reignStartAt)
+        DominionRecord territory)
     {
+        var ownerExpeditionId = territory?.OwnerExpeditionId ?? 0;
         return new SCSiegeStatePacket(
             (ushort)schedule.ZoneGroupId,
             BuildTerritory(schedule.ZoneGroupId),
-            BuildSiegeTimers(schedule, phase, ownerExpeditionId),
+            BuildSiegeTimers(schedule, phase, territory),
             ownerExpeditionId,
-            FromUnix(reignStartAt));
+            FromUnix(territory?.ReignStartAt ?? 0));
     }
 
     /// <summary>Builds the timer block shared by the dominion and siege-state snapshots.</summary>
     private DominionSiegeTimers BuildSiegeTimers(SiegeSchedule schedule, SiegePhase phase,
-        uint ownerExpeditionId)
-    {        var now = DateTime.UtcNow;
+        DominionRecord territory)
+    {
+        var now = DateTime.UtcNow;
         var cycle = SiegePhaseRules.GetCycle(schedule, now);
+        var ownerExpeditionId = territory?.OwnerExpeditionId ?? 0;
         var limits = GetSiegeLimits(ownerExpeditionId);
         var wavePending = IsReinforcementWavePending(schedule, limits, phase, now);
 
@@ -491,18 +634,7 @@ public class DominionManager : Singleton<DominionManager>
                 .Where(p => p.ZoneGroupId == schedule.ZoneGroupId)
                 .ToList();
 
-        var defender = new DominionUnkData { UnkIds = [] };
-        if (ownerExpeditionId != 0)
-        {
-            defender.Id = ownerExpeditionId;
-            defender.Ni = limits.Ni;
-            defender.Nr = limits.Nr;
-            defender.Limit = (byte)limits.DefenderCap(!wavePending);
-            defender.UnkIds = participants
-                .Where(p => p.Defense)
-                .Select(p => p.CharacterId)
-                .ToArray();
-        }
+        var defender = BuildDefenderTeam(territory, participants, limits, wavePending);
 
         // The wire carries one attacker team. Multiple expeditions may enlist; the earliest
         // one is the declared offense, matching the single-team snapshot of the client.
@@ -511,18 +643,9 @@ public class DominionManager : Singleton<DominionManager>
             ? 0u
             : offense.OrderBy(p => p.JoinedAt).First().ExpeditionId;
 
-        var attacker = new DominionUnkData { UnkIds = [] };
-        if (attackerExpeditionId != 0)
-        {
-            attacker.Id = attackerExpeditionId;
-            attacker.Ni = limits.Nr;
-            attacker.Nr = limits.Nr;
-            attacker.Limit = limits.Nr;
-            attacker.UnkIds = offense
-                .Where(p => p.ExpeditionId == attackerExpeditionId)
-                .Select(p => p.CharacterId)
-                .ToArray();
-        }
+        var attacker = attackerExpeditionId == 0
+            ? new DominionUnkData { UnkIds = [] }
+            : BuildAttackerTeam(schedule.ZoneGroupId, attackerExpeditionId, offense, limits);
 
         return new DominionSiegeTimers
         {
@@ -536,11 +659,61 @@ public class DominionManager : Singleton<DominionManager>
         };
     }
 
-    private DominionSiegeTimers BuildSiegeTimersForZone(uint zoneGroupId, uint ownerExpeditionId)
+    private static DominionUnkData BuildDefenderTeam(DominionRecord territory,
+        List<SiegeParticipantRecord> participants, SiegeRosterLimits limits, bool wavePending)
+    {
+        var team = new DominionUnkData { UnkIds = [] };
+        if (territory == null || territory.OwnerExpeditionId == 0)
+            return team;
+
+        team.Id = territory.OwnerExpeditionId;
+        team.Ni = limits.Ni;
+        team.Nr = limits.Nr;
+        team.Limit = (byte)limits.DefenderCap(!wavePending);
+        team.ObjId = territory.TowerObjId;
+        team.X = territory.HouseX;
+        team.Y = territory.HouseY;
+        team.Z = territory.HouseZ;
+        team.UnkIds = participants
+            .Where(p => p.Defense)
+            .Select(p => p.CharacterId)
+            .ToArray();
+        return team;
+    }
+
+    private DominionUnkData BuildAttackerTeam(uint zoneGroupId, uint expeditionId,
+        List<SiegeParticipantRecord> offense, SiegeRosterLimits limits)
+    {
+        var team = new DominionUnkData
+        {
+            Id = expeditionId,
+            Ni = limits.Nr,
+            Nr = limits.Nr,
+            Limit = limits.Nr,
+            UnkIds = offense
+                .Where(p => p.ExpeditionId == expeditionId)
+                .Select(p => p.CharacterId)
+                .ToArray()
+        };
+
+        var hq = GetHeadquarters(zoneGroupId, false);
+        if (hq != null)
+        {
+            team.ObjId = hq.ObjId;
+            team.X = hq.X;
+            team.Y = hq.Y;
+            team.Z = hq.Z;
+        }
+
+        return team;
+    }
+
+    private DominionSiegeTimers BuildSiegeTimersForZone(uint zoneGroupId, DominionRecord territory)
     {
         var schedule = ZoneManager.Instance.GetSiegeZone(zoneGroupId);
         if (schedule == null)
         {
+            var ownerExpeditionId = territory?.OwnerExpeditionId ?? 0;
             return new DominionSiegeTimers
             {
                 Durations = [0, 0, 0, 0, 0],
@@ -554,7 +727,7 @@ public class DominionManager : Singleton<DominionManager>
         }
 
         var (phase, _) = SiegePhaseRules.GetPhase(schedule, DateTime.UtcNow);
-        return BuildSiegeTimers(schedule, phase, ownerExpeditionId);
+        return BuildSiegeTimers(schedule, phase, territory);
     }
 
     /// <summary>
@@ -587,14 +760,11 @@ public class DominionManager : Singleton<DominionManager>
         {
             var (phase, until) = SiegePhaseRules.GetPhase(schedule, now);
 
-            uint ownerExpeditionId;
-            long reignStartAt;
+            DominionRecord territory;
             lock (_sync)
             {
                 EnsureLoadedLocked();
-                var record = _records.GetValueOrDefault(schedule.ZoneGroupId);
-                ownerExpeditionId = record?.OwnerExpeditionId ?? 0;
-                reignStartAt = record?.ReignStartAt ?? 0;
+                territory = _records.GetValueOrDefault(schedule.ZoneGroupId);
             }
 
             bool changed;
@@ -608,13 +778,13 @@ public class DominionManager : Singleton<DominionManager>
             if (changed)
             {
                 WorldManager.Instance.BroadcastPacketToServer(
-                    BuildSiegeState(schedule, phase, ownerExpeditionId, reignStartAt));
+                    BuildSiegeState(schedule, phase, territory));
                 Logger.Info("Siege: zone group {0} entered phase {1} (until {2})",
                     schedule.ZoneGroupId, phase, until);
             }
 
             if (phase == SiegePhase.Siege)
-                TrySendReinforcements(schedule, ownerExpeditionId, now);
+                TrySendReinforcements(schedule, territory?.OwnerExpeditionId ?? 0, now);
 
             if (phase is SiegePhase.Warmup or SiegePhase.Siege)
                 ReconcileSiegeSeals(schedule);
@@ -804,6 +974,7 @@ public class DominionManager : Singleton<DominionManager>
         }
 
         LoadSiegeParticipantsLocked();
+        LoadHeadquartersLocked();
 
         if (!_siegeTickSubscribed)
         {
@@ -857,6 +1028,66 @@ public class DominionManager : Singleton<DominionManager>
         {
             Logger.Error(exception, "Dominion: failed to save siege participant {0}/{1}",
                 record.ZoneGroupId, record.ExpeditionId);
+        }
+    }
+
+    private void LoadHeadquartersLocked()
+    {
+        _headquarters.Clear();
+        try
+        {
+            using var connection = MySQL.CreateConnection();
+            using var command = connection.CreateCommand();
+            command.CommandText = "SELECT * FROM dominion_headquarters";
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                var record = new HeadquartersRecord
+                {
+                    ZoneGroupId = reader.GetUInt32("zone_group_id"),
+                    Defense = reader.GetInt32("side") != 0,
+                    TemplateId = reader.GetUInt32("template_id"),
+                    ObjId = reader.GetUInt32("obj_id"),
+                    WorldId = reader.GetUInt32("world_id"),
+                    X = reader.GetFloat("x"),
+                    Y = reader.GetFloat("y"),
+                    Z = reader.GetFloat("z"),
+                    BoundAt = reader.GetInt64("bound_at")
+                };
+                _headquarters[(record.ZoneGroupId, record.Defense)] = record;
+            }
+        }
+        catch (Exception exception)
+        {
+            Logger.Error(exception, "Dominion: failed to load headquarters");
+        }
+    }
+
+    private void SaveHeadquartersLocked(HeadquartersRecord record)
+    {
+        try
+        {
+            using var connection = MySQL.CreateConnection();
+            using var command = connection.CreateCommand();
+            command.CommandText =
+                "REPLACE INTO dominion_headquarters (`zone_group_id`, `side`, `template_id`, `obj_id`, " +
+                "`world_id`, `x`, `y`, `z`, `bound_at`) " +
+                "VALUES (@zone, @side, @template, @obj, @world, @x, @y, @z, @bound)";
+            command.Parameters.AddWithValue("@zone", record.ZoneGroupId);
+            command.Parameters.AddWithValue("@side", record.Defense ? 1 : 0);
+            command.Parameters.AddWithValue("@template", record.TemplateId);
+            command.Parameters.AddWithValue("@obj", record.ObjId);
+            command.Parameters.AddWithValue("@world", record.WorldId);
+            command.Parameters.AddWithValue("@x", record.X);
+            command.Parameters.AddWithValue("@y", record.Y);
+            command.Parameters.AddWithValue("@z", record.Z);
+            command.Parameters.AddWithValue("@bound", record.BoundAt);
+            command.ExecuteNonQuery();
+        }
+        catch (Exception exception)
+        {
+            Logger.Error(exception, "Dominion: failed to save headquarters for zone {0}",
+                record.ZoneGroupId);
         }
     }
 
