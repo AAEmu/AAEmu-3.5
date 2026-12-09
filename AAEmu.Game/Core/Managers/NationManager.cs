@@ -255,15 +255,7 @@ public class NationManager(
             PersistRelationLocked(nationId, row);
         }
 
-        WorldManager.Instance.BroadcastPacketToServer(new SCFactionRelationListPacket(
-        [
-            new FactionRelation
-            {
-                Faction1Id = (FactionsEnum)nationId,
-                Faction2Id = (FactionsEnum)otherFactionId,
-                State = state
-            }
-        ]));
+        BroadcastRelations();
         return true;
     }
 
@@ -354,17 +346,18 @@ public class NationManager(
         WorldManager.Instance.BroadcastPacketToServer(new SCSystemFactionListPacket(faction));
         WorldManager.Instance.BroadcastPacketToServer(
             new SCFactionIndependencePacket(nation.Id, nation.ExpeditionId, nation.Name, FromUnix(nation.CreatedAt)));
+        BroadcastRelations();
+    }
 
-        var relations = nation.Relations
-            .Select(row => new FactionRelation
-            {
-                Faction1Id = faction.Id,
-                Faction2Id = (FactionsEnum)row.OtherFactionId,
-                State = row.State
-            })
-            .ToArray();
-        if (relations.Length > 0)
-            WorldManager.Instance.BroadcastPacketToServer(new SCFactionRelationListPacket(relations));
+    /// <summary>
+    /// Sends the complete relation list in 200-row chunks, so the client's cached map is never
+    /// left with only a partial update after a runtime relation change.
+    /// </summary>
+    private void BroadcastRelations()
+    {
+        var relations = _factionManager.Relations.ToArray();
+        foreach (var chunk in Helpers.SplitArray(relations, 200))
+            WorldManager.Instance.BroadcastPacketToServer(new SCFactionRelationListPacket(chunk));
     }
 
     private void RelationTick(TimeSpan delta)
