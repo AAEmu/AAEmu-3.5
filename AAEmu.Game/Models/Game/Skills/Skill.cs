@@ -51,6 +51,9 @@ public class Skill
     private bool _bypassGcd;
     private byte? _castEffectLevel;
     public bool Cancelled { get; set; } = false;
+    /// <summary>The doodad held by a timed <c>once_one_man</c> interaction, if any.</summary>
+    public Doodad OccupancyDoodad { get; set; }
+    public BaseUnit OccupancyHolder { get; set; }
     internal int? EarlyCastingProgress { get; set; }
     public Action Callback { get; set; }
     internal event Action AfterEnd;
@@ -712,6 +715,7 @@ public class Skill
 
     public void Cast(BaseUnit caster, SkillCaster casterCaster, BaseUnit target, SkillCastTarget targetCaster, SkillObject skillObject)
     {
+        ReleaseOccupancy();
         if (caster is not Unit unit) { return; }
 
         if (!_bypassGcd)
@@ -859,6 +863,16 @@ public class Skill
     /// Only used to stop/cancel base melee/ranged skills
     /// </summary>
     /// <param name="caster"></param>
+    /// <summary>Releases the single-user doodad held by this cast, if any.</summary>
+    public void ReleaseOccupancy()
+    {
+        if (OccupancyDoodad == null)
+            return;
+        OccupancyDoodad.ReleaseOccupancy(OccupancyHolder);
+        OccupancyDoodad = null;
+        OccupancyHolder = null;
+    }
+
     public void StopSkill(BaseUnit caster)
     {
         if (caster is not Unit unit) { return; }
@@ -1625,6 +1639,7 @@ public class Skill
 
     internal void FinishStoppedCast(Unit unit)
     {
+        ReleaseOccupancy();
         Cancelled = true;
         if (Template.ToggleBuffId != 0)
         {

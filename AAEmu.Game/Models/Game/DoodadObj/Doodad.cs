@@ -85,6 +85,8 @@ public partial class Doodad : BaseUnit
     public byte Flag { get; set; }
     private int _data;
     private readonly Lock _phaseLock = new();
+    private readonly object _occupancyLock = new();
+    private uint _occupantObjId;
     private uint _funcGroupId;
 
     /// <summary>
@@ -413,6 +415,37 @@ public partial class Doodad : BaseUnit
     /// <param name="caster"></param>
     /// <param name="startedSkillId"></param>
     /// <param name="funcGroupId"></param>
+    /// <summary>
+    /// Takes the single-user occupancy of a <c>once_one_man</c> timed interaction. Returns false
+    /// when another unit already holds it.
+    /// </summary>
+    public bool TryTakeOccupancy(BaseUnit unit)
+    {
+        if (unit == null)
+            return false;
+
+        lock (_occupancyLock)
+        {
+            if (_occupantObjId != 0 && _occupantObjId != unit.ObjId)
+                return false;
+            _occupantObjId = unit.ObjId;
+            return true;
+        }
+    }
+
+    /// <summary>Releases the occupancy if <paramref name="unit"/> is the holder.</summary>
+    public void ReleaseOccupancy(BaseUnit unit)
+    {
+        if (unit == null)
+            return;
+
+        lock (_occupancyLock)
+        {
+            if (_occupantObjId == unit.ObjId)
+                _occupantObjId = 0;
+        }
+    }
+
     public void Use(BaseUnit caster, uint startedSkillId = 0, int funcGroupId = 0)
     {
         var skillId = startedSkillId;

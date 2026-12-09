@@ -1,9 +1,12 @@
 ﻿using AAEmu.Commons.Network;
 using AAEmu.Game.Core.Managers;
+using AAEmu.Game.Core.Managers.UnitManagers;
 using AAEmu.Game.Core.Network.Game;
 using AAEmu.Game.Core.Packets.G2C;
 using AAEmu.Game.GameData;
+using AAEmu.Game.Models.Game;
 using AAEmu.Game.Models.Game.Char;
+using AAEmu.Game.Models.Game.DoodadObj;
 using AAEmu.Game.Models.Game.DoodadObj.Static;
 using AAEmu.Game.Models.Game.Skills;
 using AAEmu.Game.Models.Game.Skills.Effects;
@@ -82,11 +85,33 @@ public class CSStartSkillPacket() : GamePacket(CSOffsets.CSStartSkillPacket, 5)
             ? player
             : null;
         var skill = new Skill(template, owner);
+
+        // A timed interaction with a once_one_man doodad holds it for the whole cast.
+        var castDoodad = skillCastTarget is SkillCastUnitTarget
+            ? player.ParentWorld?.GetBaseUnit(skillCastTarget.ObjId) as Doodad
+            : null;
+        if (castDoodad?.Template?.OnceOneMan == true && template.CastingTime > 0)
+        {
+            var func = DoodadManager.Instance.GetFunc(castDoodad.FuncGroupId, skillId);
+            if (DoodadOccupancyRules.IsHoldableFunc(func?.FuncType))
+            {
+                if (!castDoodad.TryTakeOccupancy(player))
+                {
+                    player.SendErrorMessage(ErrorMessageType.AlreadyInteractingSomeoneElse);
+                    return;
+                }
+
+                skill.OccupancyDoodad = castDoodad;
+                skill.OccupancyHolder = player;
+            }
+        }
+
         result = openingSkillMatch != null
             ? openingSkillMatch.UseOpeningSkill(player, skill, skillCaster, skillCastTarget, skillObject, out var errorValue)
             : skill.Use(mount ?? player, skillCaster, skillCastTarget, skillObject, false, out errorValue);
         if (result != SkillResult.Success)
         {
+            skill.ReleaseOccupancy();
             Refuse(player, skillId, skillCaster, skillCastTarget, skillObject, result, errorValue);
             return;
         }
