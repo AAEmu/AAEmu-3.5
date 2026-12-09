@@ -48,6 +48,7 @@ public class GameNetwork : Singleton<GameNetwork>
         RegisterPacket(CSOffsets.CSKickFromExpeditionPacket, 5, typeof(CSKickFromExpeditionPacket));
         // 0x10 unk packet
         RegisterPacket(CSOffsets.CSUpdateDominionTaxRatePacket, 5, typeof(CSUpdateDominionTaxRatePacket));
+        RegisterPacket(CSOffsets.CSDominionUpdateNationalTaxRatePacket, 5, typeof(CSDominionUpdateNationalTaxRatePacket));
         RegisterPacket(CSOffsets.CSFactionImmigrationInvitePacket, 5, typeof(CSFactionImmigrationInvitePacket));
         RegisterPacket(CSOffsets.CSFactionImmigrationInviteReplyPacket, 5, typeof(CSFactionImmigrationInviteReplyPacket));
         RegisterPacket(CSOffsets.CSFactionImmigrateToOriginPacket, 5, typeof(CSFactionImmigrateToOriginPacket));

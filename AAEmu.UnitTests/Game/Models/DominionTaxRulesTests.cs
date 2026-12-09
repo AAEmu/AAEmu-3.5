@@ -41,4 +41,19 @@ public class DominionTaxRulesTests
         await Assert.That(DominionTaxRules.GetPropertyRevenue(250_000, 0)).IsEqualTo(0);
         await Assert.That(DominionTaxRules.GetPropertyRevenue(250_000, 51)).IsEqualTo(0);
     }
+
+    [Test]
+    public async Task NationalRateIsZeroToThousandAndWaitsOneDay()
+    {
+        const long now = 1_000_000;
+
+        await Assert.That(DominionTaxRules.IsValidNationalRate(0)).IsTrue();
+        await Assert.That(DominionTaxRules.IsValidNationalRate(1000)).IsTrue();
+        await Assert.That(DominionTaxRules.IsValidNationalRate(1001)).IsFalse();
+        await Assert.That(DominionTaxRules.IsValidNationalRate(-1)).IsFalse();
+
+        await Assert.That(DominionTaxRules.CanChangeNationalRate(0, now)).IsTrue();
+        await Assert.That(DominionTaxRules.CanChangeNationalRate(now - 86_399, now)).IsFalse();
+        await Assert.That(DominionTaxRules.CanChangeNationalRate(now - 86_400, now)).IsTrue();
+    }
 }

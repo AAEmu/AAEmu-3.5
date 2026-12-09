@@ -11,11 +11,18 @@ public static class DominionTaxRules
 {
     public const int MaxPropertyTaxRate = 50;
     public const int PropertyTaxRateChangeCooldownSeconds = 60 * 60;
+    public const int MaxNationalTaxRate = 1000;
+    public const int NationalTaxRateChangeCooldownSeconds = 24 * 60 * 60;
 
     public static bool IsValidPropertyRate(int rate) => rate is >= 0 and <= MaxPropertyTaxRate;
 
+    public static bool IsValidNationalRate(int rate) => rate is >= 0 and <= MaxNationalTaxRate;
+
     public static bool CanChangePropertyRate(long lastChangedAt, long now) =>
         lastChangedAt <= 0 || now - lastChangedAt >= PropertyTaxRateChangeCooldownSeconds;
+
+    public static bool CanChangeNationalRate(long lastChangedAt, long now) =>
+        lastChangedAt <= 0 || now - lastChangedAt >= NationalTaxRateChangeCooldownSeconds;
 
     /// <summary>
     /// A property surcharge only applies to ordinary heavy-tax buildings. Forts and guard

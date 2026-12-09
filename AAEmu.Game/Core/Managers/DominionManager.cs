@@ -30,6 +30,16 @@ public enum DominionCollectResult
     MailFailed
 }
 
+/// <summary>Outcome of a national tax-rate change.</summary>
+public enum DominionNationalTaxChangeResult
+{
+    Success,
+    InvalidRate,
+    NotOwner,
+    ChangeLater,
+    NotFound
+}
+
 /// <summary>Authority and revenue of one property-tax payment inside a dominion.</summary>
 public readonly record struct DominionPropertyTaxAssessment(bool HasAuthority, uint ZoneGroupId, int TaxRate, int Revenue);
 
@@ -659,6 +669,48 @@ public class DominionManager : Singleton<DominionManager>
 
         Broadcast(record);
         return true;
+    }
+
+    /// <summary>
+    /// Sets one territory's national tax rate (0..1000, 86400 s cooldown). Only the king of the
+    /// nation that owns the territory's expedition may change it.
+    /// </summary>
+    public DominionNationalTaxChangeResult SetNationalTaxRate(Character character, ushort zoneGroupId, int rate)
+    {
+        if (character == null)
+            return DominionNationalTaxChangeResult.NotOwner;
+        if (!DominionTaxRules.IsValidNationalRate(rate))
+            return DominionNationalTaxChangeResult.InvalidRate;
+
+        DominionRecord record;
+        int previous;
+        long now;
+        lock (_sync)
+        {
+            EnsureLoadedLocked();
+            if (!_records.TryGetValue(zoneGroupId, out record))
+                return DominionNationalTaxChangeResult.NotFound;
+            if (record.OwnerExpeditionId == 0)
+                return DominionNationalTaxChangeResult.NotOwner;
+
+            var nation = NationManager.Instance.GetNationForExpedition(record.OwnerExpeditionId);
+            if (nation == null || nation.OwnerCharacterId != character.Id)
+                return DominionNationalTaxChangeResult.NotOwner;
+
+            now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            if (!DominionTaxRules.CanChangeNationalRate(record.LastNationalTaxRateChangedAt, now))
+                return DominionNationalTaxChangeResult.ChangeLater;
+
+            previous = record.NationalTaxRate;
+            record.NationalTaxRate = (ushort)rate;
+            record.LastNationalTaxRateChangedAt = now;
+            SaveLocked(record);
+        }
+
+        WorldManager.Instance.BroadcastPacketToServer(
+            new SCNationalTaxRatePacket(zoneGroupId, rate, previous, FromUnix(now)));
+        Logger.Info("Dominion {0}: national tax rate {1} -> {2}", zoneGroupId, previous, rate);
+        return DominionNationalTaxChangeResult.Success;
     }
 
     /// <summary>

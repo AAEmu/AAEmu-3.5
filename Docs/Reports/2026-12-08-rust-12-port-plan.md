@@ -609,8 +609,9 @@ Hero-ranking требуют восстановления раскладки по
 | Ранги: пакет `SCHeroRankingList` 0x014 (раскладка + тест) | `feat(ranking): add the hero ranking list packet layout` |
 | Nations: таблицы `nations`/`nation_relations`, лимиты, `NationManager`, `/nation`, независимость через эффект 71 | `feat(nations): persist player nations and their relation overlay` |
 | Nations: info-окно, список государств и счётчики участников (0x0AA/0x257/0x1A1/0x230) | `feat(nations): serve the nation info and member counters` |
+| Nations/Dominion: национальная ставка 0..1000, суточный кулдаун, 0x157/0x220 | `feat(nations): let the king change the national tax rate` |
 
-Следующие шаги: иммиграция/дипломатия и национальные монументы/налоги; завершить ответ `SCHeroRankingList` по живому логу.
+Следующие шаги: иммиграция/дипломатия и национальные монументы, затем ответ `SCHeroRankingList` по живому логу.
 
 ---
 

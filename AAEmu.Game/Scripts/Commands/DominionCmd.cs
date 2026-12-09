@@ -17,14 +17,15 @@ public class DominionCmd : ICommand
 
     public string GetCommandLineHelp()
     {
-        return "list|tax <zoneGroupId> <rate>|collect <zoneGroupId>";
+        return "list|tax <zoneGroupId> <rate>|nationaltax <zoneGroupId> <rate>|collect <zoneGroupId>";
     }
 
     public string GetCommandHelpText()
     {
         return "Dominion territories. 'list' shows the persisted ownership and treasuries, " +
-               "'tax' sets the tax rate of one territory as an administrator, and 'collect' " +
-               "pays the accumulated property tax to the owning expedition's leader.";
+               "'tax' sets the property rate as an administrator, 'nationaltax' sets the national " +
+               "rate as the owning nation's king, and 'collect' pays the accumulated property tax " +
+               "to the owning expedition's leader.";
     }
 
     public void Execute(Character character, string[] args, IMessageOutput messageOutput)
@@ -60,6 +61,38 @@ public class DominionCmd : ICommand
                     DominionManager.Instance.SetTaxRateAdmin(zoneGroupId, rate)
                         ? $"Zone group {zoneGroupId} tax rate set to {rate}"
                         : $"No territory for zone group {zoneGroupId}");
+                break;
+
+            case "nationaltax":
+                if (args.Length < 3 || !ushort.TryParse(args[1], out var nationalZoneGroupId) ||
+                    !int.TryParse(args[2], out var nationalRate))
+                {
+                    CommandManager.SendErrorText(this, messageOutput, "nationaltax <zoneGroupId> <rate>");
+                    return;
+                }
+
+                switch (DominionManager.Instance.SetNationalTaxRate(character, nationalZoneGroupId, nationalRate))
+                {
+                    case DominionNationalTaxChangeResult.Success:
+                        CommandManager.SendNormalText(this, messageOutput,
+                            $"Zone group {nationalZoneGroupId} national tax rate set to {nationalRate}");
+                        break;
+                    case DominionNationalTaxChangeResult.InvalidRate:
+                        CommandManager.SendErrorText(this, messageOutput, "The national rate must be 0..1000.");
+                        break;
+                    case DominionNationalTaxChangeResult.ChangeLater:
+                        CommandManager.SendErrorText(this, messageOutput, "The national rate can change once per day.");
+                        break;
+                    case DominionNationalTaxChangeResult.NotFound:
+                        CommandManager.SendErrorText(this, messageOutput,
+                            $"No territory for zone group {nationalZoneGroupId}");
+                        break;
+                    case DominionNationalTaxChangeResult.NotOwner:
+                        CommandManager.SendErrorText(this, messageOutput,
+                            "Only the king of the nation owning the territory may change its national rate.");
+                        break;
+                }
+
                 break;
 
             case "collect":
