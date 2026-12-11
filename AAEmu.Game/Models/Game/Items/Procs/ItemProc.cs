@@ -15,11 +15,22 @@ public class ItemProc(ItemProcTemplate template)
     private bool _applying;
     private bool _removed;
 
+    /// <summary>
+    /// Set AAEMU_ITEM_PROC_RULES=0 to restore the old behaviour: the proc skill's cooldown is still armed by
+    /// Skill.Use, but the proc casts with bypassGcd and never checks it, so it can fire on every roll.
+    /// </summary>
+    private static readonly bool s_skillCooldownGateEnabled =
+        Environment.GetEnvironmentVariable("AAEMU_ITEM_PROC_RULES") != "0";
+
     public ItemProcTemplate Template { get; } = template;
 
     internal bool Apply(Unit owner, Unit target, Skill triggeringSkill, bool finishing)
     {
+        // Checked before TryBegin so a blocked proc never claims the activation slot: TryBegin sets _applying,
+        // which only Complete clears after the cast is attempted.
         if (Template.SkillTemplate == null || (Template.Finisher && !finishing) ||
+            s_skillCooldownGateEnabled &&
+            ItemProcRules.SkillCooldownBlocks(owner.Cooldowns?.CheckCooldown(Template.SkillTemplate.Id) ?? false) ||
             !TryBegin(DateTime.UtcNow, Random.Shared.Next(100), triggeringSkill))
             return false;
 
