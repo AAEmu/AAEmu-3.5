@@ -56,6 +56,11 @@ public class Slave : Unit
     public float RotationDegrees { get; set; }
     public sbyte AttachPointId { get; init; } = -1;
     public uint OwnerObjId { get; init; }
+
+    /// <summary>Кто считается источником урона: водитель мировой пушки или сам юнит.</summary>
+    public Character CombatSide => SlaveCombatSideRules.DriverSide(
+        Summoner != null, OwnerObjId, (uint)(Faction?.Id ?? 0), AttachedCharacters);
+
     private ShipPhysicsState _physicsState;
     public ShipPhysicsState PhysicsState
     {

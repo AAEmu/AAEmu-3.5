@@ -966,6 +966,17 @@ public partial class Npc : Unit
         //Equip = new Item[28];
     }
 
+    public override void PostUpdateCurrentHp(BaseUnit attackerBase, int oldHpValue, int newHpValue,
+        KillReason killReason = KillReason.Damage)
+    {
+        // A one-shot kill reaches DoDie before DamageEffect tags; tag here so loot rights survive.
+        if (Tagging.KillingBlowTags(CharacterTagging.Tagger != null, CharacterTagging.TagTeam, attackerBase, this,
+                oldHpValue, newHpValue, killReason))
+            CharacterTagging.AddTagger((Unit)attackerBase, oldHpValue - newHpValue);
+
+        base.PostUpdateCurrentHp(attackerBase, oldHpValue, newHpValue, killReason);
+    }
+
     public override void DoDie(BaseUnit killer, KillReason killReason)
     {
         var eligiblePlayers = new HashSet<Character>();

@@ -1,4 +1,5 @@
 ﻿using AAEmu.Game.Models.Game.Units;
+using AAEmu.Game.Models.Game.Units.Static;
 using AAEmu.Game.Models.Game.Char;
 using AAEmu.Game.Core.Managers;
 using AAEmu.Game.Core.Managers.World;
@@ -8,6 +9,9 @@ namespace AAEmu.Game.Models.Game.NPChar;
 
 public class Tagging(Unit owner)
 {
+    // Kill switch: AAEMU_TAGGING_RULES=0 restores the old tag propagation and one-shot behavior.
+    private static readonly bool UseKillingBlowRules = Environment.GetEnvironmentVariable("AAEMU_TAGGING_RULES") != "0";
+
     private readonly object _lock = new();
     private Dictionary<Character, int> _taggers = [];
     private Character _tagger;
@@ -49,6 +53,12 @@ public class Tagging(Unit owner)
         }
     }
 
+    /// <summary>Удар, добивший нетегированного NPC, должен отдать тег бьющему юниту.</summary>
+    public static bool KillingBlowTags(bool hasTagger, uint tagTeam, BaseUnit attacker, BaseUnit victim,
+        int oldHp, int newHp, KillReason killReason) =>
+        killReason == KillReason.Damage && oldHp > 0 && newHp <= 0
+        && !hasTagger && tagTeam == 0 && attacker is Unit && !ReferenceEquals(attacker, victim);
+
     public void AddTagger(Unit checkUnit, int damage)
     {
         lock (_lock)
@@ -57,6 +67,10 @@ public class Tagging(Unit owner)
             if (checkUnit is Units.Mate mate)
             {
                 checkUnit = WorldManager.Instance.GetCharacterByObjId(mate.OwnerObjId) ?? checkUnit;
+            }
+            else if (UseKillingBlowRules && checkUnit is Units.Slave slave)
+            {
+                checkUnit = (Unit)slave.CombatSide ?? slave.GetOwnerCharacter() ?? checkUnit;
             }
 
             if (checkUnit is Character player)
