@@ -1,7 +1,6 @@
 ﻿using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text;
-using AAEmu.Commons.Exceptions;
 using AAEmu.Commons.Network;
 using AAEmu.Login.Core.Controllers;
 using AAEmu.Login.Core.Network.Connections;
@@ -54,60 +53,36 @@ public class InternalProtocolHandler(
         }
 
         stream.Insert(stream.Count, buf, offset, bytes);
-        while (stream is { Count: > 0 })
+        PacketStream? pending = stream;
+        while (pending is { Count: > 0 })
         {
-            ushort len;
-            try
+            switch (LengthPrefixedFrames.TryTake(ref pending, LengthPrefixedFrames.MinOpcodePayloadBytes, out var frame))
             {
-                len = stream.ReadUInt16();
-            }
-            catch (MarshalException)
-            {
-                //Logger.Warn("Error on reading type {0}", type);
-                stream.Rollback();
-                connection.LastPacket = stream;
-                stream = null;
-                continue;
-            }
-
-            var packetLen = len + stream.Pos;
-            if (packetLen <= stream.Count)
-            {
-                stream.Rollback();
-                var stream2 = new PacketStream();
-                stream2.Replace(stream, 0, packetLen);
-                if (stream.Count > packetLen)
-                {
-                    var stream3 = new PacketStream();
-                    stream3.Replace(stream, packetLen, stream.Count - packetLen);
-                    stream = stream3;
-                }
-                else
-                    stream = null;
-
-                stream2.ReadUInt16();
-                var type = stream2.ReadUInt16();
-                if (!_packets.TryGetValue(type, out var packetDescriptor))
-                {
-                    HandleUnknownPacket(session, type, stream2);
-                }
-                else
-                {
-                    try
+                case LengthPrefixedFrameResult.NeedMore:
+                    connection.LastPacket = pending;
+                    return;
+                case LengthPrefixedFrameResult.DroppedInvalidLength:
+                    logger.LogWarning("Dropped invalid internal frame from {IP}", session.Ip);
+                    continue;
+                case LengthPrefixedFrameResult.GotFrame:
+                    frame!.ReadUInt16(); // len
+                    var type = frame.ReadUInt16();
+                    if (!_packets.TryGetValue(type, out var packetDescriptor))
                     {
-                        packetDescriptor.Dispatch(stream2, connection);
+                        HandleUnknownPacket(session, type, frame);
                     }
-                    catch (Exception ex)
+                    else
                     {
-                        logger.LogError(ex, "Error on packet dispatch {Type}", type);
+                        try
+                        {
+                            packetDescriptor.Dispatch(frame, connection);
+                        }
+                        catch (Exception ex)
+                        {
+                            logger.LogError(ex, "Error on packet dispatch {Type}", type);
+                        }
                     }
-                }
-            }
-            else
-            {
-                stream.Rollback();
-                connection.LastPacket = stream;
-                stream = null;
+                    break;
             }
         }
     }

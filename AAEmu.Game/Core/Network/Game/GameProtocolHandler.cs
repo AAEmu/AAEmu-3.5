@@ -1,8 +1,9 @@
-﻿using System.Collections.Concurrent;
+﻿#nullable enable
+
+using System.Collections.Concurrent;
 using System.Text;
 
 using AAEmu.Commons.Cryptography;
-using AAEmu.Commons.Exceptions;
 using AAEmu.Commons.Network;
 using AAEmu.Commons.Network.Core;
 using AAEmu.Game.Core.Managers.World;
@@ -153,94 +154,75 @@ public class GameProtocolHandler : BaseProtocolHandler
                 connection.LastPacket = null;
             }
             stream.Insert(stream.Count, buf, offset, bytes);
-            while (stream is { Count: > 0 })
+            PacketStream? pending = stream;
+            while (pending is { Count: > 0 })
             {
-                ushort len;
-                try
+                switch (LengthPrefixedFrames.TryTake(ref pending, LengthPrefixedFrames.MinOpcodePayloadBytes, out var frame))
                 {
-                    len = stream.ReadUInt16();
-                }
-                catch (MarshalException)
-                {
-                    //Logger.Warn("Error on reading type {0}", type);
-                    stream.Rollback();
-                    connection.LastPacket = stream;
-                    stream = null;
-                    EncryptionManager.needNewkey1 = true;
-                    continue;
-                }
-                var packetLen = len + stream.Pos;
-                if (packetLen <= stream.Count)
-                {
-                    frameLength = packetLen;
-                    stream.Rollback();
-                    var stream2 = new PacketStream();
-                    stream2.Replace(stream, 0, packetLen);
-                    if (stream.Count > packetLen)
+                    case LengthPrefixedFrameResult.NeedMore:
+                        connection.LastPacket = pending;
+                        return;
+                    case LengthPrefixedFrameResult.DroppedInvalidLength:
+                        Logger.Warn("[ENTRY-DIAG] Dropped invalid frame from {0}", connection.Ip);
+                        continue;
+                    case LengthPrefixedFrameResult.GotFrame:
                     {
-                        var stream3 = new PacketStream();
-                        stream3.Replace(stream, packetLen, stream.Count - packetLen);
-                        stream = stream3;
-                    }
-                    else
-                        stream = null;
-                    stream2.ReadUInt16(); //len
-                    stream2.ReadByte(); //unk
-                    var level = stream2.ReadByte();
-                    packetLevel = level;
+                        var stream2 = frame!;
+                        var packetLen = stream2.Count;
+                        frameLength = packetLen;
+                        stream2.ReadUInt16(); // len
+                        stream2.ReadByte(); // unk
+                        var level = stream2.ReadByte();
+                        packetLevel = level;
 
-                    //byte crc = 0;
-                    //byte counter = 0;
-                    if (level == 1)
-                    {
-                        _ = stream2.ReadByte(); // TODO: verify 1.2 crc
-                        _ = stream2.ReadByte(); // TODO: verify 1.2 counter
-                    }
-                    if (level == 5)
-                    {
-                        // packet from the client, decrypt
-                        //------------------------------
-                        var input = new byte[stream2.Count - 2];
-                        Buffer.BlockCopy(stream2, 2, input, 0, stream2.Count - 2);
-                        var output = EncryptionManager.Instance.Decode(input, connection.Id, connection.AccountId);
-                        var OutBytes = new byte[output.Length + 5];
-                        Buffer.BlockCopy(stream2, 0, OutBytes, 0, 5);
-                        // create a complete decrypted packet
-                        Buffer.BlockCopy(output, 1, OutBytes, 5, output.Length - 1);
-                        // replace encrypted data with decrypted ones
-                        var strm = new PacketStream();
-                        strm.Write(OutBytes);
-                        stream2.Replace(strm, 0, OutBytes.Length);
-                        stream2.ReadUInt16();
-                    }
+                        //byte crc = 0;
+                        //byte counter = 0;
+                        if (level == 1)
+                        {
+                            _ = stream2.ReadByte(); // TODO: verify 1.2 crc
+                            _ = stream2.ReadByte(); // TODO: verify 1.2 counter
+                        }
+                        if (level == 5)
+                        {
+                            // packet from the client, decrypt
+                            //------------------------------
+                            var input = new byte[stream2.Count - 2];
+                            Buffer.BlockCopy(stream2, 2, input, 0, stream2.Count - 2);
+                            var output = EncryptionManager.Instance.Decode(input, connection.Id, connection.AccountId);
+                            var OutBytes = new byte[output.Length + 5];
+                            Buffer.BlockCopy(stream2, 0, OutBytes, 0, 5);
+                            // create a complete decrypted packet
+                            Buffer.BlockCopy(output, 1, OutBytes, 5, output.Length - 1);
+                            // replace encrypted data with decrypted ones
+                            var strm = new PacketStream();
+                            strm.Write(OutBytes);
+                            stream2.Replace(strm, 0, OutBytes.Length);
+                            stream2.ReadUInt16();
+                        }
 
-                    var type = stream2.ReadUInt16();
-                    packetType = type;
-                    var packetNumber = connection.IncrementReceivedPacketCount();
-                    if (packetNumber <= 8)
-                    {
-                        Logger.Debug("[ENTRY-DIAG] Game packet #{0} from {1}: level={2}, opcode=0x{3:X3}, frameBytes={4}, state={5}, accountKnown={6}",
-                            packetNumber, connection.Ip, level, type, packetLen, connection.State, connection.AccountId != 0);
-                    }
+                        var type = stream2.ReadUInt16();
+                        packetType = type;
+                        var packetNumber = connection.IncrementReceivedPacketCount();
+                        if (packetNumber <= 8)
+                        {
+                            Logger.Debug("[ENTRY-DIAG] Game packet #{0} from {1}: level={2}, opcode=0x{3:X3}, frameBytes={4}, state={5}, accountKnown={6}",
+                                packetNumber, connection.Ip, level, type, packetLen, connection.State, connection.AccountId != 0);
+                        }
 
-                    _packets[level].TryGetValue(type, out var classType);
-                    if (classType == null)
-                    {
-                        HandleUnknownPacket(connection, type, level, stream2);
+                        _packets[level].TryGetValue(type, out var classType);
+                        if (classType == null)
+                        {
+                            HandleUnknownPacket(connection, type, level, stream2);
+                        }
+                        else
+                        {
+                            var packet = (GamePacket)Activator.CreateInstance(classType);
+                            packet!.Level = level;
+                            packet.Connection = connection;
+                            packet.Decode(stream2);
+                        }
+                        break;
                     }
-                    else
-                    {
-                        var packet = (GamePacket)Activator.CreateInstance(classType);
-                        packet!.Level = level;
-                        packet.Connection = connection;
-                        packet.Decode(stream2);
-                    }
-                }
-                else
-                {
-                    stream.Rollback();
-                    connection.LastPacket = stream;
-                    stream = null;
                 }
             }
         }
