@@ -320,6 +320,8 @@ public partial class Character : Unit, ICharacter
         get
         {
             var res = CalculateWithBonuses(0, UnitAttribute.GlobalCooldownMul);
+            if (SpeedMultiplierRules.Enabled)
+                res = SpeedMultiplierRules.ClampRating((long)res);
 
             return (int)(100000f / (res + 1000f));
         }

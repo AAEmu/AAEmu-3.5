@@ -720,9 +720,18 @@ public class Skill
 
         if (!_bypassGcd)
         {
-            var gcd = Template.CustomGcd;
-            if (Template.DefaultGcd)
-                gcd = caster is Npc ? 1500 : 1000;
+            int gcd;
+            if (SkillGcdRules.Enabled)
+            {
+                // Stage 1: 3.5 has no weapon_gcd_id column, so no weapon speed is wired in here.
+                gcd = SkillGcdRules.ResolveSharedGcd(Template.CustomGcd, Template.DefaultGcd, 0, caster is Npc);
+            }
+            else
+            {
+                gcd = Template.CustomGcd;
+                if (Template.DefaultGcd)
+                    gcd = caster is Npc ? 1500 : 1000;
+            }
 
             unit.GlobalCooldown = DateTime.UtcNow.AddMilliseconds(gcd * (unit.GlobalCooldownMul / 100));
         }
