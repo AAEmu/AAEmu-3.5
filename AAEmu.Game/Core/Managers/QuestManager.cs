@@ -29,6 +29,10 @@ public partial class QuestManager(ITaskManager taskManager, IZoneManager zoneMan
 {
     private static uint QuestCategoryTutorial => 45;
     private static Logger Logger { get; } = LogManager.GetCurrentClassLogger();
+
+    // Kill switch: AAEMU_QUEST_SLOT_RULES=0 restores the old per-kind slot reset.
+    private static readonly bool UseObjectiveSlotRules = Environment.GetEnvironmentVariable("AAEMU_QUEST_SLOT_RULES") != "0";
+
     private bool _loaded;
     private readonly Dictionary<uint, QuestTemplate> _questTemplates = [];
     private readonly Dictionary<byte, QuestSupplies> _supplies = [];
@@ -196,36 +200,83 @@ public partial class QuestManager(ITaskManager taskManager, IZoneManager zoneMan
     {
         foreach (var questTemplate in _questTemplates.Values)
         {
-            byte actIndex = 0;
             byte selectiveRewardIndex = 0;
-            var lastKey = QuestComponentKind.None;
-            foreach (var (questComponentKey, questComponentValue) in questTemplate.Components)
+
+            if (UseObjectiveSlotRules)
             {
-                if (questComponentValue.KindId != lastKey)
+                // Each Progress component owns one journal slot. Non-Progress objective acts
+                // take the remaining slots so they cannot overwrite those counters.
+                var progressIndex = 0;
+                foreach (var (questComponentKey, questComponentValue) in questTemplate.Components)
                 {
-                    actIndex = 0;
-                    lastKey = questComponentValue.KindId;
-                }
+                    if (questComponentValue.KindId != QuestComponentKind.Progress)
+                        continue;
 
-                var questActs = GetActsInComponent(questComponentKey);
-                if (questActs.Count <= 0)
-                    continue;
-
-                // Assign references to parents
-                foreach (var questAct in questActs)
-                {
-                    questAct.ThisComponentObjectiveIndex = questAct.CountsAsAnObjective ? actIndex : (byte)0xFF;
-                    questAct.ParentQuestTemplate = questTemplate;
-
-                    // For selective rewards
-                    if (questAct is QuestActSupplySelectiveItem)
+                    var slot = QuestObjectiveSlotRules.SlotForProgressComponent(
+                        progressIndex, QuestObjectiveSlotRules.MaxSlots);
+                    foreach (var questAct in GetActsInComponent(questComponentKey))
                     {
-                        selectiveRewardIndex++;
-                        questAct.ThisSelectiveIndex = selectiveRewardIndex;
+                        questAct.ThisComponentObjectiveIndex = questAct.CountsAsAnObjective
+                            ? slot
+                            : QuestObjectiveSlotRules.NoSlot;
+                        questAct.ParentQuestTemplate = questTemplate;
+                        if (questAct is QuestActSupplySelectiveItem)
+                        {
+                            selectiveRewardIndex++;
+                            questAct.ThisSelectiveIndex = selectiveRewardIndex;
+                        }
                     }
 
-                    if (questAct.CountsAsAnObjective)
-                        actIndex++;
+                    progressIndex++;
+                }
+
+                var otherIndex = (byte)Math.Min(progressIndex, QuestObjectiveSlotRules.MaxSlots);
+                foreach (var (questComponentKey, questComponentValue) in questTemplate.Components)
+                {
+                    if (questComponentValue.KindId == QuestComponentKind.Progress)
+                        continue;
+
+                    foreach (var questAct in GetActsInComponent(questComponentKey))
+                    {
+                        questAct.ThisComponentObjectiveIndex = QuestObjectiveSlotRules.NextIndex(
+                            ref otherIndex,
+                            questAct.CountsAsAnObjective,
+                            QuestObjectiveSlotRules.MaxSlots);
+                        questAct.ParentQuestTemplate = questTemplate;
+                        if (questAct is QuestActSupplySelectiveItem)
+                        {
+                            selectiveRewardIndex++;
+                            questAct.ThisSelectiveIndex = selectiveRewardIndex;
+                        }
+                    }
+                }
+            }
+            else
+            {
+                byte actIndex = 0;
+                var lastKey = QuestComponentKind.None;
+                foreach (var (questComponentKey, questComponentValue) in questTemplate.Components)
+                {
+                    if (questComponentValue.KindId != lastKey)
+                    {
+                        actIndex = 0;
+                        lastKey = questComponentValue.KindId;
+                    }
+
+                    var questActs = GetActsInComponent(questComponentKey);
+                    foreach (var questAct in questActs)
+                    {
+                        questAct.ThisComponentObjectiveIndex = questAct.CountsAsAnObjective ? actIndex : (byte)0xFF;
+                        questAct.ParentQuestTemplate = questTemplate;
+                        if (questAct is QuestActSupplySelectiveItem)
+                        {
+                            selectiveRewardIndex++;
+                            questAct.ThisSelectiveIndex = selectiveRewardIndex;
+                        }
+
+                        if (questAct.CountsAsAnObjective)
+                            actIndex++;
+                    }
                 }
             }
         }
