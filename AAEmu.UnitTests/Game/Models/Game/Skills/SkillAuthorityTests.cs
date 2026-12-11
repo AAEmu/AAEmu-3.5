@@ -380,7 +380,7 @@ public class SkillAuthorityTests
         using var command = connection.CreateCommand();
         command.CommandText = """
             CREATE TABLE slash_commands (skill_id);
-            CREATE TABLE npc_interactions (npc_interaction_set_id, skill_id);
+            CREATE TABLE npc_interactions (id INTEGER PRIMARY KEY, npc_interaction_set_id, skill_id);
             CREATE TABLE slave_interaction_skills (slave_id, skill_id);
             CREATE TABLE mount_skills (id, skill_id, check_attach_point);
             CREATE TABLE mount_attached_skills (mount_skill_id, attach_point_id, skill_id);
