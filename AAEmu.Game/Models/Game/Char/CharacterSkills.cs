@@ -92,7 +92,7 @@ public partial class CharacterSkills
     /// Try to learn a Passive Skill
     /// </summary>
     /// <param name="buffId"></param>
-    public void AddBuff(uint buffId)
+    public void AddBuff(uint buffId, bool notify = true)
     {
         // Check if what we want to learn is part of an active skill tree (or not part of one)
         var template = SkillManager.Instance.GetPassiveBuffTemplate(buffId);
@@ -120,7 +120,8 @@ public partial class CharacterSkills
         // Add Passive Buff
         var buff = new PassiveBuff { Id = buffId, Template = template };
         PassiveBuffs.Add(buff.Id, buff);
-        Owner.BroadcastPacket(new SCBuffLearnedPacket(Owner.ObjId, buff.Id), true);
+        if (notify)
+            Owner.BroadcastPacket(new SCBuffLearnedPacket(Owner.ObjId, buff.Id), true);
         buff.Apply(Owner);
     }
 
@@ -132,7 +133,7 @@ public partial class CharacterSkills
     /// Resets all skills from a specific ability Skill Tree
     /// </summary>
     /// <param name="abilityId"></param>
-    public void Reset(AbilityType abilityId)
+    public void Reset(AbilityType abilityId, bool notifyClient = true)
     {
         // TODO: with price...
         lock (_skillsLock)
@@ -158,7 +159,8 @@ public partial class CharacterSkills
             _removed.Add(buff.Id);
         }
 
-        Owner.BroadcastPacket(new SCSkillsResetPacket(Owner.ObjId, abilityId), true);
+        if (notifyClient)
+            Owner.BroadcastPacket(new SCSkillsResetPacket(Owner.ObjId, abilityId), true);
     }
 
     /// <summary>

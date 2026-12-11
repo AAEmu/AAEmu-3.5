@@ -47,6 +47,10 @@ public class CSStartSkillPacket() : GamePacket(CSOffsets.CSStartSkillPacket, 5)
         var skillObject = SkillObject.ReadFrom(stream, flag);
         var flagType = (int)skillObject.Flag;
 
+        if (skillId == CharacterAbilitySets.ActivateSkillId &&
+            skillObject is SkillObjectAbilitySet preset && CharacterAbilitySets.Enabled)
+            player.AbilitySetsState?.SetPendingActivationSlot(preset.SlotIndex);
+
         HarpoonMechanicsDebug.LogCsStartSkillIfHarpoon(skillId, flag, flagType, skillCaster, skillCastTarget, skillObject);
 
         player.LastPacketActivityTime = DateTime.UtcNow;

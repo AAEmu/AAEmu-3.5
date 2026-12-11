@@ -1,6 +1,7 @@
 ﻿using AAEmu.Commons.Network;
 using AAEmu.Game.Core.Packets.G2C;
 using AAEmu.Game.Models.Game.Char;
+using AAEmu.Game.Models.Game.Skills;
 
 namespace AAEmu.UnitTests.Game.Core.Packets.G2C;
 
@@ -35,5 +36,25 @@ public class AbilitySetPacketWireFormatTests
 
         const string firstSlot = "02000000010B020C030D22110000443300000100000066550000";
         await Assert.That(Convert.ToHexString(payload)).IsEqualTo("02" + firstSlot + new string('0', 56));
+    }
+
+    [Test]
+    public async Task UpdatedPacket_WritesResponseSlotAndFreeCount()
+    {
+        var packet = new SCAbilitySetUpdatedPacket(2, 1, 0);
+        var payload = packet.Write(new PacketStream()).GetBytes();
+
+        await Assert.That(Convert.ToHexString(payload)).IsEqualTo("020100000000");
+    }
+
+    [Test]
+    public async Task SwappedPacket_WritesThreeOldAndNewPairs()
+    {
+        var packet = new SCAbilitySwappedPacket(7,
+            [AbilityType.Fight, AbilityType.Magic, AbilityType.Wild],
+            [AbilityType.Illusion, AbilityType.Adamant, AbilityType.Will]);
+        var payload = packet.Write(new PacketStream()).GetBytes();
+
+        await Assert.That(Convert.ToHexString(payload)).IsEqualTo("070000010207030604");
     }
 }

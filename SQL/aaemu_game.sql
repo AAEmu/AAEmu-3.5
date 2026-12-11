@@ -193,8 +193,30 @@ CREATE TABLE IF NOT EXISTS `characters` (
   `deleted` int(11) NOT NULL DEFAULT 0,
   `return_district` int(11) NOT NULL DEFAULT 0,
   `online_time` INT(11) NOT NULL DEFAULT 0 COMMENT 'Time that the character has been online',
+  `usable_abil_set_slot_count` tinyint unsigned NOT NULL DEFAULT 1,
+  `used_free_abil_set_activation` tinyint unsigned NOT NULL DEFAULT 0,
   PRIMARY KEY (`id`, `account_id`) USING BTREE
 ) ENGINE = InnoDB CHARACTER SET = utf8 COLLATE = utf8_general_ci COMMENT = 'Basic player character data' ROW_FORMAT = DYNAMIC;
+
+CREATE TABLE IF NOT EXISTS `ability_sets` (
+  `owner`         int unsigned NOT NULL,
+  `slot`          tinyint unsigned NOT NULL,
+  `ability1`      tinyint unsigned NOT NULL DEFAULT 13,
+  `ability2`      tinyint unsigned NOT NULL DEFAULT 13,
+  `ability3`      tinyint unsigned NOT NULL DEFAULT 13,
+  `high_ability1` tinyint unsigned NOT NULL DEFAULT 13,
+  `high_ability2` tinyint unsigned NOT NULL DEFAULT 13,
+  `high_ability3` tinyint unsigned NOT NULL DEFAULT 13,
+  PRIMARY KEY (`owner`, `slot`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='Saved ability sets (3.5 skillsaver)';
+
+CREATE TABLE IF NOT EXISTS `ability_set_skills` (
+  `owner`      int unsigned NOT NULL,
+  `slot`       tinyint unsigned NOT NULL,
+  `skill_id`   int unsigned NOT NULL,
+  `is_passive` tinyint(1) NOT NULL DEFAULT 0,
+  PRIMARY KEY (`owner`, `slot`, `skill_id`, `is_passive`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='Skills and passives stored in a saved ability set';
 
 
 CREATE TABLE IF NOT EXISTS `character_arena_visits` (

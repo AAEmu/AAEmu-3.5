@@ -206,6 +206,7 @@ public partial class Character : Unit, ICharacter
         set => base.MaxHighAbilityRsc = value;
     }
     public List<AbilitySetInfo> AbilitySets { get; } = [];
+    public CharacterAbilitySets AbilitySetsState { get; private set; }
     public byte AbilitySetFreeActivationCount { get; set; }
     public byte UsableAbilitySetSlotCount { get; set; } = 1;
     public CharacterPortals Portals { get; set; }
@@ -1405,6 +1406,7 @@ public partial class Character : Unit, ICharacter
     public Character(UnitCustomModelParams modelParams)
     {
         InitializeAchievementState();
+        AbilitySetsState = new CharacterAbilitySets(this);
         SkillActiveTypes = new CharacterSkillActiveTypes(this);
         _options = [];
         _hostilePlayers = new ConcurrentDictionary<uint, DateTime>();
@@ -2618,6 +2620,7 @@ public partial class Character : Unit, ICharacter
             // Inventory.Load(connection);
             Abilities = new CharacterAbilities(this);
             Abilities.Load(connection);
+            AbilitySetsState?.Load(connection);
             Actability = new CharacterActability(this);
             Actability.Load(connection);
             Skills = new CharacterSkills(this);
@@ -2828,6 +2831,7 @@ public partial class Character : Unit, ICharacter
 
             // Inventory?.Save(connection, transaction);
             Abilities?.Save(connection, transaction);
+            AbilitySetsState?.Save(connection, transaction);
             Actability?.Save(connection, transaction);
             Appellations?.Save(connection, transaction);
             // Save active buffs that should persist across logout (SaveRuleId > 0)

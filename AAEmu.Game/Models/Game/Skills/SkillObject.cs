@@ -16,6 +16,7 @@ public enum SkillObjectType
     ItemGradeEnchantingSupport = 7,
     ItemEvolvingSupport = 9,
     ItemSocketingSupport = 11,
+    ActiveAbilitySet = 14,
     SpecialAbility = 18
 }
 
@@ -76,6 +77,9 @@ public class SkillObject : PacketMarshaler
             case SkillObjectType.ItemSocketingSupport:
                 obj = new SkillObjectItemSocketingSupport();
                 break;
+            case SkillObjectType.ActiveAbilitySet:
+                obj = new SkillObjectAbilitySet();
+                break;
             case SkillObjectType.SpecialAbility:
                 obj = new SkillObjectSpecialAbility();
                 break;
@@ -87,6 +91,25 @@ public class SkillObject : PacketMarshaler
 
         obj.Flag = flag;
         return obj;
+    }
+}
+
+/// <summary>SkillObject 14 в 3.5: однобайтовый индекс слота набора способностей.</summary>
+public sealed class SkillObjectAbilitySet : SkillObject
+{
+    public byte SlotIndex { get; set; }
+
+    public SkillObjectAbilitySet()
+    {
+        Flag = SkillObjectType.ActiveAbilitySet;
+    }
+
+    public override void Read(PacketStream stream) => SlotIndex = stream.ReadByte();
+
+    public override PacketStream Write(PacketStream stream)
+    {
+        base.Write(stream);
+        return stream.Write(SlotIndex);
     }
 }
 
