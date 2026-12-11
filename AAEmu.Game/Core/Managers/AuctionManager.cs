@@ -161,6 +161,8 @@ public class AuctionManager(IItemManager itemManager, INameManager nameManager, 
 
     public void BidOnAuctionLot(Character player, uint auctioneerId, uint auctioneerId2, AuctionLot lot, AuctionBid bid)
     {
+        using var operation = PersistenceOperationScope.Enter();
+
         if (player == null || lot == null || bid == null)
         {
             Logger.Warn("Invalid arguments passed to BidOnAuctionLot.");

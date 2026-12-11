@@ -65,6 +65,19 @@ public class SaveManager(
     {
         if (_isSaving)
             return false;
+
+        // A save started inside a money operation on the same thread must hand the write
+        // back to that operation's own commit; taking the gate here would deadlock.
+        var saveScope = PersistenceSaveScope.TryEnter();
+        if (saveScope == null)
+            return false;
+
+        using (saveScope)
+            return SaveCore();
+    }
+
+    private bool SaveCore()
+    {
         var saved = false;
         lock (SaveLock)
         {

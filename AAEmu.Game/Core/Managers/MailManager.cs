@@ -57,6 +57,8 @@ public class MailManager(IMailIdManager mailIdManager, INameManager nameManager,
 
     public bool Send(BaseMail mail)
     {
+        using var operation = PersistenceOperationScope.Enter();
+
         // Verify Receiver
         var targetName = nameManager.GetCharacterName(mail.Header.ReceiverId);
         var targetId = nameManager.GetCharacterId(mail.Header.ReceiverName);
