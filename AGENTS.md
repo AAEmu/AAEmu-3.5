@@ -27,7 +27,7 @@ The project is licensed under the GNU Lesser General Public License v3 (or later
   - MySQL 8.0 for account, character, and world persistence (`MySql.Data`).
   - SQLite (`Microsoft.Data.Sqlite`) for the bundled `AAEmu.Game/Data/compact.sqlite3` read-only game-data cache.
 - **Scripting / commands:** C# scripting via `Microsoft.CodeAnalysis.CSharp.Scripting`; Lua via `NLua`; in-game GM commands live under `AAEmu.Game/Scripts/Commands`.
-- **Physics:** `Jitter2` for collision/physics.
+- **Physics:** in-process managed simulation (`AAEmu.Geometry`, `AAEmu.Game/Physics`) based on the local port of the ArcheageZones algorithms; no external zone host and no Jitter2 package reference.
 - **Logging:** NLog (`NLog.config` next to each executable).
 - **Dependency injection:** `Microsoft.Extensions.DependencyInjection` / `Microsoft.Extensions.Hosting`.
 - **Observability (login server):** OpenTelemetry OTLP export when `OTEL_EXPORTER_OTLP_ENDPOINT` is set.
@@ -38,12 +38,14 @@ The project is licensed under the GNU Lesser General Public License v3 (or later
 ```
 .
 ├── AAEmu.Game/                 # Game server executable and logic
-│   ├── Core/Managers/          # Singleton manager classes (world, units, schedules, ...)
+│   ├── Core/Managers/          # Singleton manager classes (world, units, schedules, bots, ...)
+│   ├── Core/Managers/Bots/     # Navigation planner and pathfinding helpers
 │   ├── Core/Network/           # TCP connections and packet routing
 │   ├── Core/Packets/           # Packet definitions (C2G, G2C, L2G, G2L, proxy, debug)
 │   ├── Data/                   # Static data: compact.sqlite3, paths, portals, world configs
 │   ├── GameData/               # Game-data loading framework
 │   ├── Models/                 # Domain models (units, items, skills, quests, housing, ...)
+│   ├── Physics/                # In-process hull and static-collision simulation
 │   ├── Scripts/                # GM commands and script hooks
 │   ├── Services/               # Web API, Discord bot, game service host
 │   └── Configurations/         # JSON config files copied to output
@@ -52,11 +54,13 @@ The project is licensed under the GNU Lesser General Public License v3 (or later
 │   ├── Models/                 # Login domain models and configuration
 │   └── Properties/             # Resources
 ├── AAEmu.Commons/              # Shared utilities
+├── AAEmu.Geometry/             # Geometry/collision assets shared with the physics simulation
 ├── AAEmu.Aspire.AppHost/       # Aspire local-dev orchestrator
 ├── AAEmu.UnitTests/            # TUnit unit tests
 ├── AAEmu.IntegrationTests/     # xUnit v3 game-server integration tests
 ├── AAEmu.Login.IntegrationTests/ # xUnit v3 login-server integration tests
 ├── SQL/                        # Base schemas and incremental update scripts
+├── Tools/                      # GeometryProbe, WorldConverter and other data tools
 ├── Scripts/                    # Build/run helper scripts (.bat, .sh, .ps1)
 ├── Docs/                       # Markdown documentation (English + Russian)
 └── Directory.Build.props       # Shared MSBuild properties
