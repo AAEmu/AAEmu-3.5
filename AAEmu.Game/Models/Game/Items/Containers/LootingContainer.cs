@@ -26,6 +26,9 @@ public class LootingContainer(IBaseUnit owner)
     // ReSharper disable once InconsistentNaming
     private static Logger Logger = LogManager.GetCurrentClassLogger();
 
+    // Kill switch: AAEMU_LOOT_DICE_RULES=0 restores the old 1..99 roll and its winner selection.
+    private static readonly bool UseDiceRules = Environment.GetEnvironmentVariable("AAEMU_LOOT_DICE_RULES") != "0";
+
     // TODO: Make loot range and timing settings configurable
     /// <summary>
     /// Maximum range from owner to be permitted to loot (don't allow looting by far away people)
@@ -501,7 +504,9 @@ public class LootingContainer(IBaseUnit owner)
         if (itemEntry == null)
             return;
 
-        var rollResult = rollRequest ? (sbyte)Random.Shared.Next(1, 100) : (sbyte)-1;
+        var rollResult = !rollRequest
+            ? (sbyte)-1
+            : UseDiceRules ? LootDiceRules.Roll(Random.Shared.Next) : (sbyte)Random.Shared.Next(1, 100);
         itemEntry.PlayerRolls[player] = rollResult;
 
         // Notify the others of this roll result
@@ -529,33 +534,43 @@ public class LootingContainer(IBaseUnit owner)
             targetPlayer?.SendPacket(new SCLootDiceSummaryPacket(LootOwnerType, LootOwner.ObjId, itemEntry.ItemIndex, itemEntry.PlayerRolls));
         }
 
-        // Find the highest rolled value (a bid of 1..100 is won by the largest number).
-        var positiveRolls = itemEntry.PlayerRolls
-            .Where(x => x.Value > 0)
-            .Select(x => (int)x.Value)
-            .ToList();
-        var highestResult = positiveRolls.Count > 0 ? positiveRolls.Max() : 0;
-
-        // Only the rollers at that value can win; ties are resolved randomly below.
-        var highestEntries = itemEntry.PlayerRolls
-            .Where(x => x.Value == highestResult)
-            .OrderBy(x => x.Value)
-            .ToList();
-
-        if (highestEntries.Count <= 0)
+        Character winner;
+        if (UseDiceRules)
         {
-            // Everybody passed or didn't roll, set it to public
-            itemEntry.PlayerRolls.Clear();
-            return;
+            var picked = LootDiceRules.PickWinner(itemEntry.PlayerRolls, Random.Shared.Next);
+            if (picked == null)
+            {
+                // Everybody passed or didn't answer, set it to public.
+                itemEntry.PlayerRolls.Clear();
+                return;
+            }
+            winner = picked;
+        }
+        else
+        {
+            // Legacy selection kept for AAEMU_LOOT_DICE_RULES=0.
+            var positiveRolls = itemEntry.PlayerRolls
+                .Where(x => x.Value > 0)
+                .Select(x => (int)x.Value)
+                .ToList();
+            var highestResult = positiveRolls.Count > 0 ? positiveRolls.Max() : 0;
+            var highestEntries = itemEntry.PlayerRolls
+                .Where(x => x.Value == highestResult)
+                .OrderBy(x => x.Value)
+                .ToList();
+
+            if (highestEntries.Count <= 0)
+            {
+                itemEntry.PlayerRolls.Clear();
+                return;
+            }
+
+            winner = highestEntries[Random.Shared.Next(highestEntries.Count)].Key;
         }
 
-        // Select random winner (if multiple people roll the same)
-        var pickIndex = Random.Shared.Next(highestEntries.Count);
-        var highestEntry = highestEntries[pickIndex];
-
         // Mark winner
-        itemEntry.HighestRoller = highestEntry.Key.Id;
-        TryDistributeLootToPlayer(highestEntry.Key, itemEntry, false);
+        itemEntry.HighestRoller = winner.Id;
+        TryDistributeLootToPlayer(winner, itemEntry, false);
     }
 
     private bool TryDistributeLootToPlayer(Character player, LootingContainerItemEntry itemEntry, bool didLootAll)
