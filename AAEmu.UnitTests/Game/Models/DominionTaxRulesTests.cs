@@ -14,6 +14,16 @@ public class DominionTaxRulesTests
     }
 
     [Test]
+    public async Task AdminRateIsClampedToTheAssessedRange()
+    {
+        await Assert.That(DominionTaxRules.ClampPropertyRate(-5)).IsEqualTo(0);
+        await Assert.That(DominionTaxRules.ClampPropertyRate(20)).IsEqualTo(20);
+        await Assert.That(DominionTaxRules.ClampPropertyRate(1000)).IsEqualTo(50);
+        await Assert.That(DominionTaxRules.IsValidPropertyRate(
+            DominionTaxRules.ClampPropertyRate(1000))).IsTrue();
+    }
+
+    [Test]
     public async Task RateChangeWaitsOneHour()
     {
         const long now = 1_000_000;

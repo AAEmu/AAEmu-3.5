@@ -62,7 +62,8 @@ public readonly record struct DominionPropertyTaxAssessment(bool HasAuthority, u
 /// <remarks>
 /// A territory is keyed by its zone group. The row keeps the owning expedition, the lodestone
 /// house, the tax state and the national monument; the guard-tower radii are static content
-/// (<c>guard_tower_settings</c>). The siege calendar, participants and outcome are a later phase.
+/// (<c>guard_tower_settings</c>). The siege calendar, participants and HQ are implemented here;
+/// winner selection and outcome credit still need an evidenced 3.5 capture.
 /// </remarks>
 public class DominionManager : Singleton<DominionManager>
 {
@@ -127,6 +128,7 @@ public class DominionManager : Singleton<DominionManager>
     private readonly Dictionary<uint, DominionRecord> _records = [];
     private readonly Dictionary<uint, GuardTowerSetting> _guardSettings = [];
     private readonly Dictionary<uint, SiegePhase> _lastSiegePhases = [];
+    private readonly Dictionary<uint, long> _lastSiegeCycles = [];
     private readonly Dictionary<uint, long> _reinforcedSiegeCycle = [];
     private readonly Dictionary<(uint ZoneGroupId, uint CharacterId), bool> _siegeSeals = [];
     private readonly Dictionary<(uint ZoneGroupId, bool Defense), HeadquartersRecord> _headquarters = [];
@@ -632,6 +634,44 @@ public class DominionManager : Singleton<DominionManager>
         live?.Delete();
     }
 
+    /// <summary>
+    /// Clears the previous cycle's roster and offense camp so a character can enlist again next
+    /// week. Called once when the weekly cycle key changes, never on the first observed cycle.
+    /// </summary>
+    private void ResetSiegeCycle(uint zoneGroupId)
+    {
+        List<SiegeParticipantRecord> removed;
+        HeadquartersRecord offense;
+        lock (_siegeLock)
+        {
+            removed = _siegeParticipants.Where(p => p.ZoneGroupId == zoneGroupId).ToList();
+            foreach (var participant in removed)
+                _siegeParticipants.Remove(participant);
+
+            foreach (var key in _siegeSeals.Keys.Where(key => key.ZoneGroupId == zoneGroupId).ToList())
+                _siegeSeals.Remove(key);
+
+            _reinforcedSiegeCycle.Remove(zoneGroupId);
+        }
+
+        lock (_sync)
+        {
+            EnsureLoadedLocked();
+            if (_headquarters.Remove((zoneGroupId, false), out offense))
+                DeleteHeadquartersLocked(offense);
+        }
+
+        DeleteSiegeParticipantsLocked(zoneGroupId);
+        foreach (var participant in removed)
+        {
+            WorldManager.Instance.BroadcastPacketToServer(
+                new SCSiegeMemberPacket((ushort)zoneGroupId, participant.ExpeditionId,
+                    participant.CharacterId, false));
+        }
+        Logger.Info("Siege: zone group {0} cycle reset, {1} roster entries cleared",
+            zoneGroupId, removed.Count);
+    }
+
     /// <summary>Changes the territory tax rate. Only the owning expedition may do this.</summary>
     public DominionTaxChangeResult SetTaxRate(Character character, ushort zoneGroupId, int taxRate)
     {
@@ -675,7 +715,7 @@ public class DominionManager : Singleton<DominionManager>
             if (!_records.TryGetValue(zoneGroupId, out record))
                 return false;
 
-            record.TaxRate = Math.Clamp(taxRate, 0, 1000);
+            record.TaxRate = DominionTaxRules.ClampPropertyRate(taxRate);
             record.LastTaxRateChangedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             SaveLocked(record);
         }
@@ -1220,6 +1260,17 @@ public class DominionManager : Singleton<DominionManager>
                     schedule.ZoneGroupId, phase, until);
             }
 
+            var cycleKey = SiegePhaseRules.GetCycle(schedule, now).AuctionStart.Ticks;
+            bool cycleChanged;
+            lock (_siegeLock)
+            {
+                cycleChanged = _lastSiegeCycles.TryGetValue(schedule.ZoneGroupId, out var previousCycle) &&
+                               previousCycle != cycleKey;
+                _lastSiegeCycles[schedule.ZoneGroupId] = cycleKey;
+            }
+            if (cycleChanged)
+                ResetSiegeCycle(schedule.ZoneGroupId);
+
             if (phase == SiegePhase.Siege)
                 TrySendReinforcements(schedule, territory?.OwnerExpeditionId ?? 0, now);
 
@@ -1470,6 +1521,22 @@ public class DominionManager : Singleton<DominionManager>
         {
             Logger.Error(exception, "Dominion: failed to save siege participant {0}/{1}",
                 record.ZoneGroupId, record.ExpeditionId);
+        }
+    }
+
+    private void DeleteSiegeParticipantsLocked(uint zoneGroupId)
+    {
+        try
+        {
+            using var connection = MySQL.CreateConnection();
+            using var command = connection.CreateCommand();
+            command.CommandText = "DELETE FROM dominion_siege_participants WHERE `zone_group_id` = @zone";
+            command.Parameters.AddWithValue("@zone", zoneGroupId);
+            command.ExecuteNonQuery();
+        }
+        catch (Exception exception)
+        {
+            Logger.Error(exception, "Dominion: failed to clear siege participants for zone {0}", zoneGroupId);
         }
     }
 

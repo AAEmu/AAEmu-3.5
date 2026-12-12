@@ -7,7 +7,7 @@ using AAEmu.Game.Utils.Scripts;
 
 namespace AAEmu.Game.Scripts.Commands;
 
-/// <summary>Inspection of the weekly siege calendar (server-side state, no client packets yet).</summary>
+/// <summary>Inspection of the weekly siege calendar and its implemented G2C state packets.</summary>
 public class SiegeCmd : ICommand
 {
     public string[] CommandNames { get; set; } = ["siege", "sieges"];

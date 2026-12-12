@@ -16,6 +16,9 @@ public static class DominionTaxRules
 
     public static bool IsValidPropertyRate(int rate) => rate is >= 0 and <= MaxPropertyTaxRate;
 
+    /// <summary>GM changes must stay inside the same range the tax assessment accepts.</summary>
+    public static int ClampPropertyRate(int rate) => Math.Clamp(rate, 0, MaxPropertyTaxRate);
+
     public static bool IsValidNationalRate(int rate) => rate is >= 0 and <= MaxNationalTaxRate;
 
     public static bool CanChangePropertyRate(long lastChangedAt, long now) =>
