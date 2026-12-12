@@ -1,0 +1,29 @@
+name: SonarCloud
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: ["*"]
+
+jobs:
+  sonar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - name: Install Sonar scanner
+        run: dotnet tool install --global dotnet-sonarscanner
+      - name: Build and analyze
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          if [ -z "$SONAR_TOKEN" ]; then echo "SONAR_TOKEN not set, skipping"; exit 0; fi
+          dotnet sonarscanner begin /k:"AAEmu_AAC3500" /o:"aaemu" /d:sonar.token="$SONAR_TOKEN" /d:sonar.cs.opencover.reportsPaths="**/coverage.opencover.xml"
+          dotnet build -c Release --nologo
+          dotnet sonarscanner end /d:sonar.token="$SONAR_TOKEN"
