@@ -115,6 +115,10 @@ public class GameNetwork : Singleton<GameNetwork>
         RegisterPacket(CSOffsets.CSSaveAbilitySetPacket, 5, typeof(CSSaveAbilitySetPacket));
         RegisterPacket(CSOffsets.CSDeleteAbilitySetPacket, 5, typeof(CSDeleteAbilitySetPacket));
         RegisterPacket(CSOffsets.CSRequestExpandAbilitySetSlotPacket, 5, typeof(CSRequestExpandAbilitySetSlotPacket));
+        RegisterPacket(CSOffsets.CSUseBlessUthstinInitStatsPacket, 5, typeof(CSUseBlessUthstinInitStatsPacket));
+        RegisterPacket(CSOffsets.CSUseBlessUthstinExtendMaxStatsPacket, 5, typeof(CSUseBlessUthstinExtendMaxStatsPacket));
+        RegisterPacket(CSOffsets.CSBlessUthstinUseApplyStatsItemPacket, 5, typeof(CSBlessUthstinUseApplyStatsItemPacket));
+        RegisterPacket(CSOffsets.CSBlessUthstinApplyStatsPacket, 5, typeof(CSBlessUthstinApplyStatsPacket));
         RegisterPacket(CSOffsets.CSItemChangerPacket, 5, typeof(CSItemChangerPacket));
         RegisterPacket(CSOffsets.CSStopCastingPacket, 5, typeof(CSStopCastingPacket));
         RegisterPacket(CSOffsets.CSFireCastingSkillPacket, 5, typeof(CSFireCastingSkillPacket));

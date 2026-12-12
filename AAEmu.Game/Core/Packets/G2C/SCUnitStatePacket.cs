@@ -447,15 +447,7 @@ public class SCUnitStatePacket : GamePacket
             stream.Write(2); // premium
 
             #region Stats
-            for (uint j = 0; j < 5; j++)
-            {
-                stream.Write(0); // stats
-            }
-
-            stream.Write(0);  // extendMaxStats
-            stream.Write(0);  // applyExtendCount
-            stream.Write(0);  // applyNormalCount
-            stream.Write(0);  // applySpecialCount
+            character?.BlessUthstin?.WriteStats(stream);
             #endregion Stats
 
             stream.WritePisc(0, 0, 0, 0);

@@ -3,6 +3,7 @@ using AAEmu.Game.Core.Managers;
 using AAEmu.Game.Core.Network.Game;
 using AAEmu.Game.Core.Packets.G2C;
 using AAEmu.Game.Models.Game.Chat;
+using AAEmu.Game.Models.Game.Char;
 
 namespace AAEmu.Game.Core.Packets.C2G;
 
@@ -32,6 +33,9 @@ public class CSNotifyInGamePacket() : GamePacket(CSOffsets.CSNotifyInGamePacket,
         Connection.ActiveChar.Expedition?.OnCharacterLogin(Connection.ActiveChar);
 
         Connection.ActiveChar.UpdateGearBonuses(null, null);
+
+        if (CharacterBlessUthstin.Enabled)
+            Connection.ActiveChar.BlessUthstin?.SendLoginApply();
 
         // Achievements are pushed, never requested: resolve the state the engine can prove on its
         // own, re-evaluate everything, then send the list the client opens its window from.

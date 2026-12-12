@@ -5,6 +5,7 @@ using AAEmu.Game.Models.Game.Skills.DynamicEffects;
 using AAEmu.Game.Models.Game.Units;
 
 using Newtonsoft.Json.Linq;
+using AAEmu.UnitTests.Utils.Mocks;
 
 namespace AAEmu.UnitTests.Game.Models.Game.Char;
 
@@ -53,7 +54,7 @@ public class UstinRulesTests
     [Test]
     public async Task ConfirmationCommitsTheOfferCancellationDropsIt()
     {
-        var state = new CharacterBlessUthstin([10, 10, 10, 10, 10]);
+        var state = new CharacterBlessUthstin(new CharacterMock(), [10, 10, 10, 10, 10]);
         await Assert.That(state.TryOffer(Descriptor(), _ => 0)).IsTrue();
         await Assert.That(state.TryApply(true)).IsTrue();
 
@@ -70,7 +71,7 @@ public class UstinRulesTests
     [Test]
     public async Task InitAndExtendUpdateState()
     {
-        var state = new CharacterBlessUthstin();
+        var state = new CharacterBlessUthstin(new CharacterMock());
         await Assert.That(state.TryExtend()).IsTrue();
         await Assert.That(state.ExtendMaxStats).IsEqualTo(20);
         await Assert.That(state.ApplyExtendCount).IsEqualTo(1);

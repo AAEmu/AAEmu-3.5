@@ -91,14 +91,7 @@ public class CharacterStatePacket : GamePacket
         #endregion
 
         #region read_1F80
-        for (var i = 0; i < 5; i++)
-        {
-            stream.Write(0);    // stats
-        }
-        stream.Write(0);        // extendMaxStats
-        stream.Write(0);        // applyExtendCount
-        stream.Write(0);        // applyNormalCount
-        stream.Write(0);        // applySpecialCount
+        _character.BlessUthstin?.WriteStats(stream);
         #endregion
         return stream;
     }
