@@ -1,6 +1,7 @@
 ﻿#nullable enable
 
 using AAEmu.Commons.Network;
+using AAEmu.Game.Core.Managers;
 using AAEmu.Commons.Utils.DB;
 using AAEmu.Game.Core.Packets.G2C;
 using AAEmu.Game.Models.Game.Items;
@@ -49,7 +50,7 @@ public sealed class CharacterBlessUthstin
     internal int PendingDropPoints { get; private set; }
     internal int PendingSkillType { get; private set; }
 
-    public bool TryOffer(BlessUthstin descriptor, Func<int, int> next)
+    public bool TryOffer(BlessUthstin descriptor, Func<int, int> next, uint skillType = 0)
     {
         var rise = BlessUthstinRules.Pick(descriptor.RiseWeight, next);
         var drop = BlessUthstinRules.Pick(descriptor.DropWeight, next);
@@ -68,7 +69,7 @@ public sealed class CharacterBlessUthstin
             PendingDrop = drop;
             PendingRisePoints = descriptor.Rise;
             PendingDropPoints = descriptor.Drop;
-            PendingSkillType = 0;
+            PendingSkillType = (int)skillType;
         }
         return true;
     }
@@ -116,10 +117,10 @@ public sealed class CharacterBlessUthstin
             if (apply && PendingRise != UnitAttribute.Fai)
             {
                 if (rise != PendingRise || drop != PendingDrop ||
-                    incStatsPoint != PendingRisePoints || decStatsPoint != PendingDropPoints)
+                    incStatsPoint != PendingRisePoints || decStatsPoint != PendingDropPoints ||
+                    (PendingSkillType != 0 && skillType != PendingSkillType))
                     return false;
             }
-            PendingSkillType = skillType;
         }
 
         if (!apply)
@@ -189,12 +190,14 @@ public sealed class CharacterBlessUthstin
         }
     }
 
-    public bool TryUseApplyItem(long itemId)
+    public bool TryUseApplyItem(ulong itemInstanceId)
     {
-        if (itemId != BlessUthstinRules.ApplyItemId)
+        // 3.5 capture 2026-07-25: the C2G body carries the item instance id, not its template id.
+        var item = ItemManager.Instance.GetItemByItemId(itemInstanceId);
+        if (item == null || item.TemplateId != BlessUthstinRules.ApplyItemId)
             return false;
 
-        var descriptor = LoadDescriptor(itemId);
+        var descriptor = LoadDescriptor(BlessUthstinRules.ApplyItemId, out var skillType);
         if (descriptor == null)
             return false;
         var cost = BlessUthstinRules.ApplyCost(NormalApplyCount);
@@ -205,7 +208,7 @@ public sealed class CharacterBlessUthstin
         if (cost > 0 && !Owner.ChangeMoney(SlotType.Inventory, SlotType.None, cost, ItemTaskType.AbilityChange))
             return false;
 
-        if (!TryOffer(descriptor, count => Random.Shared.Next(Math.Max(1, count))))
+        if (!TryOffer(descriptor, count => Random.Shared.Next(Math.Max(1, count)), skillType))
             return false;
 
         Owner.SendPacket(new SCBlessUthstinConsumeApplyStatsPacket(Owner.ObjId, true,
@@ -213,20 +216,24 @@ public sealed class CharacterBlessUthstin
         return true;
     }
 
-    private BlessUthstin? LoadDescriptor(long itemId)
+    private BlessUthstin? LoadDescriptor(uint itemTemplateId, out uint skillId)
     {
+        skillId = 0;
         try
         {
             using var connection = SQLite.CreateConnection();
             using var command = connection.CreateCommand();
             command.CommandText =
-                "SELECT d.effect FROM skill_dynamic_effects d JOIN items i ON i.use_skill_id = d.skill_id " +
+                "SELECT d.effect, d.skill_id FROM skill_dynamic_effects d JOIN items i ON i.use_skill_id = d.skill_id " +
                 "WHERE i.id = @item AND d.effect LIKE '%bless_uthstin%' LIMIT 1";
-            command.Parameters.AddWithValue("@item", itemId);
-            var json = command.ExecuteScalar() as string;
-            if (string.IsNullOrEmpty(json))
+            command.Parameters.AddWithValue("@item", itemTemplateId);
+            using var reader = command.ExecuteReader();
+            if (!reader.Read())
                 return null;
-            return new BlessUthstin(JObject.Parse(json), json);
+
+            var json = reader.GetString(0);
+            skillId = checked((uint)reader.GetInt32(1));
+            return string.IsNullOrEmpty(json) ? null : new BlessUthstin(JObject.Parse(json), json);
         }
         catch (Exception)
         {

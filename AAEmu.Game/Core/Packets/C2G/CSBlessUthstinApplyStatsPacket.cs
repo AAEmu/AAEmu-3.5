@@ -22,6 +22,9 @@ public class CSBlessUthstinApplyStatsPacket() : GamePacket(CSOffsets.CSBlessUths
         DecStatsKind = stream.ReadInt32();
         IncStatsPoint = stream.ReadInt32();
         DecStatsPoint = stream.ReadInt32();
+        // 3.5 capture 2026-07-25 carries two additional u32 fields after the points.
+        stream.ReadInt32();
+        stream.ReadInt32();
 
         if (CharacterBlessUthstin.Enabled)
             Connection.ActiveChar?.BlessUthstin?.TryConfirm(Apply, SkillType, IncStatsKind, DecStatsKind,
