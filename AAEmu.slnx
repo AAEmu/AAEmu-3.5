@@ -122,6 +122,7 @@
   </Folder>
   <Folder Name="/Tools/">
     <Project Path="Tools/GeometryProbe/AAEmu.GeometryProbe.csproj" />
+    <Project Path="Tools/PacketRecorder/AAEmu.PacketRecorder.csproj" />
     <Project Path="Tools/WorldConverter/AAEmu.WorldConverter.csproj" />
   </Folder>
   <Folder Name="/Tests/">
