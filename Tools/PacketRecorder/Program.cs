@@ -15,6 +15,9 @@ internal static class Program
 {
     private static async Task<int> Main(string[] args)
     {
+        if (args.Length == 2 && args[0] == "--summary")
+            return Summarize(args[1]);
+
         if (!TryParse(args, out var listen, out var target, out var output))
         {
             Console.Error.WriteLine("Usage: --listen host:port --target host:port --output file.aarc1");
@@ -78,6 +81,42 @@ internal static class Program
         {
             output.Close();
         }
+    }
+
+    private static int Summarize(string path)
+    {
+        if (!File.Exists(path))
+        {
+            Console.Error.WriteLine($"Trace not found: {path}");
+            return 1;
+        }
+
+        using var stream = File.OpenRead(path);
+        if (!PacketTrace.TryReadHeader(stream))
+        {
+            Console.Error.WriteLine("Not an AARC1 trace.");
+            return 1;
+        }
+
+        var counts = new Dictionary<PacketTraceDirection, Dictionary<ushort, int>>();
+        var chunks = 0;
+        while (PacketTrace.ReadChunk(stream) is { } chunk)
+        {
+            chunks++;
+            if (!counts.TryGetValue(chunk.Direction, out var perDirection))
+                counts[chunk.Direction] = perDirection = [];
+            foreach (var opcode in PacketTrace.FrameOpCodes(chunk.Bytes, chunk.Bytes.Length))
+                perDirection[opcode] = perDirection.GetValueOrDefault(opcode) + 1;
+        }
+
+        Console.WriteLine($"AARC1: {chunks} chunks");
+        foreach (var (direction, perDirection) in counts)
+        {
+            Console.WriteLine($"{direction}: {perDirection.Count} distinct opcodes");
+            foreach (var (opcode, count) in perDirection.OrderByDescending(e => e.Value).Take(20))
+                Console.WriteLine($"  0x{opcode:X4}: {count}");
+        }
+        return 0;
     }
 
     private static bool TryParse(string[] args, out IPEndPoint? listen, out IPEndPoint? target, out string? output)
