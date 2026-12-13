@@ -354,6 +354,18 @@ public partial class ItemContainer
         if (ReferenceEquals(currentPreferredSlotItem, item))
             return true;
 
+        // A newly created item has no preferred slot (AcquireDefaultItem uses -1). Fall back to any
+        // compatible stack in this container so acquisitions that bypass the direct merge loop in
+        // AcquireDefaultItemCore still form a single stack instead of one slot per unit.
+        if (currentPreferredSlotItem == null && sourceContainer == null && item.Template.MaxCount > 1)
+        {
+            currentPreferredSlotItem = Items.FirstOrDefault(existing =>
+                existing != null &&
+                !ReferenceEquals(existing, item) &&
+                existing.Count + item.Count <= item.Template.MaxCount &&
+                ItemStackRules.CanMerge(item, existing, item.Template.MaxCount));
+        }
+
         var newSlot = -1;
         var canAddToSameSlot = false;
 
@@ -379,7 +391,7 @@ public partial class ItemContainer
             ItemStackRules.CanMerge(item, currentPreferredSlotItem, item.Template.MaxCount) &&
             item.Count + currentPreferredSlotItem.Count <= item.Template.MaxCount)
         {
-            newSlot = preferredSlot;
+            newSlot = currentPreferredSlotItem.Slot;
             canAddToSameSlot = true;
         }
         else
