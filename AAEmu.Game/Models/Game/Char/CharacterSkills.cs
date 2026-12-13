@@ -9,6 +9,10 @@ namespace AAEmu.Game.Models.Game.Char;
 
 public partial class CharacterSkills
 {
+    // Kill switch: AAEMU_PASSIVE_LEVEL_RULES=0 restores the old ungated learn path.
+    private static readonly bool UsePassiveLevelRules =
+        Environment.GetEnvironmentVariable("AAEMU_PASSIVE_LEVEL_RULES") != "0";
+
     private enum SkillType : byte
     {
         Skill = 1,
@@ -97,6 +101,9 @@ public partial class CharacterSkills
         // Check if what we want to learn is part of an active skill tree (or not part of one)
         var template = SkillManager.Instance.GetPassiveBuffTemplate(buffId);
         if (template == null || !CanLearnInTree(template.AbilityId))
+            return;
+
+        if (UsePassiveLevelRules && !PassiveBuffLevelRules.CanLearn(Owner.Level, template.Level))
             return;
 
         // Get total skill points for the player's level
