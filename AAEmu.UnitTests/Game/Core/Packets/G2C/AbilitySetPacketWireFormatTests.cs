@@ -47,6 +47,35 @@ public class AbilitySetPacketWireFormatTests
         await Assert.That(Convert.ToHexString(payload)).IsEqualTo("020100000000");
     }
 
+    // 3.5 capture 2026-02-16: ability swap and two high-ability reassignments.
+    [Test]
+    public async Task SwappedPacket_MatchesCapturedTriads()
+    {
+        var first = new SCAbilitySwappedPacket(0x00E543,
+            [AbilityType.Wild, AbilityType.Vocation, AbilityType.Will],
+            [AbilityType.Wild, AbilityType.Vocation, AbilityType.Will])
+            .Write(new PacketStream()).GetBytes();
+        var second = new SCAbilitySwappedPacket(0x012B22,
+            [AbilityType.Vocation, AbilityType.None, AbilityType.None],
+            [AbilityType.Adamant, AbilityType.None, AbilityType.None])
+            .Write(new PacketStream()).GetBytes();
+
+        await Assert.That(Convert.ToHexString(first)).IsEqualTo("43E500060608080404");
+        await Assert.That(Convert.ToHexString(second)).IsEqualTo("222B0108030D0D0D0D");
+    }
+
+    [Test]
+    public async Task HighAbilityActived_MatchesCapturedFrames()
+    {
+        var first = new SCHighAbilityActivedPacket(0x00E543, 1, AbilityType.Wild, 0, AbilityType.None, true)
+            .Write(new PacketStream()).GetBytes();
+        var second = new SCHighAbilityActivedPacket(0x00E543, 0, AbilityType.None, 1, AbilityType.Wild, true)
+            .Write(new PacketStream()).GetBytes();
+
+        await Assert.That(Convert.ToHexString(first)).IsEqualTo("43E5000106000D01");
+        await Assert.That(Convert.ToHexString(second)).IsEqualTo("43E500000D010601");
+    }
+
     [Test]
     public async Task SwappedPacket_WritesThreeOldAndNewPairs()
     {

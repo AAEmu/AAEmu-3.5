@@ -24,6 +24,16 @@ public class BuffPacketTests
     }
 
     [Test]
+    public async Task UpdatedBuff_MatchesCapturedBytes()
+    {
+        // 3.5 capture 2026-02-16, decoded with Rules_Archeage3503AAC.xml and IndexDll=7.
+        var payload = new SCBuffUpdatedPacket(54462, 1181, 1, 746)
+            .Write(new PacketStream()).GetBytes();
+
+        await Assert.That(Convert.ToHexString(payload)).IsEqualTo("BED4009D04000001000000EA020000");
+    }
+
+    [Test]
     public async Task GlideRemoval_PreservesClientBuffIdentityAndPosition()
     {
         var position = new Vector3(10, 20, 30);
