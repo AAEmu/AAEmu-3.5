@@ -1,3 +1,4 @@
+-- AAEmu: replay-safe
 -- Bless Uthstin per-character state (3.5). Fixed stat list, no pages (10.x-only).
 CREATE TABLE IF NOT EXISTS `character_bless_uthstin` (
   `owner`             int unsigned NOT NULL,

@@ -1,8 +1,29 @@
+-- AAEmu: replay-safe
 -- 3.5 skillsaver (ability set): three slots, high abilities stored with each slot.
 -- Empty ability sentinel is 13 (AbilityType.None) in the 3.5 client, not 30 (10.x).
-ALTER TABLE `characters`
-  ADD COLUMN `usable_abil_set_slot_count` TINYINT UNSIGNED NOT NULL DEFAULT 1,
-  ADD COLUMN `used_free_abil_set_activation` TINYINT UNSIGNED NOT NULL DEFAULT 0;
+SET @ability_set_slot_count_ddl = IF(
+  EXISTS (
+    SELECT 1 FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'characters' AND COLUMN_NAME = 'usable_abil_set_slot_count'
+  ),
+  'DO 0',
+  'ALTER TABLE `characters` ADD COLUMN `usable_abil_set_slot_count` TINYINT UNSIGNED NOT NULL DEFAULT 1'
+);
+PREPARE ability_set_slot_count_update FROM @ability_set_slot_count_ddl;
+EXECUTE ability_set_slot_count_update;
+DEALLOCATE PREPARE ability_set_slot_count_update;
+
+SET @ability_set_activation_ddl = IF(
+  EXISTS (
+    SELECT 1 FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'characters' AND COLUMN_NAME = 'used_free_abil_set_activation'
+  ),
+  'DO 0',
+  'ALTER TABLE `characters` ADD COLUMN `used_free_abil_set_activation` TINYINT UNSIGNED NOT NULL DEFAULT 0'
+);
+PREPARE ability_set_activation_update FROM @ability_set_activation_ddl;
+EXECUTE ability_set_activation_update;
+DEALLOCATE PREPARE ability_set_activation_update;
 
 CREATE TABLE IF NOT EXISTS `ability_sets` (
   `owner`         INT UNSIGNED NOT NULL,
