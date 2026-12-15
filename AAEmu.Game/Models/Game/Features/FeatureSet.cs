@@ -20,7 +20,6 @@ public class FeatureSet
 
     public FeatureSet()
     {
-        Set(Feature.dwarfWarborn, true);
         //You can set some values here or alter the default fset
 
         // Initialization of fset moved to FeatureManager
@@ -29,8 +28,8 @@ public class FeatureSet
         //Set(Feature.hudAuctionButton, false);
         //Enables family invites
         Set(Feature.allowFamilyChanges, true);
-        //Disables Dwarf/Warborn character creation (0.5 only)
-        Set(Feature.dwarfWarborn, false);
+        //Enables Dwarf/Warborn character creation
+        Set(Feature.dwarfWarborn, true);
 
         // Debug convenience flags
         Set(Feature.sensitiveOpeartion, false);
