@@ -59,6 +59,28 @@ public class InventoryTests
     }
 
     [Test]
+    public async Task NewItemHonorsExplicitPreferredSlotInsteadOfMergingElsewhere()
+    {
+        var bag = new ItemContainer(0, SlotType.Inventory, false, null);
+        var template = SetTemplate(9001255, 100);
+        var existing = new ItemMock(1001, template, 1);
+        var incoming = new ItemMock(1002, template, 1);
+        PutItemInContainer(bag, existing, SlotType.Inventory, 0);
+        ItemManager.Instance.AddItem(existing);
+        ItemManager.Instance.AddItem(incoming);
+
+        var moved = bag.AddOrMoveExistingItem(ItemTaskType.Invalid, incoming, 7);
+
+        await Assert.That(moved).IsTrue();
+        await Assert.That(existing.Count).IsEqualTo(1);
+        await Assert.That(incoming.Count).IsEqualTo(1);
+        await Assert.That(incoming.Slot).IsEqualTo(7);
+        await Assert.That(incoming.HoldingContainer).IsSameReferenceAs(bag);
+        await Assert.That(bag.GetItemBySlot(7)).IsSameReferenceAs(incoming);
+        await Assert.That(bag.Items.Count).IsEqualTo(2);
+    }
+
+    [Test]
     [Arguments(SlotType.Mail)]
     [Arguments(SlotType.Inventory)]
     public async Task MergingStacksReleasesTheConsumedItem(SlotType sourceType)

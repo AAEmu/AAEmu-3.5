@@ -357,7 +357,10 @@ public partial class ItemContainer
         // A newly created item has no preferred slot (AcquireDefaultItem uses -1). Fall back to any
         // compatible stack in this container so acquisitions that bypass the direct merge loop in
         // AcquireDefaultItemCore still form a single stack instead of one slot per unit.
-        if (currentPreferredSlotItem == null && sourceContainer == null && item.Template.MaxCount > 1)
+        if (preferredSlot < 0 &&
+            sourceContainer == null &&
+            ContainerType == SlotType.Inventory &&
+            item.Template.MaxCount > 1)
         {
             currentPreferredSlotItem = Items.FirstOrDefault(existing =>
                 existing != null &&
