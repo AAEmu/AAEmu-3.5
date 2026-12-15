@@ -10,17 +10,39 @@ public class MySqlSchemaBootstrapTests
     public static bool HasTestDatabase => !string.IsNullOrWhiteSpace(TestConnectionString);
 
     [Theory(Skip = "Set AAEMU_MYSQL_TEST_CONNECTION to a disposable MySQL instance with schema creation rights.", SkipUnless = nameof(HasTestDatabase))]
-    [InlineData("aaemu_login", "users", "2026-03-15_aaemu_login_user_2fa.sql")]
-    [InlineData("aaemu_game", "characters", "2026-11-23_aaemu_game_character_buff_caster.sql")]
-    public void MissingSchemaIsCreatedUnderTheConfiguredName(string module, string table, string update)
+    [InlineData("aaemu_login", "users", "2026-03-15_aaemu_login_user_2fa.sql", 1L)]
+    [InlineData("aaemu_game", "characters", "2026-11-23_aaemu_game_character_buff_caster.sql", 0L)]
+    public void MissingSchemaIsCreatedUnderTheConfiguredName(string module, string table, string update, long expectedRows)
     {
         using var database = new TestDatabase();
 
         using var connection = MySqlSchemaBootstrap.Open(database.ConnectionString, module);
 
         Assert.Equal(database.Name, Execute(connection, "SELECT DATABASE()"));
-        Assert.Equal(0L, Execute(connection, $"SELECT COUNT(*) FROM `{table}`"));
+        Assert.Equal(expectedRows, Execute(connection, $"SELECT COUNT(*) FROM `{table}`"));
         Assert.Equal(1L, Execute(connection, $"SELECT COUNT(*) FROM `updates` WHERE script_name = '{update}' AND installed = 1"));
+    }
+
+    [Fact(Skip = "Set AAEMU_MYSQL_TEST_CONNECTION to a disposable MySQL instance with schema creation rights.", SkipUnless = nameof(HasTestDatabase))]
+    public void FreshSchemasIncludeBundledExamplesOnce()
+    {
+        using var loginDatabase = new TestDatabase();
+        MySqlSchemaBootstrap.Initialize(loginDatabase.ConnectionString, "aaemu_login", autoApply: true);
+        MySqlSchemaBootstrap.Initialize(loginDatabase.ConnectionString, "aaemu_login", autoApply: true);
+
+        using (var login = MySqlSchemaBootstrap.Open(loginDatabase.ConnectionString, "aaemu_login"))
+        {
+            Assert.Equal(1L, Execute(login, "SELECT COUNT(*) FROM `users` WHERE `username` = 'test'"));
+        }
+
+        using var gameDatabase = new TestDatabase();
+        MySqlSchemaBootstrap.Initialize(gameDatabase.ConnectionString, "aaemu_game", autoApply: true);
+        MySqlSchemaBootstrap.Initialize(gameDatabase.ConnectionString, "aaemu_game", autoApply: true);
+
+        using var game = MySqlSchemaBootstrap.Open(gameDatabase.ConnectionString, "aaemu_game");
+        Assert.Equal(1L, Execute(game, "SELECT COUNT(*) FROM `ics_menu` WHERE `id` = 2 AND `shop_id` = 2000003"));
+        Assert.Equal(1L, Execute(game, "SELECT COUNT(*) FROM `ics_shop_items` WHERE `shop_id` = 2000000"));
+        Assert.Equal(1L, Execute(game, "SELECT COUNT(*) FROM `ics_skus` WHERE `sku` = 1000000 AND `shop_id` = 2000000"));
     }
 
     [Fact(Skip = "Set AAEMU_MYSQL_TEST_CONNECTION to a disposable MySQL instance with schema creation rights.", SkipUnless = nameof(HasTestDatabase))]

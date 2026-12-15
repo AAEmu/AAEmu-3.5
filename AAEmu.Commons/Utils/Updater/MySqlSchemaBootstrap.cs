@@ -154,12 +154,35 @@ public static class MySqlSchemaBootstrap
             }
         }
 
+        InstallExampleData(connection, moduleName);
+
         // DDL commits implicitly. Keep the pending record until both the schema and its journal are ready.
         using var transaction = connection.BeginTransaction();
         MySqlDatabaseUpdater.RecordBaseline(connection, moduleName, transaction);
         MySqlDatabaseUpdater.WriteRecord(connection, BootstrapRecord, installed: true, error: string.Empty, transaction: transaction);
         transaction.Commit();
         Logger.Info("Initial MySQL schema installed in '{0}'.", database);
+    }
+
+    private static void InstallExampleData(MySqlConnection connection, string moduleName)
+    {
+        var resourceName = moduleName switch
+        {
+            "aaemu_game" => "Examples.example-ics-default-en.sql",
+            "aaemu_login" => "Examples.test-user.sql",
+            _ => throw new ArgumentOutOfRangeException(nameof(moduleName))
+        };
+
+        using var example = OpenResource(resourceName);
+        Logger.Info("Installing bundled MySQL example data in '{0}'.", connection.Database);
+        using var command = connection.CreateCommand();
+        command.CommandText = example.ReadToEnd();
+        command.ExecuteNonQuery();
+        if (moduleName == "aaemu_game")
+        {
+            command.CommandText = "SET SESSION foreign_key_checks = DEFAULT";
+            command.ExecuteNonQuery();
+        }
     }
 
     internal static StreamReader OpenResource(string name)
