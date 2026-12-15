@@ -12,6 +12,7 @@ using AAEmu.Game.Models.Game;
 using AAEmu.Game.Models.Game.Char;
 using AAEmu.Game.Models.Game.Char.Templates;
 using AAEmu.Game.Models.Game.Chat;
+using AAEmu.Game.Models.Game.Features;
 using AAEmu.Game.Models.Game.Housing;
 using AAEmu.Game.Models.Game.Items;
 using AAEmu.Game.Models.Game.Items.Actions;
@@ -510,11 +511,35 @@ public class CharacterManager(
             return;
         }
 
-        // NOTE: This is purely a warning to log potential cheaters
-        // If you have custom starting classes, make sure to comment or adjust this
+        if (!Enum.IsDefined(race) || race == Race.None || !Enum.IsDefined(gender))
+        {
+            connection.SendPacket(new SCCharacterCreationFailedPacket(CharacterCreateError.Failed));
+            return;
+        }
+
+        var template = GetTemplateOrNull(race, gender);
+        if (template is not { Creatable: true } ||
+            (race is Race.Dwarf or Race.Warborn &&
+             FeaturesManager.Fsets?.Check(Feature.dwarfWarborn) != true))
+        {
+            connection.SendPacket(new SCCharacterCreationFailedPacket(CharacterCreateError.Failed));
+            return;
+        }
+
+        if (ability1 is AbilityType.None or AbilityType.General ||
+            !_abilityItems.TryGetValue(ability1, out var startingItems) ||
+            startingItems?.Items == null)
+        {
+            connection.SendPacket(new SCCharacterCreationFailedPacket(CharacterCreateError.Failed));
+            return;
+        }
+
+        // NOTE: If you have custom starting classes, make sure to comment or adjust this
         if (ability2 != AbilityType.None || ability3 != AbilityType.None)
         {
             Logger.Error($"User tried to make a new character that has 2nd and/or 3rd ability already set. Account {connection.AccountId}, Name {name}, Class {ability1}, {ability2}, {ability3}");
+            connection.SendPacket(new SCCharacterCreationFailedPacket(CharacterCreateError.Failed));
+            return;
         }
 
         var accountDetails = accountManager.GetAccountDetails(connection.AccountId);
@@ -528,7 +553,6 @@ public class CharacterManager(
 
         var characterId = characterIdManager.GetNextId();
         nameManager.AddCharacter(characterId, name, connection.AccountId);
-        var template = GetTemplate(race, gender);
 
         var character = new Character(customModel)
         {
@@ -540,7 +564,10 @@ public class CharacterManager(
             Gender = gender
         };
         character.Transform.ApplyWorldSpawnPosition(template.SpawnPosition);
-        character.Level = level;
+        var maxLevel = ExperienceManager.TryGetInstance(out var experienceManager) && experienceManager.MaxPlayerLevel > 0
+            ? experienceManager.MaxPlayerLevel
+            : (byte)55;
+        character.Level = (byte)Math.Clamp((int)level, 1, maxLevel);
         character.HeirLevel = 0;
         character.Faction = factionManager.GetFaction(template.FactionId);
         character.FactionName = "";
@@ -566,7 +593,7 @@ public class CharacterManager(
                 character.SetAction(skill.Slot, ActionSlotType.Spell, skill.Template.Id);
         }
 
-        var items = _abilityItems[ability1];
+        var items = startingItems;
         SetEquipItemTemplate(character.Inventory, items.Items.Headgear, EquipmentItemSlot.Head, items.Items.HeadgearGrade);
         SetEquipItemTemplate(character.Inventory, items.Items.Necklace, EquipmentItemSlot.Neck, items.Items.NecklaceGrade);
         SetEquipItemTemplate(character.Inventory, items.Items.Shirt, EquipmentItemSlot.Chest, items.Items.ShirtGrade);
@@ -601,7 +628,7 @@ public class CharacterManager(
             SetNextStartingAction(character, ref slot, ActionSlotType.ItemType, item.ItemId);
         }
 
-        items = _abilityItems[0];
+        items = _abilityItems.GetValueOrDefault(AbilityType.General);
         if (items != null)
             foreach (var item in items.Supplies)
             {
