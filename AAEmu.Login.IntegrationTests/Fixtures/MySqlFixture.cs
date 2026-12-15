@@ -32,20 +32,11 @@ public class MySqlFixture : IAsyncLifetime
         var schemaPath = Path.Combine(AppContext.BaseDirectory, "SQL", "aaemu_login.sql");
         var schemaSql = await File.ReadAllTextAsync(schemaPath);
 
-        // Strip CREATE DATABASE / USE lines — Testcontainers already created the DB
-        var filteredLines = schemaSql
-            .Split('\n')
-            .Where(line => {
-                var trimmed = line.TrimStart().ToUpperInvariant();
-                return !trimmed.StartsWith("CREATE DATABASE") && !trimmed.StartsWith("USE ");
-            });
-        var cleanedSql = string.Join('\n', filteredLines);
-
         await using var connection = new MySqlConnection(_container!.GetConnectionString());
         await connection.OpenAsync();
 
         await using var command = connection.CreateCommand();
-        command.CommandText = cleanedSql;
+        command.CommandText = schemaSql;
         await command.ExecuteNonQueryAsync();
 
         // Point the static MySQL connection factory at the container

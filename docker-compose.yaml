@@ -8,8 +8,7 @@ services:
         restart: unless-stopped
         # command: --default_authentication_plugin=mysql_native_password
         volumes:
-            - ./SQL/aaemu_login.sql:/docker-entrypoint-initdb.d/aaemu_login.sql
-            - ./SQL/aaemu_game.sql:/docker-entrypoint-initdb.d/aaemu_game.sql
+            # The login and game servers create and initialize their configured databases on startup.
             - ./.server_files/AAEmu.Database/mysql:/var/lib/mysql
             # - db_data:/var/lib/mysql
         environment:

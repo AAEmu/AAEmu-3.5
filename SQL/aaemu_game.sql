@@ -1,5 +1,8 @@
-CREATE DATABASE IF NOT EXISTS `aaemu_game_3500aac`;
-USE aaemu_game_3500aac;
+-- Import this script into the database selected by the server configuration
+-- (Config.Local.json, or Config.json when Config.Local.json is absent).
+-- This script is idempotent. It can be run multiple times without causing errors, and does not
+-- clear data from existing tables.
+-- ----------------------------------------------------------------------------------------------
 
 CREATE TABLE IF NOT EXISTS `character_high_abilities` (
   `owner` INT UNSIGNED NOT NULL,
@@ -8,11 +11,6 @@ CREATE TABLE IF NOT EXISTS `character_high_abilities` (
   `ability3` TINYINT UNSIGNED NOT NULL DEFAULT 13,
   PRIMARY KEY (`owner`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
--- ----------------------------------------------------------------------------------------------
--- Make sure to remove the above two lines if you want use your own DB/Schema names during import
--- This script is idempotent. It can be run multiple times without causing errors, and does not
--- clear data from existing tables.
--- ----------------------------------------------------------------------------------------------
 
 SET NAMES utf8;
 SET time_zone = '+00:00';

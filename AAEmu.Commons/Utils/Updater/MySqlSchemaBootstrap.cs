@@ -139,11 +139,6 @@ public static class MySqlSchemaBootstrap
     private static void InstallSchema(MySqlConnection connection, string moduleName, string database)
     {
         using var schema = OpenResource($"{moduleName}.sql");
-        // The manual import uses the first two lines to create and select its default database.
-        if (schema.ReadLine()?.StartsWith("CREATE DATABASE ", StringComparison.Ordinal) != true ||
-            schema.ReadLine()?.StartsWith("USE ", StringComparison.Ordinal) != true)
-            throw new InvalidOperationException($"Invalid MySQL schema header for '{moduleName}'.");
-
         Logger.Info("Installing the initial MySQL schema in '{0}'.", database);
         MySqlDatabaseUpdater.CreateUpdatesTable(connection);
         MySqlDatabaseUpdater.WriteRecord(connection, BootstrapRecord, installed: false, error: string.Empty);
