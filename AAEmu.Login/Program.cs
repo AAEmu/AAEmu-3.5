@@ -68,6 +68,9 @@ public static class Program
             }
         });
 
+        // Match the documented configuration layering: Config.Local.json overrides Config.json
+        // when present, and both are overridden by user secrets, environment and command line.
+        builder.Configuration.Sources.Clear();
         builder.Configuration
             .AddJsonFile(Path.Combine(FileManager.AppPath, "Config.json"), optional: true, reloadOnChange: true)
             .AddJsonFile(Path.Combine(FileManager.AppPath, "Config.Local.json"), optional: true, reloadOnChange: true)
