@@ -29,11 +29,13 @@ public class QuestFlowerStackingTests
 {
     private const uint FlowerId = 41439;
     private string _testAppPath;
+    private string _previousAppPath;
 
     [Before(Test)]
     public void Setup()
     {
         var appPathField = typeof(FileManager).GetField("_appPath", BindingFlags.NonPublic | BindingFlags.Static)!;
+        _previousAppPath = (string)appPathField.GetValue(null);
         var sourceDataDir = Path.Combine(AppContext.BaseDirectory, "Data");
         _testAppPath = Path.Combine(Path.GetTempPath(), $"AAEmu.FlowerStacking.{Guid.NewGuid():N}");
         var testDataDir = Path.Combine(_testAppPath, "Data");
@@ -74,7 +76,7 @@ public class QuestFlowerStackingTests
         SetSingleton<ItemManager>(null);
         SetSingleton<QuestManager>(null);
         var appPathField = typeof(FileManager).GetField("_appPath", BindingFlags.NonPublic | BindingFlags.Static)!;
-        appPathField.SetValue(null, null);
+        appPathField.SetValue(null, _previousAppPath);
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         if (_testAppPath != null && Directory.Exists(_testAppPath))
             Directory.Delete(_testAppPath, true);
