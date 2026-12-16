@@ -1,6 +1,7 @@
 ﻿using AAEmu.Game.Models.Game.Skills;
 using AAEmu.Game.Models.Game.Units;
 using AAEmu.Game.Models.Game.Char;
+using NLog;
 
 namespace AAEmu.Game.Models.Tasks.Skills;
 
@@ -15,6 +16,7 @@ public class CastTask(
     long startedAtMs)
     : SkillTask(skill)
 {
+    private static readonly Logger Logger = LogManager.GetCurrentClassLogger();
     private readonly Lock _releaseLock = new();
     private readonly bool _canReleaseEarly = caster is Character &&
         skill.Template is { CastingUseable: true, PlotOnly: false, Plot: null } && castTimeMs > 0;
@@ -73,9 +75,17 @@ public class CastTask(
         }
 
         if (displaced)
+        {
+            if (Skill.Id == 30686 || Skill.Id == 30687)
+                Logger.Debug($"CastTask displaced skill={Skill.Id} tl={Skill.TlId} candidate={unit.SkillTask?.Skill?.Id ?? 0} cancelled={Skill.Cancelled}");
             Skill.FinishStoppedCast(unit);
+        }
         else
+        {
+            if (Skill.Id == 30686 || Skill.Id == 30687)
+                Logger.Debug($"CastTask firing skill={Skill.Id} tl={Skill.TlId} target={target?.TemplateId}:{target?.ObjId}");
             Fire();
+        }
     }
 
     private bool IsInEffectBand(int progress)

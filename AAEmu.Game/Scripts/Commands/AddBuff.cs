@@ -45,8 +45,12 @@ public class AddBuff : ICommand
 
         if (character.CurrentTarget is not Unit selectedUnit)
         {
-            CommandManager.SendErrorText(this, messageOutput, "No target unit selected");
-            return;
+            if (args.Length > 0 && args[0].StartsWith('-'))
+            {
+                CommandManager.SendErrorText(this, messageOutput, "No target unit selected");
+                return;
+            }
+            selectedUnit = character;
         }
 
         targetUnit = selectedUnit;
@@ -154,9 +158,9 @@ public class AddBuff : ICommand
 
         if (buffIdInt < 0)
         {
-            if (selectedUnit.Buffs.CheckBuff(buffId))
+            if (targetUnit.Buffs.CheckBuff(buffId))
             {
-                selectedUnit.Buffs.RemoveBuff(buffId);
+                targetUnit.Buffs.RemoveBuff(buffId);
             }
             else
             {

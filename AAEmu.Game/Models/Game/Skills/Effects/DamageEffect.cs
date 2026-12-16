@@ -104,6 +104,7 @@ public class DamageEffect : EffectTemplate
 
         if (target.Buffs.CheckDamageImmune(DamageType))
         {
+            Logger.Debug($"DamageEffect immune target={target.TemplateId}:{target.ObjId} caster={caster.TemplateId}:{caster.ObjId} damageType={DamageType}");
             plot?.SetCombatHit(caster, trg, SkillHitType.Immune);
             target.BroadcastPacket(new SCUnitDamagedPacket(castObj, casterObj, caster.ObjId, target.ObjId, 1, 0)
             {
