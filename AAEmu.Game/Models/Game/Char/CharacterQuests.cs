@@ -22,11 +22,12 @@ public class CharacterQuests(Character owner)
     private readonly List<uint> _removed = [];
     private readonly Lock _completionLock = new();
 
-    internal readonly record struct CompletionSaveState(ExpeditionMember Member, int ContributionPoint, (ushort Id, byte[] Body)[] Quests);
+    internal readonly record struct CompletionSaveState(ExpeditionMember Member, int ContributionPoint, (uint Id, byte[] Body)[] Quests);
 
     private Character Owner { get; set; } = owner;
     public Dictionary<uint, Quest> ActiveQuests { get; } = [];
-    private Dictionary<ushort, CompletedQuest> CompletedQuests { get; } = [];
+    private Dictionary<uint, CompletedQuest> CompletedQuests { get; } = [];
+    public bool IsLoaded { get; private set; }
 
     public bool HasQuest(uint questId)
     {
@@ -53,7 +54,7 @@ public class CharacterQuests(Character owner)
                     if (!block.Body.Get(index))
                         continue;
 
-                    var questId = (uint)(block.Id * 64 + index);
+                    var questId = block.Id * 64 + (uint)index;
                     if (QuestManager.Instance.GetTemplate(questId)?.CategoryId == categoryId)
                         count++;
                 }
@@ -65,7 +66,7 @@ public class CharacterQuests(Character owner)
 
     public bool HasQuestCompleted(uint questId)
     {
-        var questBlockId = (ushort)(questId / 64);
+        var questBlockId = questId / 64;
         var questBlockIndex = (int)(questId % 64);
         return CompletedQuests.TryGetValue(questBlockId, out var questBlock) && questBlock.Body.Get(questBlockIndex);
     }
@@ -176,6 +177,11 @@ public class CharacterQuests(Character owner)
     public bool AddQuestFromNpc(uint questId, uint npcObjId)
     {
         var npc = Owner.ParentWorld.GetNpc(npcObjId);
+        if (npc == null)
+        {
+            Logger.Warn($"[Quest] for player: {Owner.Name}, quest: {questId} failed to start: npc object {npcObjId} not found.");
+            return false;
+        }
         Owner.CurrentTarget = npc;
         return AddQuest(questId, false, QuestAcceptorType.Npc, npc.TemplateId);
     }
@@ -189,6 +195,11 @@ public class CharacterQuests(Character owner)
     public bool AddQuestFromDoodad(uint questId, uint doodadObjId)
     {
         var doodad = Owner.ParentWorld.GetDoodad(doodadObjId);
+        if (doodad == null)
+        {
+            Logger.Warn($"[Quest] for player: {Owner.Name}, quest: {questId} failed to start: doodad object {doodadObjId} not found.");
+            return false;
+        }
         return AddQuest(questId, false, QuestAcceptorType.Doodad, doodad.TemplateId);
     }
 
@@ -395,8 +406,8 @@ public class CharacterQuests(Character owner)
     internal CompletedQuest SetCompletedQuestFlag(uint questId, bool isCompleted, int contributionReward, out bool contributionAwarded)
     {
         // Calculate block and index
-        var completedQuestBlockId = (ushort)(questId / 64);
-        var completedQuestBlockIndex = (ushort)(questId % 64);
+        var completedQuestBlockId = questId / 64;
+        var completedQuestBlockIndex = (int)(questId % 64);
         CompletedQuest completedBlock;
         Expedition expedition = null;
         ExpeditionMember member = null;
@@ -434,7 +445,7 @@ public class CharacterQuests(Character owner)
         lock (_completionLock)
         {
             var member = Owner.Expedition?.GetMember(Owner.Id);
-            var completed = new (ushort Id, byte[] Body)[CompletedQuests.Count];
+            var completed = new (uint Id, byte[] Body)[CompletedQuests.Count];
             var index = 0;
             foreach (var quest in CompletedQuests.Values)
             {
@@ -453,7 +464,7 @@ public class CharacterQuests(Character owner)
     /// <returns></returns>
     public bool IsQuestComplete(uint questId)
     {
-        var completeId = (ushort)(questId / 64);
+        var completeId = questId / 64;
         if (!CompletedQuests.TryGetValue(completeId, out var completedQuest))
             return false;
         return completedQuest.Body[(int)(questId % 64)];
@@ -514,7 +525,7 @@ public class CharacterQuests(Character owner)
         {
             for (var blockIndex = 0; blockIndex < 64; blockIndex++)
             {
-                var questId = (uint)(completeBlockId * 64) + (uint)blockIndex;
+                var questId = completeBlockId * 64 + (uint)blockIndex;
                 var q = QuestManager.Instance.GetTemplate(questId);
                 // Skip unused Ids
                 if (q == null)
@@ -557,7 +568,7 @@ public class CharacterQuests(Character owner)
                 {
                     var quest = new CompletedQuest
                     {
-                        Id = reader.GetUInt16("id"),
+                        Id = reader.GetUInt32("id"),
                         Body = new BitArray((byte[])reader.GetValue("data"))
                     };
                     CompletedQuests.Add(quest.Id, quest);
@@ -598,6 +609,7 @@ public class CharacterQuests(Character owner)
                 }
             }
         }
+        IsLoaded = true;
     }
 
     /// <summary>
@@ -671,7 +683,8 @@ public class CharacterQuests(Character owner)
         // TODO: Put Server timezone offset in configuration file, currently using local machine midnight
         // var utcDelta = DateTime.Now - DateTime.UtcNow;
         // var isOld = (DateTime.Today + utcDelta - Owner.LeaveTime.Date) >= TimeSpan.FromDays(1);
-        var isOld = DateTime.UtcNow.Date - Owner.LeaveTime.Date >= TimeSpan.FromDays(1);
+        var isOld = Owner.LeaveTime != default &&
+                    DateTime.UtcNow.Date - Owner.LeaveTime.Date >= TimeSpan.FromDays(1);
         if (isOld)
             ResetDailyQuests(false);
     }
@@ -704,6 +717,10 @@ public class CharacterQuests(Character owner)
         // Go to reward step
         quest.SelectedRewardIndex = selectedReward;
         quest.Step = QuestComponentKind.Reward;
+        // Quests without a Reward component have no RunCurrentStep to advance past Reward,
+        // so complete them immediately through GoToNextStep.
+        if (!quest.QuestSteps.ContainsKey(QuestComponentKind.Reward))
+            quest.GoToNextStep();
     }
 
     /// <summary>

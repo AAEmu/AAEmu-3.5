@@ -14,6 +14,7 @@ public class SCCompletedQuestsPacket(CompletedQuest[] quests) : GamePacket(SCOff
             var body = new byte[8];
             quest.Body.CopyTo(body, 0);
 
+            // 10.0 client reads the completed-quest block index as u32, not u16.
             stream.Write(quest.Id); // idx
             stream.Write(body); // body
         }
