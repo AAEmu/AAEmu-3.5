@@ -7,6 +7,7 @@ namespace AAEmu.Game.Core.Packets;
 public class CompressedGamePackets() : GamePacket(0, 4)
 {
     public List<GamePacket> Packets = [];
+    public override bool CanDeferEncode => false;
 
     public void AddPacket(GamePacket packet)
     {

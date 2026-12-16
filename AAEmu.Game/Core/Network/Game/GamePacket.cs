@@ -9,12 +9,52 @@ public abstract class GamePacket(ushort typeId, byte level) : PacketBase<GameCon
     public byte Level { get; set; } = level;
 
     /// <summary>
+    /// Whether the packet can be encoded as payload (outside the connection send lock)
+    /// and then wrapped into a frame (under the lock). Packets that override <see cref="Encode"/>
+    /// must encode themselves as a whole frame.
+    /// </summary>
+    public virtual bool CanDeferEncode => Level is 1 or 2 or 5;
+
+    /// <summary>
     /// This is called in Encode after Read() in the case of GamePackets
     /// The purpose is to separate packet data from packet behavior
     /// </summary>
     public virtual void Execute() { }
 
     public override PacketStream Encode()
+    {
+        var payload = Level is 1 or 2 or 5 ? EncodePayload() : null;
+        return EncodeFrame(payload);
+    }
+
+    /// <summary>
+    /// Кодирует тело пакета (TypeId + данные) без захвата блокировки очереди отправки.
+    /// Вызывается вне <see cref="GameConnection"/>._sendLock, так как Write() может брать
+    /// игровые блокировки (например, Buffs), которые другие потоки удерживают во время SendPacket.
+    /// </summary>
+    public PacketStream EncodePayload()
+    {
+        var payload = new PacketStream();
+        try
+        {
+            payload.Write(TypeId);
+            payload.Write(this);
+        }
+        catch (Exception ex)
+        {
+            Logger.Fatal(ex);
+            throw;
+        }
+
+        return payload;
+    }
+
+    /// <summary>
+    /// Собирает кадр из заранее закодированного тела. Для Level 5 номер сообщения
+    /// присваивается здесь, под блокировкой отправки, чтобы порядок номеров совпадал
+    /// с порядком постановки кадров в очередь.
+    /// </summary>
+    public PacketStream EncodeFrame(PacketStream payload)
     {
         var ps = new PacketStream();
         byte count = 0;
@@ -31,15 +71,12 @@ public abstract class GamePacket(ushort typeId, byte level) : PacketBase<GameCon
                         packet
                             .Write((byte)0) // hash
                             .Write((byte)0) // count
-                            .Write(TypeId)
-                            .Write(this);
+                            .Write(payload, false);
                         break;
                     }
                 case 2:
                     {
-                        packet
-                            .Write(TypeId)
-                            .Write(this);
+                        packet.Write(payload, false);
                         break;
                     }
                 case 3:
@@ -51,8 +88,7 @@ public abstract class GamePacket(ushort typeId, byte level) : PacketBase<GameCon
                         count = EncryptionManager.Instance.GetSCMessageCount(Connection.Id, Connection.AccountId);
                         var bodyCrc = new PacketStream()
                             .Write(count)
-                            .Write(TypeId)
-                            .Write(this);
+                            .Write(payload, false);
 
                         EncryptionManager.Instance.IncSCMsgCount(Connection.Id, Connection.AccountId);
                         var crc8 = EncryptionManager.Instance.Crc8(bodyCrc);

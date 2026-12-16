@@ -111,14 +111,28 @@ public class GameConnection
     public void SendPacket(GamePacket packet)
     {
         byte[] frame;
+        if (Volatile.Read(ref _sendFailed))
+            return;
+
+        // Кодирование может брать игровые блокировки (Buffs и т.п.), которые другие потоки
+        // удерживают во время SendPacket -> _sendLock. Поэтому тело кодируем до захвата _sendLock.
+        // Кастомные пакеты (например, CompressedGamePackets) кодируются целиком своим Encode().
+        packet.Connection = this;
+        var deferEncode = packet.CanDeferEncode;
+        PacketStream payload = null;
+        byte[] prebuiltFrame = null;
+        if (deferEncode)
+            payload = packet.EncodePayload();
+        else
+            prebuiltFrame = packet.Encode().GetBytes();
+
         // Level 5 packet numbers must follow the order in which frames enter the send queue.
         lock (_sendLock)
         {
             if (_sendFailed)
                 return;
 
-            packet.Connection = this;
-            frame = packet.Encode();
+            frame = deferEncode ? packet.EncodeFrame(payload) : prebuiltFrame;
             if (packet is SCTeleportUnitPacket)
                 _pendingUnitTeleport = ActiveChar;
             else if (packet is SCLoadInstancePacket)
@@ -202,6 +216,7 @@ public class GameConnection
             if (ActiveChar.IsOnline)
                 ActiveChar.IsOnline = false;
 
+            ActiveChar.LeaveTime = DateTime.UtcNow;
             ScheduleItemManager.Instance.OnLeaveWorld(ActiveChar);
 
             foreach (var subscriber in ActiveChar.Subscribers)

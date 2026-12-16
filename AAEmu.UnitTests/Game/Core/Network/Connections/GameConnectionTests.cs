@@ -97,12 +97,56 @@ public class GameConnectionTests
         await Assert.That(connection.CompleteUnitTeleport() != null).IsEqualTo(!acknowledged && !loadInstance);
     }
 
+    [Test]
+    public async Task EncodingUnderStateLock_DoesNotDeadlockWithSendFromThatLock()
+    {
+        EncryptionManager.Instance.Load();
+        var stateLock = new object();
+        using var encodingEntered = new ManualResetEventSlim();
+        var session = new CapturingSession(null);
+        var connection = new GameConnection(session) { AccountId = 1 };
+        var first = Task.Run(() => connection.SendPacket(
+            new LockTakingPacket(stateLock, encodingEntered)));
+
+        var sender = Task.Run(() =>
+        {
+            lock (stateLock)
+            {
+                if (!encodingEntered.Wait(TimeSpan.FromSeconds(5)))
+                    throw new TimeoutException("The first packet did not reach encoding.");
+                var second = Task.Run(() => connection.SendPacket(new SequenceTestPacket(null)));
+                if (!second.Wait(TimeSpan.FromSeconds(5)))
+                    throw new TimeoutException("SendPacket deadlocked on the connection send lock.");
+                second.GetAwaiter().GetResult();
+            }
+        });
+
+        await Task.WhenAll(sender, first).WaitAsync(TimeSpan.FromSeconds(10));
+        var numbers = session.Numbers.ToArray();
+        await Assert.That(numbers.Length).IsEqualTo(2);
+        await Assert.That(numbers[0]).IsEqualTo((byte)0);
+        await Assert.That(numbers[1]).IsEqualTo((byte)1);
+    }
+
     private sealed class SequenceTestPacket(Action? beforeWrite) : GamePacket(0x008, 5)
     {
         public override PacketStream Write(PacketStream stream)
         {
             beforeWrite?.Invoke();
             return stream.Write(0f);
+        }
+    }
+
+    private sealed class LockTakingPacket(object stateLock, ManualResetEventSlim entered) : GamePacket(0x008, 5)
+    {
+        public override PacketStream Write(PacketStream stream)
+        {
+            entered.Set();
+            lock (stateLock)
+            {
+                stream.Write(0f);
+            }
+            return stream;
         }
     }
 
