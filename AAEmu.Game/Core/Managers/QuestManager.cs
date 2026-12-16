@@ -49,6 +49,9 @@ public partial class QuestManager(ITaskManager taskManager, IZoneManager zoneMan
     private readonly Dictionary<string, Dictionary<uint, QuestActTemplate>> _actTemplatesByDetailType = [];
     private readonly Dictionary<uint, List<uint>> _groupItems = [];
     private readonly Dictionary<uint, List<uint>> _groupNpcs = [];
+    private readonly Dictionary<uint, List<uint>> _groupQuestContexts = [];
+    private readonly Dictionary<uint, List<uint>> _groupDoodads = [];
+    private readonly Dictionary<uint, string> _actObjAliasNames = [];
     private readonly Dictionary<uint, QuestComponentTemplate> _componentTemplates = [];
     public Dictionary<uint, Dictionary<uint, QuestTimeoutTask>> QuestTimeoutTask { get; } = [];
     private Queue<Quest> EvaluationQueue { get; } = new();
@@ -306,6 +309,9 @@ public partial class QuestManager(ITaskManager taskManager, IZoneManager zoneMan
             LoadDetailQuestActTemplates(connection);
             LoadQuestItemGroups(connection);
             LoadQuestMonsterNpcs(connection);
+            LoadQuestContextGroups(connection);
+            LoadQuestDoodadGroups(connection);
+            LoadQuestActObjAliases(connection);
 
             UpdateQuestComponentActs();
         }
@@ -425,6 +431,79 @@ public partial class QuestManager(ITaskManager taskManager, IZoneManager zoneMan
 
             items.Add(itemId);
         }
+    }
+
+    /// <summary>
+    /// Load Quest Context group members
+    /// </summary>
+    /// <param name="connection"></param>
+    private void LoadQuestContextGroups(SqliteConnection connection)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT * FROM quest_context_group_members";
+        command.Prepare();
+        using var reader = new SQLiteWrapperReader(command.ExecuteReader());
+        while (reader.Read())
+        {
+            var groupId = reader.GetUInt32("quest_context_group_id");
+            var contextId = reader.GetUInt32("context_id");
+            if (!_groupQuestContexts.TryGetValue(groupId, out var contexts))
+            {
+                contexts = [];
+                _groupQuestContexts.Add(groupId, contexts);
+            }
+            contexts.Add(contextId);
+        }
+    }
+
+    /// <summary>
+    /// Load Quest Doodad group members (quest_doodads)
+    /// </summary>
+    private void LoadQuestDoodadGroups(SqliteConnection connection)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT * FROM quest_doodads";
+        command.Prepare();
+        using var reader = new SQLiteWrapperReader(command.ExecuteReader());
+        while (reader.Read())
+        {
+            var groupId = reader.GetUInt32("quest_doodad_group_id");
+            var doodadId = reader.GetUInt32("doodad_id");
+            if (!_groupDoodads.TryGetValue(groupId, out var doodads))
+            {
+                doodads = [];
+                _groupDoodads.Add(groupId, doodads);
+            }
+            if (!doodads.Contains(doodadId))
+                doodads.Add(doodadId);
+        }
+    }
+
+    public bool QuestDoodadBelongsToGroup(uint groupId, uint doodadId)
+    {
+        return _groupDoodads.TryGetValue(groupId, out var doodads) && doodads.Contains(doodadId);
+    }
+
+    private void LoadQuestActObjAliases(SqliteConnection connection)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT id, name FROM quest_act_obj_aliases";
+        command.Prepare();
+        using var reader = new SQLiteWrapperReader(command.ExecuteReader());
+        while (reader.Read())
+        {
+            _actObjAliasNames[reader.GetUInt32("id")] = reader.GetString("name", string.Empty);
+        }
+    }
+
+    public string GetQuestActObjAliasName(uint aliasId)
+    {
+        return _actObjAliasNames.GetValueOrDefault(aliasId);
+    }
+
+    public List<uint> GetGroupQuestContexts(uint groupId)
+    {
+        return _groupQuestContexts.TryGetValue(groupId, out var contexts) ? contexts : [];
     }
 
     /// <summary>
@@ -568,8 +647,8 @@ public partial class QuestManager(ITaskManager taskManager, IZoneManager zoneMan
                 UseCompleteMessage = reader.GetBoolean("use_complete_message", true),
                 GradeId = reader.GetUInt32("grade_id", 0)
             };
-            // Skip "loading" tutorial quests
-            if (template.CategoryId != QuestCategoryTutorial)
+            // Skip legacy "loading" tutorial quests; 10.0 reuses category 45 for new story/boss quests (90xxxxx ids).
+            if (template.CategoryId != QuestCategoryTutorial || template.Id >= 9000000)
                 _questTemplates.Add(template.Id, template);
         }
     }
@@ -1143,6 +1222,75 @@ public partial class QuestManager(ITaskManager taskManager, IZoneManager zoneMan
 
         using (var command = connection.CreateCommand())
         {
+            command.CommandText = "SELECT * FROM quest_act_obj_complete_quest_groups";
+            command.Prepare();
+            using (var reader = new SQLiteWrapperReader(command.ExecuteReader()))
+            {
+                while (reader.Read())
+                {
+                    var actId = reader.GetUInt32("id");
+                    var parentComponent = GetComponentByActTemplate("QuestActObjCompleteQuestGroup", actId);
+                    if (parentComponent == null)
+                        continue;
+                    var template = new QuestActObjCompleteQuestGroup(parentComponent)
+                    {
+                        DetailId = actId, QuestContextGroupId = reader.GetUInt32("quest_context_group_id"),
+                        AcceptWith = reader.GetBoolean("accept_with", true),
+                        UseAlias = reader.GetBoolean("use_alias", true),
+                        QuestActObjAliasId = reader.GetUInt32("quest_act_obj_alias_id", 0),
+                        Count = 1
+                    };
+                    AddActTemplate(template);
+                }
+            }
+        }
+
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "SELECT * FROM quest_act_con_accept_npc_groups";
+            command.Prepare();
+            using (var reader = new SQLiteWrapperReader(command.ExecuteReader()))
+            {
+                while (reader.Read())
+                {
+                    var actId = reader.GetUInt32("id");
+                    var parentComponent = GetComponentByActTemplate("QuestActConAcceptNpcGroup", actId);
+                    if (parentComponent == null)
+                        continue;
+                    var template = new QuestActConAcceptNpcGroup(parentComponent)
+                    {
+                        DetailId = actId, QuestMonsterGroupId = reader.GetUInt32("quest_monster_group_id")
+                    };
+                    AddActTemplate(template);
+                }
+            }
+        }
+
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "SELECT * FROM quest_act_con_report_npc_groups";
+            command.Prepare();
+            using (var reader = new SQLiteWrapperReader(command.ExecuteReader()))
+            {
+                while (reader.Read())
+                {
+                    var actId = reader.GetUInt32("id");
+                    var parentComponent = GetComponentByActTemplate("QuestActConReportNpcGroup", actId);
+                    if (parentComponent == null)
+                        continue;
+                    var template = new QuestActConReportNpcGroup(parentComponent)
+                    {
+                        DetailId = actId, QuestMonsterGroupId = reader.GetUInt32("quest_monster_group_id"),
+                        UseAlias = reader.GetBoolean("use_alias", true),
+                        QuestActObjAliasId = reader.GetUInt32("quest_act_obj_alias_id", 0)
+                    };
+                    AddActTemplate(template);
+                }
+            }
+        }
+
+        using (var command = connection.CreateCommand())
+        {
             command.CommandText = "SELECT * FROM quest_act_obj_conditions";
             command.Prepare();
             using (var reader = new SQLiteWrapperReader(command.ExecuteReader()))
@@ -1461,6 +1609,71 @@ public partial class QuestManager(ITaskManager taskManager, IZoneManager zoneMan
                         DetailId = actId, ItemId = reader.GetUInt32("item_id"), Level = reader.GetByte("level"), Cleanup = reader.GetBoolean("cleanup", true),
                         UseAlias = reader.GetBoolean("use_alias", true),
                         QuestActObjAliasId = reader.GetUInt32("quest_act_obj_alias_id", 0)
+                    };
+                    AddActTemplate(template);
+                }
+            }
+        }
+
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "SELECT * FROM quest_act_obj_labor_powers";
+            command.Prepare();
+            using (var reader = new SQLiteWrapperReader(command.ExecuteReader()))
+            {
+                while (reader.Read())
+                {
+                    var actId = reader.GetUInt32("id");
+                    var parentComponent = GetComponentByActTemplate("QuestActObjLaborPower", actId);
+                    if (parentComponent == null)
+                        continue;
+                    var template = new QuestActObjLaborPower(parentComponent)
+                    {
+                        DetailId = actId, ActabilityGroupId = reader.GetUInt32("actability_group_id"),
+                        Count = reader.GetInt32("count"), UseAlias = reader.GetBoolean("use_alias", true),
+                        QuestActObjAliasId = reader.GetUInt32("quest_act_obj_alias_id", 0)
+                    };
+                    AddActTemplate(template);
+                }
+            }
+        }
+
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "SELECT * FROM quest_act_obj_gain_honor_points";
+            command.Prepare();
+            using (var reader = new SQLiteWrapperReader(command.ExecuteReader()))
+            {
+                while (reader.Read())
+                {
+                    var actId = reader.GetUInt32("id");
+                    var parentComponent = GetComponentByActTemplate("QuestActObjGainHonorPoint", actId);
+                    if (parentComponent == null)
+                        continue;
+                    var template = new QuestActObjGainHonorPoint(parentComponent)
+                    {
+                        DetailId = actId, Count = reader.GetInt32("point")
+                    };
+                    AddActTemplate(template);
+                }
+            }
+        }
+
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "SELECT * FROM quest_act_obj_gain_living_points";
+            command.Prepare();
+            using (var reader = new SQLiteWrapperReader(command.ExecuteReader()))
+            {
+                while (reader.Read())
+                {
+                    var actId = reader.GetUInt32("id");
+                    var parentComponent = GetComponentByActTemplate("QuestActObjGainLivingPoint", actId);
+                    if (parentComponent == null)
+                        continue;
+                    var template = new QuestActObjGainLivingPoint(parentComponent)
+                    {
+                        DetailId = actId, Count = reader.GetInt32("point")
                     };
                     AddActTemplate(template);
                 }

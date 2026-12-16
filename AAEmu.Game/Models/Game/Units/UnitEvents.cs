@@ -65,7 +65,11 @@ public class UnitEvents
     public EventHandler<OnEnterSphereArgs> OnEnterSphere = delegate { };
     public EventHandler<OnExitSphereArgs> OnExitSphere = delegate { };
     public EventHandler<OnCraftArgs> OnCraft = delegate { };
+    public EventHandler<OnLaborSpentArgs> OnLaborSpent = delegate { };
+    public EventHandler<OnGainHonorPointArgs> OnGainHonorPoint = delegate { };
+    public EventHandler<OnGainLivingPointArgs> OnGainLivingPoint = delegate { };
     public EventHandler<OnZoneKillArgs> OnZoneKill = delegate { };
+    public EventHandler<OnEffectFireArgs> OnEffectFire = delegate { };
     // public EventHandler<OnZoneMonsterHuntArgs> OnZoneMonsterHunt = delegate { }; // Integrated into OnZoneKill
     public EventHandler<OnCinemaStartedArgs> OnCinemaStarted = delegate { };
     public EventHandler<OnCinemaEndedArgs> OnCinemaEnded = delegate { };
@@ -220,6 +224,22 @@ public class OnCraftArgs : EventArgs
     public uint CraftId { get; set; }
 }
 
+public class OnLaborSpentArgs : EventArgs
+{
+    public int Amount { get; set; }
+    public uint ActabilityId { get; set; }
+}
+
+public class OnGainHonorPointArgs : EventArgs
+{
+    public int Point { get; set; }
+}
+
+public class OnGainLivingPointArgs : EventArgs
+{
+    public int Point { get; set; }
+}
+
 public class OnExpressFireArgs : EventArgs
 {
     public uint NpcId { get; set; } // Npc.TemplateId
@@ -260,6 +280,11 @@ public class OnZoneKillArgs : EventArgs
     public uint ZoneGroupId { get; set; }
     public ICharacter Killer { get; set; }
     public Unit Victim { get; set; }
+}
+
+public class OnEffectFireArgs : EventArgs
+{
+    public uint EffectId { get; set; }
 }
 
 public class OnCinemaStartedArgs : EventArgs

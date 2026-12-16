@@ -105,8 +105,8 @@ public class QuestActTemplate(QuestComponentTemplate parentComponent)
     public virtual int MaxObjective()
     {
         var val = Count;
-        // If Score-base, calculate max objective count needed to get score
-        if (ParentComponent.ParentQuestTemplate.Score > 0)
+        // If Score-base LetItDone quest, calculate max objective count needed to get score
+        if (ParentComponent.ParentQuestTemplate is { Score: > 0, LetItDone: true })
             val = ParentComponent.ParentQuestTemplate.Score / Count + 1;
         return val > 0 ? ParentQuestTemplate.LetItDone ? (int)Math.Ceiling(val * 3f / 2f) : val : 1;
     }
@@ -160,15 +160,18 @@ public class QuestActTemplate(QuestComponentTemplate parentComponent)
             return quest?.Objectives[ThisComponentObjectiveIndex] ?? 0;
 
         var maxValue = MaxObjective();
-        if (maxValue > 0 && quest.Objectives[ThisComponentObjectiveIndex] + amount >= maxValue)
+        var currentValue = quest.Objectives[ThisComponentObjectiveIndex];
+        var newValue = currentValue + amount;
+        // Several objective acts of one Progress component share a journal slot; an act
+        // with a smaller MaxObjective (e.g. EtcItemObtain count=1 next to ItemUse count=3)
+        // must not lower the shared counter back down.
+        if (maxValue > 0 && newValue >= maxValue)
+            newValue = Math.Max(currentValue, maxValue);
+        if (newValue != currentValue)
         {
-            quest.Objectives[ThisComponentObjectiveIndex] = maxValue;
+            quest.Objectives[ThisComponentObjectiveIndex] = newValue;
+            quest.RequestEvaluation();
         }
-        else
-        {
-            quest.Objectives[ThisComponentObjectiveIndex] += amount;
-        }
-        quest.RequestEvaluation();
 
         return quest.Objectives[ThisComponentObjectiveIndex];
     }
@@ -324,6 +327,21 @@ public class QuestActTemplate(QuestComponentTemplate parentComponent)
         //
     }
 
+    public virtual void OnLaborSpent(QuestAct questAct, object sender, OnLaborSpentArgs args)
+    {
+        //
+    }
+
+    public virtual void OnGainHonorPoint(QuestAct questAct, object sender, OnGainHonorPointArgs args)
+    {
+        //
+    }
+
+    public virtual void OnGainLivingPoint(QuestAct questAct, object sender, OnGainLivingPointArgs args)
+    {
+        //
+    }
+
     /// <summary>
     /// OnExpressFire 
     /// </summary>
@@ -397,6 +415,17 @@ public class QuestActTemplate(QuestComponentTemplate parentComponent)
     /// <param name="sender"></param>
     /// <param name="args"></param>
     public virtual void OnZoneKill(QuestAct questAct, object sender, OnZoneKillArgs args)
+    {
+        //
+    }
+
+    /// <summary>
+    /// OnEffectFire
+    /// </summary>
+    /// <param name="questAct"></param>
+    /// <param name="sender"></param>
+    /// <param name="args"></param>
+    public virtual void OnEffectFire(QuestAct questAct, object sender, OnEffectFireArgs args)
     {
         //
     }

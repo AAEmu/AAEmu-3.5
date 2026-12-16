@@ -989,6 +989,7 @@ public partial class ItemContainer
             {
                 itemTasks.Add(new ItemAdd(newItem));
                 newItemsList.Add(newItem);
+                Owner?.Inventory.OnAcquiredItem(newItem, addAmount);
                 ReportAchievementAcquisition(newItem, addAmount);
             }
             else

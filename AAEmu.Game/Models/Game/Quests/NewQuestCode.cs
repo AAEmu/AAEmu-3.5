@@ -45,11 +45,17 @@ public partial class Quest
     {
         if (!QuestSteps.TryGetValue(QuestComponentKind.Start, out var stepStart))
         {
-            Logger.Warn($"Tried to start a quest without a starter component Quest: {TemplateId}");
-            return false;
+            // Some legacy quests only have a None (kind 1) first step without an explicit Start component.
+            stepStart = QuestSteps.Values.OrderBy(x => x.ThisStep).FirstOrDefault();
+            if (stepStart == null)
+            {
+                Logger.Warn($"Tried to start a quest without a starter component Quest: {TemplateId}");
+                return false;
+            }
+            Logger.Debug($"Quest {TemplateId} has no Start step; starting at step {stepStart.ThisStep}");
         }
 
-        Step = QuestComponentKind.Start;
+        Step = stepStart.ThisStep;
         // Send the first components, or the one that's used to start this ?
         ComponentId = stepStart.Components.Values.FirstOrDefault()?.Template.Id ?? 0;
         Owner.SendPacket(new SCQuestContextStartedPacket(this, ComponentId));
@@ -152,6 +158,7 @@ public partial class Quest
                     Owner.SendPacket(new SCQuestContextCompletedPacket(TemplateId, body, 0));
                     if (contributionAwarded && Owner is Character character)
                         character.SendGamePointChange(GamePointKind.Contribution, QuestRewardContributionPoint);
+                    Owner.Events?.OnQuestComplete(Owner, new OnQuestCompleteArgs { QuestId = TemplateId });
 
                     return;
                 default:
@@ -213,7 +220,7 @@ public partial class Quest
             return QuestObjectiveStatus.QuestComplete;
 
         var questComponents = currentStep.Components.Values;
-        if (Template.Score > 0)
+        if (Template.Score > 0 && Template.LetItDone)
         {
             // Use Score Handler
             var score = 0;
@@ -309,7 +316,7 @@ public partial class Quest
             return 1f;
 
         var questComponents = currentStep.Components.Values;
-        if (Template.Score > 0)
+        if (Template.Score > 0 && Template.LetItDone)
         {
             // Use Score Handler
             var score = 0;

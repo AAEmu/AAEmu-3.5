@@ -46,7 +46,9 @@ public class QuestAct(QuestComponent parentComponent, QuestActTemplate template)
 
     public bool RunAct()
     {
-        var count = QuestComponent.Template.KindId == QuestComponentKind.Progress && Template.ThisComponentObjectiveIndex < QuestComponent.Parent.Parent.Objectives.Length ? QuestComponent.Parent.Parent.Objectives[Template.ThisComponentObjectiveIndex] : 0;
+        var index = Template.ThisComponentObjectiveIndex;
+        var objectives = QuestComponent.Parent.Parent.Objectives;
+        var count = index < objectives.Length ? objectives[index] : 0;
         return Template.RunAct(QuestComponent.Parent.Parent, this, count) || OverrideObjectiveCompleted;
     }
 
@@ -172,6 +174,21 @@ public class QuestAct(QuestComponent parentComponent, QuestActTemplate template)
         Template.OnCraft(this, sender, args);
     }
 
+    public virtual void OnLaborSpent(object sender, OnLaborSpentArgs args)
+    {
+        Template.OnLaborSpent(this, sender, args);
+    }
+
+    public virtual void OnGainHonorPoint(object sender, OnGainHonorPointArgs args)
+    {
+        Template.OnGainHonorPoint(this, sender, args);
+    }
+
+    public virtual void OnGainLivingPoint(object sender, OnGainLivingPointArgs args)
+    {
+        Template.OnGainLivingPoint(this, sender, args);
+    }
+
     /// <summary>
     /// OnExpressFire 
     /// </summary>
@@ -240,6 +257,16 @@ public class QuestAct(QuestComponent parentComponent, QuestActTemplate template)
     public virtual void OnZoneKill(object sender, OnZoneKillArgs args)
     {
         Template.OnZoneKill(this, sender, args);
+    }
+
+    /// <summary>
+    /// OnEffectFire
+    /// </summary>
+    /// <param name="sender"></param>
+    /// <param name="args"></param>
+    public virtual void OnEffectFire(object sender, OnEffectFireArgs args)
+    {
+        Template.OnEffectFire(this, sender, args);
     }
 
     /// <summary>

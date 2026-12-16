@@ -9,6 +9,7 @@ using AAEmu.Game.Core.Network.Game;
 using AAEmu.Game.Core.Packets.G2C;
 using AAEmu.Game.GameData;
 using AAEmu.Game.Models.Game.Char;
+using AAEmu.Game.Models.Game.Quests.Static;
 using AAEmu.Game.Models.Game.Expeditions;
 using AAEmu.Game.Models.Game.Gimmicks;
 using AAEmu.Game.Models.Game.Items;
@@ -522,8 +523,6 @@ public class Unit : BaseUnit, IUnit
 
         if (attackerBase is Unit attackerUnit)
         {
-            attackerUnit.Events.OnKill(attackerUnit, new OnKillArgs { Target = attackerUnit });
-
             var world = WorldManager.Instance.GetWorld(Transform.InstanceId);
             if (Transform.WorldId > 0)
             {
@@ -1711,21 +1710,20 @@ public class Unit : BaseUnit, IUnit
                 unit.Events.OnDeath += OnAbuserDied;
             }
 
-            // TODO: make this party/raid wide? Take into account pets/slaves?
-            // If there is a quest starter attached to this NPC, start it when unit gets added for the first time
-            // to the aggro list
-            if (npc != null)
-            {
-                if (npc.Template.EngageCombatGiveQuestId > 0 && player is not null)
-                {
-                    if (!player.Quests.IsQuestComplete(npc.Template.EngageCombatGiveQuestId) &&
-                        !player.Quests.HasQuest(npc.Template.EngageCombatGiveQuestId))
-                        player.Quests.AddQuest(npc.Template.EngageCombatGiveQuestId);
-                }
-            }
-
             // Send initial hit packet as well
             unit.SendPacketToPlayers([this, unit], new SCCombatFirstHitPacket(this.ObjId, unit.ObjId, 0));
+        }
+
+        // If there is a quest starter attached to this NPC, start it when the player is added/involved in aggro.
+        if (kind == AggroKind.Damage && npc != null && player is not null && npc.Template.EngageCombatGiveQuestId > 0)
+        {
+            Logger.Debug($"AddUnitAggro engage check npc={npc.TemplateId}:{npc.ObjId} quest={npc.Template.EngageCombatGiveQuestId} player={player.Name}:{player.Id} completed={player.Quests.IsQuestComplete(npc.Template.EngageCombatGiveQuestId)} active={player.Quests.HasQuest(npc.Template.EngageCombatGiveQuestId)}");
+            if (!player.Quests.IsQuestComplete(npc.Template.EngageCombatGiveQuestId) &&
+                !player.Quests.HasQuest(npc.Template.EngageCombatGiveQuestId))
+            {
+                var added = player.Quests.AddQuest(npc.Template.EngageCombatGiveQuestId, false, QuestAcceptorType.Npc, npc.TemplateId);
+                Logger.Debug($"AddUnitAggro engage AddQuest {npc.Template.EngageCombatGiveQuestId} result={added}");
+            }
         }
 
         if (player == null)

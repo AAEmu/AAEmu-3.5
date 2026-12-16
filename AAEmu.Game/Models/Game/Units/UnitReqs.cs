@@ -159,8 +159,15 @@ public class UnitReqs
                 return RetWithValue(SkillResultKeys.skill_urk_complete_quest_context, Value1, player?.Quests.HasQuestCompleted(Value1) ?? false);
 
             case UnitReqsKindType.ProgressQuestContext:
+                // A quest can still be in its legacy None/Start/Supply steps when its gameplay
+                // skills are used (for example quest 3900 interacts with doodad 721 before cinema).
+                // Also accept the completed state: some chains (e.g. 5891->5892->5893, 7327->7328)
+                // declare ProgressQuestContext against a stage that can auto-complete instantly.
                 return RetWithValue(SkillResultKeys.skill_urk_progress_quest_context, Value1,
-                    player?.Quests.ActiveQuests.GetValueOrDefault(Value1)?.Step == QuestComponentKind.Progress);
+                    player?.Quests.HasQuestCompleted(Value1) == true ||
+                    player?.Quests.ActiveQuests.GetValueOrDefault(Value1)?.Step is
+                        QuestComponentKind.None or QuestComponentKind.Start or
+                        QuestComponentKind.Supply or QuestComponentKind.Progress);
 
             case UnitReqsKindType.ReadyQuestContext:
                 return RetWithValue(SkillResultKeys.skill_urk_ready_quest_context, Value1,

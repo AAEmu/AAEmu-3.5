@@ -501,6 +501,9 @@ public partial class Buffs : IBuffs
             }
 
             started.Events.OnBuffStarted(started, new OnBuffStartedArgs());
+            if (!started.IsRestored && started.Owner is Character buffCharacter &&
+                buffCharacter.Quests is { IsLoaded: true })
+                QuestManager.Instance.DoOnBuffStartedEvents(buffCharacter, template.BuffId);
         }
     }
 

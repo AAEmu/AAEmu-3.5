@@ -22,7 +22,7 @@ public class CSExpressEmotionPacket() : GamePacket(CSOffsets.CSExpressEmotionPac
         if (Connection != null)
         {
             var animId = ExpressTextManager.Instance.GetExpressAnimId(emotionId);
-            QuestManager.Instance.DoOnExpressFireEvents(Connection.ActiveChar, animId, characterObjId, npcObjId);
+            QuestManager.Instance.DoOnExpressFireEvents(Connection.ActiveChar, emotionId, characterObjId, npcObjId);
 
             // npc_emotion achievements name the NPC and the express text id.
             if (Connection.ActiveChar is { } character &&

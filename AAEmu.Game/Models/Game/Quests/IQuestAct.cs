@@ -68,6 +68,9 @@ public interface IQuestAct
     void OnItemGroupUse(object sender, OnItemGroupUseArgs args);
     void OnInteraction(object sender, OnInteractionArgs args);
     void OnCraft(object sender, OnCraftArgs args);
+    void OnLaborSpent(object sender, OnLaborSpentArgs args);
+    void OnGainHonorPoint(object sender, OnGainHonorPointArgs args);
+    void OnGainLivingPoint(object sender, OnGainLivingPointArgs args);
     void OnExpressFire(object sender, OnExpressFireArgs args);
     void OnLevelUp(object sender, OnLevelUpArgs args);
     void OnMateLevelUp(object sender, OnMateLevelUpArgs args);
@@ -75,6 +78,7 @@ public interface IQuestAct
     void OnEnterSphere(object sender, OnEnterSphereArgs args);
     void OnExitSphere(object sender, OnExitSphereArgs args);
     void OnZoneKill(object sender, OnZoneKillArgs args);
+    void OnEffectFire(object sender, OnEffectFireArgs args);
     void OnCinemaStarted(object sender, OnCinemaStartedArgs args);
     void OnCinemaEnded(object sender, OnCinemaEndedArgs args);
     void OnReportNpc(object sender, OnReportNpcArgs args);

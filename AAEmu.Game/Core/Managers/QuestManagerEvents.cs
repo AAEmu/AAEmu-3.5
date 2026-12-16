@@ -103,6 +103,28 @@ public partial class QuestManager
     }
 
     /// <summary>
+    /// Trigger the quest events for using an item (plain item-use and item-group use)
+    /// </summary>
+    /// <param name="owner"></param>
+    /// <param name="templateId"></param>
+    public void DoOnItemUseEvents(ICharacter owner, uint templateId)
+    {
+        owner?.Events?.OnItemUse(owner, new OnItemUseArgs
+        {
+            ItemId = templateId
+        });
+
+        if (owner == null)
+            return;
+
+        var itemGroupsForThisItem = _groupItems.Where(x => x.Value.Contains(templateId)).Select(x => x.Key).ToList();
+        foreach (var itemGroup in itemGroupsForThisItem)
+        {
+            owner.Events?.OnItemGroupUse(owner, new OnItemGroupUseArgs { ItemGroupId = itemGroup, Count = 1 });
+        }
+    }
+
+    /// <summary>
     /// Trigger the quest events to interacting with a Doodad
     /// </summary>
     /// <param name="sourcePlayer"></param>
@@ -171,6 +193,8 @@ public partial class QuestManager
         if (npc == null)
             return;
 
+        DoOnNpcKillStartEvents(owner, npc);
+
         var npcZoneGroupId = zoneManager.GetZoneByKey(npc.Transform.ZoneId)?.GroupId ?? 0;
 
         // Individual monster kill
@@ -200,6 +224,37 @@ public partial class QuestManager
             Killer = owner,
             Victim = npc
         });
+    }
+
+    /// <summary>
+    /// Starts hidden quests whose Start component accepts killing a specific NPC.
+    /// </summary>
+    public void DoOnNpcKillStartEvents(ICharacter owner, Npc npc)
+    {
+        if (owner == null || npc == null)
+            return;
+
+        var killActs = _actTemplatesByDetailType.GetValueOrDefault("QuestActConAcceptNpcKill")?.Values;
+        if (killActs == null)
+            return;
+
+        foreach (var act in killActs.ToArray())
+        {
+            if (act is not QuestActConAcceptNpcKill accept ||
+                accept.ParentComponent?.KindId != QuestComponentKind.Start ||
+                accept.NpcId != npc.TemplateId)
+                continue;
+
+            var template = accept.ParentQuestTemplate;
+            if (template == null)
+                continue;
+
+            if (owner.Quests.HasQuest(template.Id) || owner.Quests.HasQuestCompleted(template.Id))
+                continue;
+
+            if (owner.Quests.AddQuest(template.Id, false, QuestAcceptorType.Npc, npc.TemplateId))
+                Logger.Info($"Started hidden kill quest {template.Id} for {owner.Name} ({owner.Id}) from NPC {npc.TemplateId}");
+        }
     }
 
     /// <summary>
@@ -288,6 +343,44 @@ public partial class QuestManager
         {
             CraftId = craftId
         });
+    }
+
+    /// <summary>
+    /// Trigger quest events when a skill effect was applied by the player.
+    /// </summary>
+    public void DoOnEffectFireEvents(ICharacter owner, uint effectId)
+    {
+        if (owner == null || effectId == 0)
+            return;
+        owner.Events?.OnEffectFire(owner, new OnEffectFireArgs { EffectId = effectId });
+    }
+
+    /// <summary>
+    /// Starts quests whose Start component accepts the given buff (QuestActConAcceptBuff).
+    /// </summary>
+    public void DoOnBuffStartedEvents(ICharacter owner, uint buffId)
+    {
+        if (owner == null || buffId == 0)
+            return;
+
+        var buffActs = _actTemplatesByDetailType.GetValueOrDefault("QuestActConAcceptBuff")?.Values;
+        if (buffActs == null)
+            return;
+
+        foreach (var act in buffActs.ToArray())
+        {
+            if (act is not QuestActConAcceptBuff accept || accept.BuffId != buffId)
+                continue;
+
+            var template = accept.ParentQuestTemplate;
+            if (template == null)
+                continue;
+
+            if (owner.Quests.HasQuest(template.Id) || owner.Quests.HasQuestCompleted(template.Id))
+                continue;
+
+            owner.Quests.AddQuestFromBuff(template.Id, buffId);
+        }
     }
 
     /// <summary>

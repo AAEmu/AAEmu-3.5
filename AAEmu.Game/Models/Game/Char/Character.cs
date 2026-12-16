@@ -1651,7 +1651,10 @@ public partial class Character : Unit, ICharacter
         SendPacket(new SCCharacterLaborPowerChangedPacket(change, actabilityId, actabilityChange, actabilityStep));
 
         if (change < 0)
+        {
             AchievementManager.Instance.ReportLaborSpent(this, -change);
+            Events.OnLaborSpent(this, new OnLaborSpentArgs { Amount = -change, ActabilityId = (uint)actabilityId });
+        }
     }
 
     public void ChangeGamePoints(GamePointKind kind, int change)
@@ -1660,6 +1663,8 @@ public partial class Character : Unit, ICharacter
         {
             case GamePointKind.Honor:
                 HonorPoint += change;
+                if (change > 0)
+                    Events.OnGainHonorPoint(this, new OnGainHonorPointArgs { Point = change });
                 break;
             case GamePointKind.Vocation:
                 var vocAdd = GetAttribute(UnitAttribute.LivingPointGain, 0f);
@@ -1668,7 +1673,10 @@ public partial class Character : Unit, ICharacter
                 change = (int)Math.Round(change * (vocMul / 100f));
                 VocationPoint += change;
                 if (change > 0)
+                {
                     AchievementManager.Instance.ReportLivingPoints(this, change);
+                    Events.OnGainLivingPoint(this, new OnGainLivingPointArgs { Point = change });
+                }
                 break;
             default:
                 Logger.Error($"ChangeGamePoints - Unknown Game Point Type {kind}");
@@ -1947,10 +1955,7 @@ public partial class Character : Unit, ICharacter
         if (item is { Count: > 0 })
         {
             // Trigger event
-            Events?.OnItemUse(this, new OnItemUseArgs
-            {
-                ItemId = item.TemplateId
-            });
+            QuestManager.Instance.DoOnItemUseEvents(this, item.TemplateId);
             AchievementManager.Instance.ReportItemUsed(this, item.TemplateId);
         }
     }
@@ -1964,10 +1969,7 @@ public partial class Character : Unit, ICharacter
         if (item is not null)
         {
             // Trigger event
-            Events?.OnItemUse(this, new OnItemUseArgs
-            {
-                ItemId = item.TemplateId
-            });
+            QuestManager.Instance.DoOnItemUseEvents(this, item.TemplateId);
             AchievementManager.Instance.ReportItemUsed(this, item.TemplateId);
         }
     }
@@ -1981,10 +1983,7 @@ public partial class Character : Unit, ICharacter
         if (itemTemplate > 0)
         {
             // Trigger event
-            Events?.OnItemUse(this, new OnItemUseArgs
-            {
-                ItemId = itemTemplate
-            });
+            QuestManager.Instance.DoOnItemUseEvents(this, itemTemplate);
             AchievementManager.Instance.ReportItemUsed(this, itemTemplate);
         }
     }

@@ -51,7 +51,11 @@ public class AcceptQuestEffect : EffectTemplate
             }
         }
 
-        // The above workaround didn't yield any results, use the normal QuestId defined for this effect
-        character.Quests.AddQuest(QuestId);
+        // The above workaround didn't yield any results, use the normal QuestId defined for this effect.
+        // When fired from a buff trigger, preserve the buff as the acceptor so QuestActConAcceptBuff works.
+        if (source?.Buff != null)
+            character.Quests.AddQuestFromBuff(QuestId, source.Buff.BuffId);
+        else
+            character.Quests.AddQuest(QuestId);
     }
 }

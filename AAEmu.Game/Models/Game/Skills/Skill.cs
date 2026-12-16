@@ -1372,6 +1372,8 @@ public class Skill
                     : casterCaster;
                 effect.Template.Apply(caster, effectCaster, target, thisTargetCaster, new CastSkill(Template.Id, TlId),
                     effectSource, skillObject, DateTime.UtcNow, packets);
+                if (player != null && !Cancelled && !player.SkillCancelled)
+                    QuestManager.Instance.DoOnEffectFireEvents(player, effect.EffectId);
                 if (deterministicSocketing && Cancelled)
                     break;
                 if (player is { SkillCancelled: true })
