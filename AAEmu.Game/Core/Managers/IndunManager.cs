@@ -304,10 +304,9 @@ public class IndunManager(ITickManager tickManager, IWorldManager worldManager, 
     /// <returns></returns>
     private bool VerifyDungeonEnterRequirements(IndunZone dungeonZone, Character character, Team team)
     {
-        // Check access count
-        if (!CheckEntryAttemptCount(character.Id, dungeonZone.ZoneGroupId, dungeonZone, false))
+        var hasFreeEntry = HasFreeEntryAttempt(character.Id, dungeonZone.ZoneGroupId, dungeonZone);
+        if (!hasFreeEntry && dungeonZone.ItemId == 0)
         {
-            
             character.SendErrorMessage(ErrorMessageType.InstanceVisitLimit);
             return false;
         }
@@ -334,9 +333,10 @@ public class IndunManager(ITickManager tickManager, IWorldManager worldManager, 
             return false;
         }
         
-        // Check item requirement. Checking is read-only here; the item is consumed once when
-        // the instance is actually created (CreateDungeonInstance), not on every verification.
-        if (dungeonZone is { ItemId: > 0 } &&
+        // The entry item (e.g. 38707) is only required once the free entry attempts for the
+        // current window (EnterCount) are exhausted. Checking is read-only here; the item is
+        // consumed once when the instance is actually created (CreateDungeonInstance).
+        if (!hasFreeEntry && dungeonZone is { ItemId: > 0 } &&
             !character.Inventory.CheckItems(SlotType.Inventory, dungeonZone.ItemId, 1))
         {
             Logger.Info($"[IndunManager] Player does not have the required item to create a new dungeon, characterId: {character.Id}, zoneGroupId: {dungeonZone.ZoneGroupId}, item: {dungeonZone.ItemId}");
@@ -345,6 +345,32 @@ public class IndunManager(ITickManager tickManager, IWorldManager worldManager, 
         }
 
         return true;
+    }
+
+    private bool HasFreeEntryAttempt(uint characterId, uint zoneGroupId, IndunZone indunZone)
+    {
+        lock (_lock)
+        {
+            if (!EntryHistory.TryGetValue(characterId, out var zoneAndEntries))
+                return true;
+            if (!zoneAndEntries.TryGetValue(zoneGroupId, out var entriesList))
+                return true;
+            var thresholdTime = DateTime.UtcNow.AddHours(-4);
+            return entriesList.Count(x => x >= thresholdTime) < Math.Max(1, indunZone.EnterCount);
+        }
+    }
+
+    private void RemoveOldestEntryAttempt(uint characterId, uint zoneGroupId)
+    {
+        lock (_lock)
+        {
+            if (!EntryHistory.TryGetValue(characterId, out var zoneAndEntries))
+                return;
+            if (!zoneAndEntries.TryGetValue(zoneGroupId, out var entriesList) || entriesList.Count == 0)
+                return;
+            entriesList.Sort();
+            entriesList.RemoveAt(0);
+        }
     }
 
     /// <summary>
@@ -376,13 +402,19 @@ public class IndunManager(ITickManager tickManager, IWorldManager worldManager, 
             return false;
         }
 
-        // Consume the entry item exactly once, now that a new instance is really being created.
-        if (dungeonZone is { ItemId: > 0 } &&
-            !PortalManager.CheckItemAndRemove(character, dungeonZone.ItemId, 1))
+        // Consume the entry item only when the free entry attempts are exhausted.
+        var hasFreeEntry = HasFreeEntryAttempt(character.Id, dungeonZone.ZoneGroupId, dungeonZone);
+        if (!hasFreeEntry && dungeonZone is { ItemId: > 0 })
         {
-            Logger.Info($"[IndunManager] Required item disappeared before creation, characterId: {character.Id}, zoneGroupId: {dungeonZone.ZoneGroupId}, item: {dungeonZone.ItemId}");
-            character.SendErrorMessage(ErrorMessageType.EnterInstReqItem, dungeonZone.ItemId);
-            return false;
+            if (!PortalManager.CheckItemAndRemove(character, dungeonZone.ItemId, 1))
+            {
+                Logger.Info($"[IndunManager] Required item disappeared before creation, characterId: {character.Id}, zoneGroupId: {dungeonZone.ZoneGroupId}, item: {dungeonZone.ItemId}");
+                character.SendErrorMessage(ErrorMessageType.EnterInstReqItem, dungeonZone.ItemId);
+                return false;
+            }
+            // Ticket-paid entries are allowed beyond the free attempt cap: rotate out the oldest
+            // attempt so QueuePlayer's CheckEntryAttemptCount(add=true) accepts this entry.
+            RemoveOldestEntryAttempt(character.Id, dungeonZone.ZoneGroupId);
         }
 
         // Create the actual dungeon
@@ -572,6 +604,18 @@ public class IndunManager(ITickManager tickManager, IWorldManager worldManager, 
             }
 
             return true; // true - you could also go to the dungeon, false - used up free attempts, used up extra attempts
+        }
+    }
+
+    /// <summary>
+    /// Test helper: clears all recorded dungeon entry attempts for a character so
+    /// scripted headless verification can re-enter instances without waiting for the window reset.
+    /// </summary>
+    public void ClearEntryHistory(uint characterId)
+    {
+        lock (_lock)
+        {
+            EntryHistory.Remove(characterId);
         }
     }
 

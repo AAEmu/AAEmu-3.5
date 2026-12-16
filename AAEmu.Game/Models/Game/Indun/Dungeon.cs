@@ -500,16 +500,18 @@ public class Dungeon
 
         Logger.Info($"Player {character.Name} ({character.Id}) has exited from dungeon {World}!");
 
-        if (character.ParentWorld.DungeonInstance != null)
+        if (World == null || World.DungeonInstance == null || !World.HasCharacter(character.Id))
         {
-            if (character.ParentWorld.DungeonInstance.IsSystem)
-            {
-                LeaveSystemInstance(character);
-            }
-            else
-            {
-                LeaveDungeonInstance(character);
-            }
+            return;
+        }
+
+        if (World.DungeonInstance.IsSystem)
+        {
+            LeaveSystemInstance(character);
+        }
+        else
+        {
+            LeaveDungeonInstance(character);
         }
     }
 
