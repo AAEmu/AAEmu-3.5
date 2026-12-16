@@ -21,9 +21,13 @@ public class QuestActObjMateLevel(QuestComponentTemplate parentComponent) : Ques
     /// <returns>Level of the first mate that was valid</returns>
     private byte CalculateObjective(Quest quest)
     {
-        // Get a list of all items with the specified template
-        if (!quest.Owner.Inventory.GetAllItemsByTemplate(null, ItemId, -1, out var validItems, out _))
+        var objectiveIndex = ThisComponentObjectiveIndex;
+        if (!quest.Owner.Inventory.GetAllItemsByTemplate(null, ItemId, -1, out var validItems, out _) || validItems.Count == 0)
         {
+            // Cleanup removes the qualifying mate right after the objective is met.
+            // Do not roll the completed objective back to 0 on the following evaluation.
+            if (objectiveIndex < quest.Objectives.Length && quest.Objectives[objectiveIndex] > 0)
+                return 1;
             SetObjective(quest, 0);
             return 0;
         }
@@ -53,6 +57,8 @@ public class QuestActObjMateLevel(QuestComponentTemplate parentComponent) : Ques
             }
         }
 
+        if (objectiveIndex < quest.Objectives.Length && quest.Objectives[objectiveIndex] > 0)
+            return 1;
         SetObjective(quest, 0);
         return 0;
     }

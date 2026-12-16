@@ -57,11 +57,15 @@ public class QuestStep(QuestComponentKind step, Quest parent)
         foreach (var questComponent in Components.Values)
             questComponent.IsCurrentlyActive = UnitRequirementsGameData.Instance.CanComponentRun(questComponent.Template, (BaseUnit)Parent.Owner);
 
-        var componentsOrCheck = Parent.Template.Selective && ThisStep == QuestComponentKind.Progress;
+        // Selective quests use OR between components both for legacy prerequisite components (None)
+        // and for the objective branch (Progress). Quest 8537 uses three mutually exclusive faction
+        // prerequisite components in None and a quest-group objective in Progress.
+        var componentsOrCheck = Parent.Template.Selective &&
+            ThisStep is QuestComponentKind.Progress or QuestComponentKind.None;
 
         if (componentsOrCheck)
         {
-            // Require only one of the components to be true in the progress step is quest has selective flag
+            // Require only one of the components to be true for selective quests
             res = false;
             foreach (var questComponent in Components.Values)
             {
@@ -91,8 +95,10 @@ public class QuestStep(QuestComponentKind step, Quest parent)
             }
         }
 
-        // Override result for score quests
-        if (ThisStep == QuestComponentKind.Progress && Parent.Template.Score > 0)
+        // Override result for score quests. In 10.0 data, ordinary quests often carry
+        // score=100 as a reward value; the score-threshold mechanics only apply to
+        // LetItDone score quests.
+        if (ThisStep == QuestComponentKind.Progress && Parent.Template.Score > 0 && Parent.Template.LetItDone)
         {
             // Validate using Score combined from all components
             var score = 0;

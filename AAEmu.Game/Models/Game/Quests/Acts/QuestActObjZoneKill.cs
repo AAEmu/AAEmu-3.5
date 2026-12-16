@@ -59,6 +59,10 @@ public class QuestActObjZoneKill(QuestComponentTemplate parentComponent) : Quest
         if (questAct.Id != ActId)
             return;
 
+        // zone_id is a zone group id, same as the value provided by OnZoneKill.
+        if (ZoneId > 0 && args.ZoneGroupId != ZoneId)
+            return;
+
         var player = questAct.QuestComponent.Parent.Parent.Owner;
 
         // If Party kills is not allowed, only allow kills from self
@@ -77,7 +81,8 @@ public class QuestActObjZoneKill(QuestComponentTemplate parentComponent) : Quest
 
         if (CountNpc > 0 && victimNpc != null)
         {
-            // NPC kills
+            // No faction filter means any NPC in the zone counts.
+            valid = NpcFactionId == 0;
             if (NpcFactionId > 0)
             {
                 if (NpcFactionExclusive && victimNpc.Faction.Id != NpcFactionId)
@@ -86,12 +91,14 @@ public class QuestActObjZoneKill(QuestComponentTemplate parentComponent) : Quest
                     valid = true;
             }
 
-            if (victimNpc.Level < LvlMinNpc || victimNpc.Level > LvlMaxNpc)
+            if (valid && (LvlMinNpc > 0 || LvlMaxNpc > 0) &&
+                (victimNpc.Level < LvlMinNpc || (LvlMaxNpc > 0 && victimNpc.Level > LvlMaxNpc)))
                 valid = false;
         }
 
         if (CountPlayerKill > 0 && victimPc != null)
         {
+            valid = PcFactionId == 0;
             if (PcFactionId > 0)
             {
                 // Player kills
@@ -101,7 +108,8 @@ public class QuestActObjZoneKill(QuestComponentTemplate parentComponent) : Quest
                     valid = true;
             }
 
-            if (victimPc.Level < LvlMin || victimPc.Level > LvlMax)
+            if (valid && (LvlMin > 0 || LvlMax > 0) &&
+                (victimPc.Level < LvlMin || (LvlMax > 0 && victimPc.Level > LvlMax)))
                 valid = false;
         }
 

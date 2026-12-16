@@ -48,8 +48,21 @@ public class QuestActObjInteraction(QuestComponentTemplate parentComponent) : Qu
         if (questAct.Id != ActId)
             return;
 
-        if (args.DoodadId != DoodadId)
+        var doodadId = args.DoodadId;
+        if (DoodadId > 0)
+        {
+            if (doodadId != DoodadId)
+                return;
+        }
+        else if (QuestDoodadGroupId > 0)
+        {
+            if (!QuestManager.Instance.QuestDoodadBelongsToGroup(QuestDoodadGroupId, doodadId))
+                return;
+        }
+        else
+        {
             return;
+        }
 
         Logger.Debug($"{QuestActTemplateName}({DetailId}).OnInteraction: Quest: {questAct.QuestComponent.Parent.Parent.TemplateId}, Owner {questAct.QuestComponent.Parent.Parent.Owner.Name} ({questAct.QuestComponent.Parent.Parent.Owner.Id}), WorldInteractionId {WorldInteractionId}, DoodadId {DoodadId}, TeamShare {TeamShare}, Phase {Phase}.");
         AddObjective(questAct, 1);

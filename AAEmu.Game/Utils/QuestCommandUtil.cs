@@ -211,6 +211,7 @@ public class QuestCommandUtil
                     activeQuest.Status = status;
                     activeQuest.ComponentId = comp;
                     character.SendPacket(new SCQuestContextUpdatedPacket(activeQuest, activeQuest.ComponentId));
+                    activeQuest.RequestEvaluation();
                 }
                 else
                 {

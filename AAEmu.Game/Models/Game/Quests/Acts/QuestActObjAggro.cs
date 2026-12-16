@@ -1,4 +1,7 @@
-﻿using AAEmu.Game.Models.Game.NPChar;
+﻿using System.Text.RegularExpressions;
+
+using AAEmu.Game.Core.Managers;
+using AAEmu.Game.Models.Game.NPChar;
 using AAEmu.Game.Models.Game.Quests.Static;
 using AAEmu.Game.Models.Game.Quests.Templates;
 using AAEmu.Game.Models.Game.Units;
@@ -62,8 +65,14 @@ public class QuestActObjAggro(QuestComponentTemplate parentComponent) : QuestAct
 
         var q = questAct.QuestComponent.Parent.Parent;
 
-        // Check if it's the correct Npc for this quest
-        if (e.Target is Npc npc && q.QuestAcceptorType == QuestAcceptorType.Npc && npc.TemplateId == q.AcceptorId)
+        // Check if it's the correct Npc for this quest.
+        // Aggro acts are normally tied to the NPC acceptor, but some quests (e.g. 7902)
+        // are started through an empty/component acceptor and name the target NPC in the
+        // quest_act_obj_aliases text ("@NPC_NAME(16656) ...").
+        if ((e.Victim ?? e.Target) is Npc npc &&
+            ((q.QuestAcceptorType == QuestAcceptorType.Npc && npc.TemplateId == q.AcceptorId) ||
+             MatchesAliasNpc(npc) ||
+             (npc.Template != null && npc.Template.EngageCombatGiveQuestId == q.TemplateId)))
         {
             var aggroRate = npc.GetAggroRatingInPercent(q.Owner.ObjId);
 
@@ -102,5 +111,18 @@ public class QuestActObjAggro(QuestComponentTemplate parentComponent) : QuestAct
             }
         }
         Logger.Warn($"{QuestActTemplateName}({DetailId}).OnKill: Quest: {q.TemplateId}, no rank reward found, Player {q.Owner.Name} ({q.Owner.Id})");
+    }
+
+    private bool MatchesAliasNpc(Npc npc)
+    {
+        if (!UseAlias || QuestActObjAliasId == 0)
+            return false;
+
+        var aliasName = QuestManager.Instance.GetQuestActObjAliasName(QuestActObjAliasId);
+        if (string.IsNullOrEmpty(aliasName))
+            return false;
+
+        var match = Regex.Match(aliasName, @"@NPC_NAME\((\d+)\)");
+        return match.Success && uint.TryParse(match.Groups[1].Value, out var aliasNpcId) && npc.TemplateId == aliasNpcId;
     }
 }

@@ -60,7 +60,8 @@ public class QuestActObjSphere(QuestComponentTemplate parentComponent) : QuestAc
             return;
 
         Logger.Debug($"{QuestActTemplateName}({DetailId}).OnExitSphere: Quest: {questAct.QuestComponent.Parent.Parent.TemplateId}, Owner {questAct.QuestComponent.Parent.Parent.Owner.Name} ({questAct.QuestComponent.Parent.Parent.Owner.Id}), ComponentId {args.SphereQuest.ComponentId}");
-        SetObjective(questAct, 0);
+        // QuestActObjSphere counts reaching a location; keep the objective completed after leaving
+        // so multi-sphere quests (e.g. 5442 with five different areas) can be finished.
     }
 
 }

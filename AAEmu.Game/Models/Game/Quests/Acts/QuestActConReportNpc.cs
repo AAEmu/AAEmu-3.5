@@ -42,6 +42,15 @@ public class QuestActConReportNpc(QuestComponentTemplate parentComponent) : Ques
         if (questAct.Id != ActId || NpcId != args.NpcId)
             return;
 
+        var quest = questAct.QuestComponent.Parent.Parent;
+        // Legacy quests such as 3900 keep real report objectives in the None step.
+        // A report packet for that act completes the condition regardless of the Progress step (cinema).
+        if (quest.Step == QuestComponentKind.None)
+        {
+            questAct.OverrideObjectiveCompleted = true;
+            return;
+        }
+
         // This check is needed so that turning in a quest at a NPC doesn't complete all active quests that
         // need to be turned in at the same NPC
         var minimumProgress = questAct.Template.ParentComponent.ParentQuestTemplate.LetItDone

@@ -22,7 +22,7 @@ public class QuestActObjCraft(QuestComponentTemplate parentComponent) : QuestAct
     public override bool RunAct(Quest quest, QuestAct questAct, int currentObjectiveCount)
     {
         Logger.Debug($"{QuestActTemplateName}({DetailId}).RunAct: Quest: {quest.TemplateId}, Owner {quest.Owner.Name} ({quest.Owner.Id}), CraftId {CraftId}, Count {Count}");
-        return ParentQuestTemplate.Score > 0
+        return ParentQuestTemplate is { Score: > 0, LetItDone: true }
             ? currentObjectiveCount * Count > ParentQuestTemplate.Score
             : currentObjectiveCount >= Count;
     }

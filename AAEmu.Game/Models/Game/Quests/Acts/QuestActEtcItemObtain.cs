@@ -10,6 +10,7 @@ namespace AAEmu.Game.Models.Game.Quests.Acts;
 /// <param name="parentComponent"></param>
 public class QuestActEtcItemObtain(QuestComponentTemplate parentComponent) : QuestActTemplate(parentComponent)
 {
+    public override bool CountsAsAnObjective => true;
     public uint ItemId { get; set; }
     public uint HighlightDoodadId { get; set; }
     public bool Cleanup { get; set; }
@@ -24,8 +25,7 @@ public class QuestActEtcItemObtain(QuestComponentTemplate parentComponent) : Que
     public override bool RunAct(Quest quest, QuestAct questAct, int currentObjectiveCount)
     {
         Logger.Debug($"{QuestActTemplateName}({DetailId}).RunAct: Quest: {quest.TemplateId}, Owner {quest.Owner.Name} ({quest.Owner.Id}), ItemId {ItemId}, Count {currentObjectiveCount}/{Count}");
-        return true;
-        //return currentObjectiveCount >= Count;
+        return currentObjectiveCount >= Count;
     }
 
     public override void InitializeAction(Quest quest, QuestAct questAct)
@@ -42,10 +42,13 @@ public class QuestActEtcItemObtain(QuestComponentTemplate parentComponent) : Que
 
     public override void OnItemGather(QuestAct questAct, object sender, OnItemGatherArgs e)
     {
-        return;
-        // Check if obtained the specified item, there is no check for removing for EtcItemObtain
-        // if ((questAct.Id == ActId) && (e.ItemId == ItemId) && (e.Count > 0))
-        //     AddObjective((QuestAct)questAct, e.Count);
+        // EtcItemObtain tracks items obtained after the quest started; consuming the item later
+        // must not reduce the objective.
+        if (questAct.Id != ActId || e.ItemId != ItemId || e.Count <= 0)
+            return;
+
+        Logger.Debug($"{QuestActTemplateName}({DetailId}).OnItemGather: Quest: {questAct.QuestComponent.Parent.Parent.TemplateId}, ItemId {ItemId}, Count {e.Count}");
+        AddObjective(questAct, (int)e.Count);
     }
 
     public override void QuestCleanup(Quest quest)
