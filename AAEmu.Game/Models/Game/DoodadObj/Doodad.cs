@@ -683,9 +683,15 @@ public partial class Doodad : BaseUnit
     /// <param name="caster"></param>
     /// <param name="nextPhase"></param>
     /// <returns>If TRUE, it did not pass the check for the phase (it must be aborted)</returns>
-    private bool DoPhaseFuncs(BaseUnit caster, ref int nextPhase)
+    private bool DoPhaseFuncs(BaseUnit caster, ref int nextPhase, int phaseDepth = 0)
     {
         if (nextPhase <= 0) { return true; }
+        if (phaseDepth > 32)
+        {
+            Logger.Warn($"DoPhaseFuncs: recursion limit reached for TemplateId {TemplateId}, ObjId {ObjId}, phase {nextPhase}; aborting phase chain");
+            ListGroupId.Clear();
+            return true;
+        }
 
         // Changing the phase.
         FuncGroupId = (uint)nextPhase;
@@ -767,7 +773,7 @@ public partial class Doodad : BaseUnit
         {
             nextPhase = OverridePhase;
             OverridePhase = 0;
-            var res = DoPhaseFuncs(caster, ref nextPhase);
+            var res = DoPhaseFuncs(caster, ref nextPhase, phaseDepth + 1);
             return res;
         }
 

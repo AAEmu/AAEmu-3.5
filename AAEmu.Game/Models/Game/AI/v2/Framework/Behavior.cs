@@ -400,6 +400,8 @@ public abstract class Behavior
                 continue;
             }
 
+            if (npc.Ai?.Owner is null)
+                continue;
             npc.Ai.Owner.AddUnitAggro(AggroKind.Damage, abuser, 1);
             npc.Ai.OnAggroTargetChanged();
         }

@@ -1629,6 +1629,11 @@ public partial class Npc : Unit
                 break;
         }
 
+        // If the table is already empty (for example cleared by a death handler before OnKill),
+        // treat the owner as the top contributor instead of returning 100.
+        if (sortedAggro.Count == 0)
+            return 0f;
+
         // If at the end of the list (not found), don't round anything, always return 100
         if (pos >= sortedAggro.Count)
             return 100f;

@@ -96,6 +96,8 @@ public class HoldPositionBehavior : BaseCombatBehavior
     private void CheckForTalk()
     {
         if (Ai.GetCurrentBehavior() is TalkBehavior) return;
+        // Do not interrupt an in-progress idle skill (e.g. quest NPC self-debuffs) just to greet a nearby player.
+        if (Ai.Owner.SkillTask != null) return;
 
         var now = DateTime.UtcNow;
 
