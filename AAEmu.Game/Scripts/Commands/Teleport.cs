@@ -4,6 +4,7 @@ using AAEmu.Game.Core.Managers.World;
 using AAEmu.Game.Models.Game;
 using AAEmu.Game.Models.Game.Char;
 using AAEmu.Game.Core.Packets.G2C;
+using AAEmu.Game.Models.Game.Teleport;
 using AAEmu.Game.Utils.Scripts;
 
 namespace AAEmu.Game.Scripts.Commands;
@@ -647,10 +648,8 @@ public class Teleport : ICommand
                         CommandManager.SendNormalText(this, messageOutput,
                             "Teleporting to |cFFFFFFFFX:" + character.LocalPingPosition.X + " Y:" +
                             character.LocalPingPosition.Y + " Z:" + height + "|r");
-                        character.ForceDismount();
-                        character.DisabledSetPosition = true;
-                        character.SendPacket(new SCTeleportUnitPacket(0, 0, character.LocalPingPosition.X,
-                            character.LocalPingPosition.Y, height, 0));
+                        GmTeleport.ToPosition(character, character.Transform,
+                            character.LocalPingPosition.X, character.LocalPingPosition.Y, height);
                     }
                 }
             }
@@ -683,9 +682,7 @@ public class Teleport : ICommand
                     {
                         CommandManager.SendNormalText(this, messageOutput,
                             "Teleporting to |cFFFFFFFF" + item.Info + "|r");
-                        character.ForceDismount();
-                        character.DisabledSetPosition = true;
-                        character.SendPacket(new SCTeleportUnitPacket(0, 0, item.X, item.Y, item.Z, 0));
+                        GmTeleport.ToPosition(character, character.Transform, item.X, item.Y, item.Z);
                         break;
                     }
                 }

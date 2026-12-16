@@ -11,7 +11,7 @@ namespace AAEmu.Game.Scripts.Commands;
 
 public class Rotate : ICommand
 {
-    public string[] CommandNames { get; set; } = ["rotate", "lookatme"];
+    public string[] CommandNames { get; set; } = ["rotate", "lookatme", "face"];
 
     public void OnLoad()
     {
@@ -30,6 +30,38 @@ public class Rotate : ICommand
 
     public void Execute(Character character, string[] args, IMessageOutput messageOutput)
     {
+        // /face me - rotate the character itself to face its current target.
+        if (args.Length > 0 && args[0].Equals("me", System.StringComparison.OrdinalIgnoreCase))
+        {
+            if (character.CurrentTarget == null)
+            {
+                CommandManager.SendErrorText(this, messageOutput, "You need to target a unit first");
+                return;
+            }
+
+            var target = character.CurrentTarget;
+            var angle = (float)MathUtil.CalculateAngleFrom(
+                character.Transform.World.Position, target.Transform.World.Position) - 90f;
+            character.Transform.Local.SetRotationDegree(0f, 0f, angle);
+
+            var moveType = (UnitMoveType)MoveType.GetType(MoveTypeEnum.Unit);
+            moveType.X = character.Transform.World.Position.X;
+            moveType.Y = character.Transform.World.Position.Y;
+            moveType.Z = character.Transform.World.Position.Z;
+            moveType.RotationX = MathUtil.ConvertRadianToDirection(character.Transform.Local.Rotation.X);
+            moveType.RotationY = MathUtil.ConvertRadianToDirection(character.Transform.Local.Rotation.Y);
+            moveType.RotationZ = MathUtil.ConvertRadianToDirection(character.Transform.Local.Rotation.Z);
+            moveType.ActorFlags = 5;
+            moveType.DeltaMovement = new sbyte[3];
+            moveType.Stance = GameStanceType.Relaxed;
+            moveType.Alertness = MoveTypeAlertness.Idle;
+            moveType.Time += 50;
+            character.BroadcastPacket(new SCOneUnitMovementPacket(character.ObjId, moveType), true);
+            CommandManager.SendNormalText(this, messageOutput,
+                $"Facing {target.ObjId}, rotation {angle:0.#} deg ({character.Transform.Local.Rotation.Z:0.00} rad)");
+            return;
+        }
+
         if (character.CurrentTarget != null)
         {
             character.SendMessage(

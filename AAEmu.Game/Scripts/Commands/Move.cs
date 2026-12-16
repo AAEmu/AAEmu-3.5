@@ -1,8 +1,9 @@
 ﻿using AAEmu.Game.Core.Managers;
 using AAEmu.Game.Models.Game;
 using AAEmu.Game.Models.Game.Char;
+using System.Globalization;
 using AAEmu.Game.Core.Managers.World;
-using AAEmu.Game.Core.Packets.G2C;
+using AAEmu.Game.Models.Game.Teleport;
 using AAEmu.Game.Utils.Scripts;
 
 namespace AAEmu.Game.Scripts.Commands;
@@ -61,8 +62,7 @@ public class Move : ICommand
                 targetPlayer.SendMessage($"[GM] |cFFFFFFFF{character.Name}|r has called upon your presence !");
             }
 
-            targetPlayer.DisabledSetPosition = true;
-            targetPlayer.SendPacket(new SCTeleportUnitPacket(0, 0, myX, myY, myZ, 0f));
+            GmTeleport.ToPosition(targetPlayer, character.Transform, myX, myY, myZ, character.Transform.ZoneId);
             CommandManager.SendNormalText(this, messageOutput,
                 $"Moved |cFFFFFFFF{targetPlayer.Name}|r to your location.");
             return;
@@ -75,14 +75,15 @@ public class Move : ICommand
             var targetZ =
                 targetPlayer.Transform.World.Position.Z +
                 2f; // drop me slightly above them to avoid weird collision stuff
-            character.DisabledSetPosition = true;
-            character.SendPacket(new SCTeleportUnitPacket(0, 0, targetX, targetY, targetZ, 0f));
+            GmTeleport.ToPosition(character, targetPlayer.Transform, targetX, targetY, targetZ, targetPlayer.Transform.ZoneId);
             CommandManager.SendNormalText(this, messageOutput, $"Moved to |cFFFFFFFF{targetPlayer.Name}|r.");
             return;
         }
 
-        if (args.Length == firstArg + 3 && float.TryParse(args[firstArg + 0], out var newX) &&
-            float.TryParse(args[firstArg + 1], out var newY) && float.TryParse(args[firstArg + 2], out var newZ))
+        if (args.Length == firstArg + 3 &&
+            float.TryParse(args[firstArg + 0], NumberStyles.Float, CultureInfo.InvariantCulture, out var newX) &&
+            float.TryParse(args[firstArg + 1], NumberStyles.Float, CultureInfo.InvariantCulture, out var newY) &&
+            float.TryParse(args[firstArg + 2], NumberStyles.Float, CultureInfo.InvariantCulture, out var newZ))
         {
             if (targetPlayer != character)
             {
@@ -90,8 +91,7 @@ public class Move : ICommand
                     $"[GM] |cFFFFFFFF{character.Name}|r has moved you do position X: {newX}, Y: {newY}, Z: {newZ}");
             }
 
-            targetPlayer.DisabledSetPosition = true;
-            targetPlayer.SendPacket(new SCTeleportUnitPacket(0, 0, newX, newY, newZ, 0f));
+            GmTeleport.ToPosition(targetPlayer, targetPlayer.Transform, newX, newY, newZ);
             CommandManager.SendNormalText(this, messageOutput,
                 $"|cFFFFFFFF{targetPlayer.Name}|r moved to X: {newX}, Y: {newY}, Z: {newZ}");
         }

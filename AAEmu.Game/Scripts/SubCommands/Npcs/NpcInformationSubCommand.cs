@@ -44,6 +44,9 @@ public class NpcInformationSubCommand : SubCommandBase
             npc = (Npc)currentTarget;
         }
 
+        var wx = npc.Transform.World.Position.X;
+        var wy = npc.Transform.World.Position.Y;
+        var wz = npc.Transform.World.Position.Z;
         var x = npc.Transform.Local.Position.X;
         var y = npc.Transform.Local.Position.Y;
         var z = npc.Transform.Local.Position.Z;
@@ -52,6 +55,6 @@ public class NpcInformationSubCommand : SubCommandBase
         var roll = npc.Transform.Local.Rotation.X.RadToDeg();
 
         //TODO: There is much more potential information to show on this command.
-        SendMessage(messageOutput, $"Name:@NPC_NAME({npc.TemplateId}) ObjId:{npc.ObjId} TemplateId:{npc.TemplateId}, x:{x}, y:{y}, z:{z}, roll:{roll:0.#}°, pitch:{pitch:0.#}°, yaw:{yaw:0.#}°");
+        SendMessage(messageOutput, $"Name:@NPC_NAME({npc.TemplateId}) ObjId:{npc.ObjId} TemplateId:{npc.TemplateId}, x:{x}, y:{y}, z:{z}, wx:{wx}, wy:{wy}, wz:{wz}, roll:{roll:0.#}°, pitch:{pitch:0.#}°, yaw:{yaw:0.#}°");
     }
 }
