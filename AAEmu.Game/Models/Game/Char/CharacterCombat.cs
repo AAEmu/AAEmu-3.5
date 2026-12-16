@@ -383,6 +383,11 @@ public partial class Character
             // Find the linked doodad of this item's put down effect
             var backpackDoodadId = 0u;
             var itemSkill = SkillManager.Instance.GetSkillTemplate(backpackTemplate.UseSkillId);
+            if (itemSkill == null)
+            {
+                Logger.Warn($"DropTradePackToFloor: skill {backpackTemplate.UseSkillId} for backpack item {item.TemplateId} not found; skipping floor drop");
+                return;
+            }
             foreach (var skillEffect in itemSkill.Effects)
             {
                 if (skillEffect.Template is PutDownBackpackEffect putDownEffect)

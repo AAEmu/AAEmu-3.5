@@ -215,9 +215,15 @@ public class LootingContainer(IBaseUnit owner)
                     foreach (var singleItemInGroup in selectByGroup)
                     {
                         var item = ItemManager.Instance.Create(singleItemInGroup.itemId, singleItemInGroup.count, singleItemInGroup.grade, false);
+                        if (item == null)
+                        {
+                            Logger.Warn($"GenerateLoot: item template {singleItemInGroup.itemId} not found for NPC {npc.TemplateId}; skipping loot entry");
+                            continue;
+                        }
                         resultsToAdd.Add(item);
                     }
-                    RegisterItems(resultsToAdd);
+                    if (resultsToAdd.Count > 0)
+                        RegisterItems(resultsToAdd);
                 }
             }
 
@@ -249,6 +255,8 @@ public class LootingContainer(IBaseUnit owner)
     {
         foreach (var item in items)
         {
+            if (item == null)
+                continue;
             var newItem = new LootingContainerItemEntry
             {
                 Owner = this,
