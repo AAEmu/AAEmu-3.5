@@ -117,13 +117,63 @@ public class SpawnManager(WorldInstance parentWorld)
     {
         lock (NpcSpawners)
         {
+            // Manual/GM spawners (Id=0, no template) must spawn immediately at their
+            // requested position. Pre-authored world spawner templates can carry long
+            // spawn delays and are cloned separately below, so do not route manual
+            // spawns through those templates.
+            if (npcSpawner.Id == 0 && npcSpawner.Template == null)
+            {
+                var id = s_fakeSpawnerId++;
+                var template = Helpers.Clone(NpcGameData.Instance.GetNpcSpawnerTemplate(1));
+                template.Id = id;
+                template.MaxPopulation = 1;
+                template.MinPopulation = 0;
+                template.StartTime = 0;
+                template.EndTime = 0;
+                template.DestroyTime = 0;
+                template.SpawnDelayMin = 0;
+                template.SpawnDelayMax = 0;
+                template.ActivationState = true;
+                template.SuspendSpawnCount = 0;
+
+                var tmpNpc = new NpcSpawnerNpc
+                {
+                    Position = npcSpawner.Position,
+                    MemberId = npcSpawner.UnitId,
+                    Id = id,
+                    MemberType = "Npc",
+                    Weight = 1f,
+                    NpcSpawnerTemplateId = id
+                };
+                template.Npcs = [tmpNpc];
+
+                npcSpawner.ParentWorld = World;
+                npcSpawner.Id = id;
+                npcSpawner.SpawnerId = id;
+                npcSpawner.NpcSpawnerIds = [id];
+                npcSpawner.Template = template;
+                npcSpawner.InitializeSpawnableNpcs(template);
+
+                NpcGameData.Instance.AddNpcSpawnerNpc(tmpNpc);
+                NpcGameData.Instance.AddMemberAndSpawnerTemplateIds(tmpNpc);
+                NpcGameData.Instance.AddNpcSpawner(template);
+                // GM/ad-hoc spawns are one-shot objects: Spawn.cs calls SpawnAll() directly.
+                // Do not register them in the ticked spawner list, otherwise the spawner's
+                // radius/count update can despawn the NPC on the next tick before the
+                // caller (or a GM command) has a chance to locate it.
+                return;
+            }
+
             if (npcSpawner.NpcSpawnerIds is [0])
                 npcSpawner.NpcSpawnerIds = [];
 
             // check for manually entered NpcSpawnerId
             if (npcSpawner.NpcSpawnerIds.Count == 0)
             {
-                var gameDataNpcSpawnerIds = NpcGameData.Instance.GetSpawnerIds(npcSpawner.UnitId);
+                var isAdHocGmSpawn = npcSpawner.Id == 0 && npcSpawner.Template == null;
+                var gameDataNpcSpawnerIds = isAdHocGmSpawn
+                    ? null
+                    : NpcGameData.Instance.GetSpawnerIds(npcSpawner.UnitId);
                 var spawners = new List<NpcSpawner>();
                 if (gameDataNpcSpawnerIds == null || gameDataNpcSpawnerIds.Count == 0)
                 {

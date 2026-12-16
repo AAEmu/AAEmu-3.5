@@ -263,8 +263,11 @@ public class UnitRequirementsGameData : Singleton<UnitRequirementsGameData>, IGa
             if (sphere.OrUnitReqs)
             {
                 // If OrUnitReqs is set, stop checking at the first hit
-                res = true;
-                break;
+                if (reqRes)
+                {
+                    res = true;
+                    break;
+                }
             }
 
             res &= reqRes;
@@ -287,8 +290,11 @@ public class UnitRequirementsGameData : Singleton<UnitRequirementsGameData>, IGa
             if (questComponent.OrUnitReqs)
             {
                 // If OrUnitReqs is set, stop checking at the first hit
-                res = true;
-                break;
+                if (reqRes)
+                {
+                    res = true;
+                    break;
+                }
             }
 
             res &= reqRes;

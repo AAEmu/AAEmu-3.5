@@ -82,13 +82,23 @@ public class GameScheduleManager(
         _gameScheduleQuests = gameScheduleQuests;
     }
 
+    /// <summary>
+    /// Test stand helper: when set, GM/fallback spawns ignore game-schedule windows
+    /// (ended seasonal events still spawn their event doodads).
+    /// </summary>
+    public bool IgnoreScheduleChecksForTesting { get; set; }
+
     public bool CheckSpawnerInScheduleSpawners(int spawnerId)
     {
+        if (IgnoreScheduleChecksForTesting)
+            return false;
         return _gameScheduleSpawnerIds.ContainsKey(spawnerId);
     }
 
     public bool CheckDoodadInScheduleSpawners(int spawnerId)
     {
+        if (IgnoreScheduleChecksForTesting)
+            return false;
         return _gameScheduleDoodadIds.ContainsKey(spawnerId);
     }
 

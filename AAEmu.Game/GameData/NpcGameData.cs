@@ -277,7 +277,7 @@ public class NpcGameData : Singleton<NpcGameData>, IGameDataLoader
     /// <param name="template"></param>
     public void AddNpcSpawner(NpcSpawnerTemplate template)
     {
-        NpcSpawnerTemplates.Add(template.Id, template);
+        NpcSpawnerTemplates[template.Id] = template;
     }
 
     /// <summary>
@@ -286,7 +286,9 @@ public class NpcGameData : Singleton<NpcGameData>, IGameDataLoader
     /// <param name="nsn"></param>
     public void AddNpcSpawnerNpc(NpcSpawnerNpc nsn)
     {
-        NpcSpawnerTemplateNpcs.Add(nsn.Id, nsn);
+        // Multiple world instances can load the same authored spawner cache; keep the latest entry
+        // instead of throwing on duplicate keys.
+        NpcSpawnerTemplateNpcs[nsn.Id] = nsn;
     }
 
     /// <summary>
@@ -296,8 +298,8 @@ public class NpcGameData : Singleton<NpcGameData>, IGameDataLoader
     public void AddMemberAndSpawnerTemplateIds(NpcSpawnerNpc nsn)
     {
         if (!NpcMemberAndSpawnerTemplateIds.TryGetValue(nsn.MemberId, out var npcMemberAndSpawnerTemplate))
-            NpcMemberAndSpawnerTemplateIds.Add(nsn.MemberId, [nsn.NpcSpawnerTemplateId]);
-        else
+            NpcMemberAndSpawnerTemplateIds[nsn.MemberId] = [nsn.NpcSpawnerTemplateId];
+        else if (!npcMemberAndSpawnerTemplate.Contains(nsn.NpcSpawnerTemplateId))
             npcMemberAndSpawnerTemplate.Add(nsn.NpcSpawnerTemplateId);
     }
 }
