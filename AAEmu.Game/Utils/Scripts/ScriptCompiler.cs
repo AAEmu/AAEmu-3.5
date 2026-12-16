@@ -49,6 +49,8 @@ public static class ScriptCompiler
                 continue;
             if (type.IsAbstract)
                 continue;
+            if (type.Name.StartsWith('<'))
+                continue; // compiler-generated helper types (e.g. <PrivateImplementationDetails>)
             try
             {
                 var obj = Activator.CreateInstance(type);
