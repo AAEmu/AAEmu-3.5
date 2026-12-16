@@ -271,7 +271,7 @@ public class SlaveManager(WorldInstance parentWorldInstance)
         }
 
         var world = WorldManager.Instance.GetWorld(slaveInfo.Transform.InstanceId);
-        world.Physics.RemoveShip(slaveInfo);
+        world?.Physics?.RemoveShip(slaveInfo);
         owner?.BroadcastPacket(new SCSlaveDespawnPacket(objId), true);
         owner?.BroadcastPacket(new SCSlaveRemovedPacket(owner.ObjId, slaveInfo.TlId), true);
         lock (_slaveListLock)
@@ -739,8 +739,9 @@ public class SlaveManager(WorldInstance parentWorldInstance)
         // If it's a boat, add it to boat physics
         if (isBoat)
         {
-            var world = WorldManager.Instance.GetWorld(owner.Transform.InstanceId);
-            world.Physics.AddShip(summonedSlave);
+            // NOTE: owner can be null (e.g. spawner- or effect-created slaves), use the slave's own transform instead
+            var world = WorldManager.Instance.GetWorld(summonedSlave.Transform.InstanceId);
+            world?.Physics?.AddShip(summonedSlave);
         }
 
         owner?.SendPacket(new SCMySlavePacket(summonedSlave.ObjId, summonedSlave.TlId, summonedSlave.Name,
