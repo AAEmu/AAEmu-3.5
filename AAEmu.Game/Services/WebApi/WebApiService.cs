@@ -1,5 +1,4 @@
-﻿using System.Net;
-using AAEmu.Game.Models;
+﻿using AAEmu.Game.Models;
 using Microsoft.Extensions.Hosting;
 using NLog;
 
@@ -19,10 +18,19 @@ public class WebApiService : IHostedService
             return Task.CompletedTask;
         }
 
-        _server = new WebApiServer(config.Host.Equals("*") ? IPAddress.Any : IPAddress.Parse(config.Host), config.Port);
+        var host = WebApiSecurity.NormalizeHost(config.Host);
+        var secretKey = AppConfiguration.Instance.SecretKey;
+        if (!WebApiSecurity.TryValidateStartup(host, secretKey, out var error))
+        {
+            Logger.Error(error);
+            return Task.CompletedTask;
+        }
+
+        var listenAddress = WebApiSecurity.ResolveListenAddress(host);
+        _server = new WebApiServer(listenAddress, config.Port);
         _server.Start();
 
-        Logger.Info($"WebApi server started on {config.Host}:{config.Port}");
+        Logger.Info($"WebApi server started on {host}:{config.Port}");
         return Task.CompletedTask;
     }
 

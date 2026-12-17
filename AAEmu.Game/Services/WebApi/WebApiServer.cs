@@ -10,14 +10,20 @@ public class WebApiServer : HttpServer
     private static Logger Logger { get; } = LogManager.GetCurrentClassLogger();
 
     internal RouteMapper RouteMapper { get; private set; }
+    internal IPAddress ListenAddress { get; }
+    internal int ListenPort { get; }
 
     public WebApiServer(IPAddress address, int port) : base(address, port)
     {
+        ListenAddress = address;
+        ListenPort = port;
         RegisterRoutes();
     }
 
     public WebApiServer(IPAddress address, int port, RouteMapper routeMapper) : base(address, port)
     {
+        ListenAddress = address;
+        ListenPort = port;
         RouteMapper = routeMapper;
     }
 

@@ -1,4 +1,4 @@
-﻿using AAEmu.Game.Core.Managers;
+using AAEmu.Game.Core.Managers;
 using AAEmu.Game.Models.Game.Auction;
 using NetCoreServer;
 using System.Text.Json;
@@ -61,7 +61,7 @@ internal class AuctionController : BaseController, IController
         catch (Exception ex)
         {
             Logger.Error(ex, "Error adding auction item");
-            return BadRequestJson(new { error = "Internal server error", details = ex.Message });
+            return BadRequestJson(new { error = "Internal server error" });
         }
     }
 
@@ -77,7 +77,7 @@ internal class AuctionController : BaseController, IController
         catch (Exception ex)
         {
             Logger.Error(ex, "Error retrieving auction items");
-            return BadRequestJson(new { error = "Internal server error", details = ex.Message });
+            return BadRequestJson(new { error = "Internal server error" });
         }
     }
 
@@ -130,7 +130,7 @@ internal class AuctionController : BaseController, IController
         catch (Exception ex)
         {
             Logger.Error(ex, "Error retrieving auction items");
-            return BadRequestJson(new { error = "Internal server error", details = ex.Message });
+            return BadRequestJson(new { error = "Internal server error" });
         }
     }
 
@@ -210,7 +210,7 @@ internal class AuctionController : BaseController, IController
         catch (Exception ex)
         {
             Logger.Error(ex, "Error adding auction item");
-            return BadRequestJson(new { error = "Internal server error", details = ex.Message });
+            return BadRequestJson(new { error = "Internal server error" });
         }
     }
 

@@ -1,13 +1,52 @@
 ﻿using System.Net;
 using System.Reflection;
 using System.Text.RegularExpressions;
+using AAEmu.Commons.Utils;
+using AAEmu.Game.Models;
 using AAEmu.Game.Services.WebApi;
 using AAEmu.Game.Services.WebApi.Controllers;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using NetCoreServer;
 
 namespace AAEmu.UnitTests.Services.WebApi;
 public class WebApiSessionTests
 {
+    private const string TestSecretKey = "0123456789abcdef0123456789abcdef";
+
+    [Before(Test)]
+    public void Setup()
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton<IOptions<AppConfiguration>>(Options.Create(new AppConfiguration { SecretKey = TestSecretKey }));
+        SingletonContainer.ServiceProvider = services.BuildServiceProvider();
+    }
+
+    [After(Test)]
+    public void Teardown()
+    {
+        SingletonContainer.ServiceProvider = null;
+    }
+
+    private static HttpRequest Request(string method, string path)
+    {
+        var request = new HttpRequest(method, path, "HTTP/1.1");
+        request.SetHeader("X-Api-Key", TestSecretKey);
+        return request;
+    }
+
+    [Test]
+    public async Task OnReceivedRequest_WithoutApiKey_ShouldReturn401()
+    {
+        var routeMapper = new RouteMapper();
+        routeMapper.DiscoverRoutesFromType(typeof(MyRegexController));
+        using var server = new WebApiServer(IPAddress.Any, 10000, routeMapper);
+        using var sut = new WebApiSessionFake(server);
+
+        sut.OnReceivedRequestTest(new HttpRequest("GET", "/world/1", "HTTP/1.1"));
+
+        await Assert.That(sut.ResultResponse.Status).IsEqualTo(401);
+    }
 
     [Test]
     public async Task OnReceivedRequest_WhenRouteNotFound_ShouldReturn404()
@@ -19,7 +58,7 @@ public class WebApiSessionTests
         using var sut = new WebApiSessionFake(server);
 
         // Act
-        sut.OnReceivedRequestTest(new HttpRequest("GET", "/not-found", "HTTP/1.1"));
+        sut.OnReceivedRequestTest(Request("GET", "/not-found"));
 
         // Assert
         await Assert.That(sut.ResultResponse.Status).IsEqualTo(404);
@@ -45,7 +84,7 @@ public class WebApiSessionTests
         using var sut = new WebApiSessionFake(server);
 
         // Act
-        sut.OnReceivedRequestTest(new HttpRequest(method, path, "HTTP/1.1"));
+        sut.OnReceivedRequestTest(Request(method, path));
 
         // Assert
         await Assert.That(sut.ResultResponse.Status).IsEqualTo(200);
@@ -67,7 +106,7 @@ public class WebApiSessionTests
         using var sut = new WebApiSessionFake(server);
 
         // Act
-        sut.OnReceivedRequestTest(new HttpRequest(method, path, "HTTP/1.1"));
+        sut.OnReceivedRequestTest(Request(method, path));
 
         // Assert
         await Assert.That(sut.ResultResponse.Status).IsEqualTo(200);

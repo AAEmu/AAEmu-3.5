@@ -1,6 +1,7 @@
 ﻿using System.Net;
 using System.Net.Sockets;
 using System.Text.RegularExpressions;
+using AAEmu.Game.Models;
 using NetCoreServer;
 using NLog;
 
@@ -15,6 +16,23 @@ public class WebApiSession(WebApiServer server) : HttpSession(server)
         HttpResponse response = null;
         try
         {
+            if (IPAddress.IsLoopback(server.ListenAddress) &&
+                (!TryGetHeader(request, "Host", out var host) || !WebApiSecurity.IsAllowedLoopbackHost(host, server.ListenPort)))
+            {
+                response = new HttpResponse((int)HttpStatusCode.BadRequest);
+                response.SetBody("Invalid Host");
+                InternalSendResponseAsync(response);
+                return;
+            }
+
+            if (!IsAuthorized(request))
+            {
+                response = new HttpResponse((int)HttpStatusCode.Unauthorized);
+                response.SetBody("Unauthorized");
+                InternalSendResponseAsync(response);
+                return;
+            }
+
             var (foundRoute, matches) = server.RouteMapper.GetRoute(request.Url, new HttpMethod(request.Method));
             if (foundRoute is null)
             {
@@ -47,21 +65,63 @@ public class WebApiSession(WebApiServer server) : HttpSession(server)
         {
             Logger.Error(e);
             response = new HttpResponse((int)HttpStatusCode.InternalServerError);
-            response.SetContentType("text/html");
-            var htmlError =
-                @$"<h1>Internal server error</h1>
-                   <h3>Error:{e.Message}</h3>
-                   <h2>Stack trace:</h3>
-                   <pre>{e.StackTrace}</pre>";
-
-            response.SetBody(htmlError);
+            response.SetContentType("text/plain");
+            response.SetBody("Internal server error");
         }
 
         InternalSendResponseAsync(response);
     }
 
+    private static bool IsAuthorized(HttpRequest request)
+    {
+        var secretKey = AppConfiguration.Instance?.SecretKey;
+        if (string.IsNullOrWhiteSpace(secretKey))
+            return false;
+
+        for (var i = 0; i < request.Headers; i++)
+        {
+            var (name, value) = request.Header(i);
+            if (string.Equals(name, "X-Api-Key", StringComparison.OrdinalIgnoreCase) &&
+                WebApiSecurity.MatchesSecret(value, secretKey))
+            {
+                return true;
+            }
+
+            if (string.Equals(name, "Authorization", StringComparison.OrdinalIgnoreCase) &&
+                value.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+            {
+                var token = value["Bearer ".Length..].Trim();
+                if (WebApiSecurity.MatchesSecret(token, secretKey))
+                    return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool TryGetHeader(HttpRequest request, string header, out string value)
+    {
+        value = null;
+        for (var i = 0; i < request.Headers; i++)
+        {
+            var (name, field) = request.Header(i);
+            if (!name.Equals(header, StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (value != null)
+                return false;
+            value = field;
+        }
+        return true;
+    }
+
     protected virtual void InternalSendResponseAsync(HttpResponse response)
     {
+        if (response != null)
+        {
+            response.SetHeader("Cache-Control", "no-store");
+            response.SetHeader("X-Content-Type-Options", "nosniff");
+            response.SetHeader("Referrer-Policy", "no-referrer");
+        }
         SendResponseAsync(response);
     }
 
