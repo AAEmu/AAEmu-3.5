@@ -2,7 +2,10 @@ using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 using System.Reflection;
+using System.Text;
 using System.Text.Json;
+
+using AAEmu.Game.Services.WebApi;
 using NetCoreServer;
 using NLog;
 
@@ -12,11 +15,19 @@ namespace AAEmu.Game.Services.WorldEditor;
 /// HTTP server for the 3D world editor. Bound to 127.0.0.1 only (see WorldEditorService): it is meant for the
 /// person running the server, never for players.
 /// </summary>
-public class WorldEditorServer(IPAddress address, int port) : HttpServer(address, port)
+public class WorldEditorServer(int port, string password) : HttpServer(IPAddress.Loopback, port)
 {
     private static readonly Logger Logger = LogManager.GetCurrentClassLogger();
+    internal string ExpectedCredential { get; } = Convert.ToBase64String(Encoding.ASCII.GetBytes($"{WorldEditorCredentials.UserName}:{password}"));
 
-    protected override TcpSession CreateSession() => new WorldEditorSession(this);
+    protected override TcpSession CreateSession()
+    {
+        return new WorldEditorSession(this)
+        {
+            OptionReceiveBufferLimit = 16 * 1024,
+            OptionSendBufferLimit = 8 * 1024 * 1024
+        };
+    }
 
     protected override void OnError(SocketError error) => Logger.Warn($"World editor server error: {error}");
 }
@@ -25,24 +36,24 @@ public class WorldEditorSession(WorldEditorServer server) : HttpSession(server)
 {
     private static readonly Logger Logger = LogManager.GetCurrentClassLogger();
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
-    private static readonly Lazy<string> EmbeddedPage = new(LoadEmbeddedPage);
+    private const int MaxBodyBytes = 4096;
+    private const string ContentSecurityPolicy = "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+    private static readonly Lazy<byte[]> Page = new(() => LoadAsset("index.html"));
+    private static readonly Lazy<byte[]> EditorScript = new(() => LoadAsset("editor.js"));
+    private static readonly Lazy<byte[]> Three = new(() => LoadAsset("three.module.min.js"));
+    private static readonly Lazy<byte[]> TransformControls = new(() => LoadAsset("TransformControls.js"));
+    private static readonly Lazy<byte[]> BufferGeometryUtils = new(() => LoadAsset("BufferGeometryUtils.js"));
+    private static readonly Lock EditLock = new();
 
-    /// <summary>The page is read from WorldEditor\index.html next to the server when it exists (so it can be
-    /// changed with just a browser refresh), otherwise from the copy built into the server.</summary>
-    private static string PagePath => Path.Combine(AppContext.BaseDirectory, "WorldEditor", "index.html");
-
-    private static string PageHtml()
+    protected override void OnReceivedRequestHeader(HttpRequest request)
     {
-        try
+        if ((request.Url?.Length ?? 0) > 2048 ||
+            !TryGetHeader(request, "Content-Length", out var length) ||
+            !TryGetHeader(request, "Transfer-Encoding", out var transferEncoding) || transferEncoding != null ||
+            (length != null && (!uint.TryParse(length, NumberStyles.None, CultureInfo.InvariantCulture, out var size) || size > MaxBodyBytes)))
         {
-            if (File.Exists(PagePath))
-                return File.ReadAllText(PagePath);
+            Disconnect();
         }
-        catch (IOException)
-        {
-            // being written right now: fall back to the built-in copy
-        }
-        return EmbeddedPage.Value;
     }
 
     protected override void OnReceivedRequest(HttpRequest request)
@@ -50,11 +61,37 @@ public class WorldEditorSession(WorldEditorServer server) : HttpSession(server)
         HttpResponse response;
         try
         {
-            response = request.Method == "POST" ? RouteEdit(request) : Route(request.Method, request.Url);
+            if (!TryGetHeader(request, "Host", out var host) || !IsLocalHost(host, server.Port))
+            {
+                response = Text(HttpStatusCode.BadRequest, "Invalid Host");
+            }
+            else if (!TryGetHeader(request, "Authorization", out var authorization) ||
+                     !IsAuthorized(authorization, server.ExpectedCredential))
+            {
+                response = Text(HttpStatusCode.Unauthorized, "World Editor authentication required");
+                response.SetHeader("WWW-Authenticate", "Basic realm=\"AAEmu World Editor\", charset=\"UTF-8\"");
+            }
+            else if (request.BodyLength > MaxBodyBytes)
+            {
+                response = Text(HttpStatusCode.RequestEntityTooLarge, "Request body too large");
+            }
+            else if (request.Method == "POST")
+            {
+                lock (EditLock)
+                    response = RouteEdit(request, host);
+            }
+            else
+            {
+                response = Route(request.Method, request.Url);
+            }
+        }
+        catch (JsonException)
+        {
+            response = Text(HttpStatusCode.BadRequest, "Invalid JSON");
         }
         catch (Exception e)
         {
-            Logger.Error(e, $"World editor request failed: {request.Url}");
+            Logger.Error(e, "World editor request failed");
             response = Text(HttpStatusCode.InternalServerError, "Something went wrong");
         }
 
@@ -74,11 +111,19 @@ public class WorldEditorSession(WorldEditorServer server) : HttpSession(server)
         {
             case "/":
             case "/index.html":
-                return Body(HttpStatusCode.OK, "text/html; charset=utf-8", System.Text.Encoding.UTF8.GetBytes(PageHtml()), "no-cache");
+                return Body(HttpStatusCode.OK, "text/html; charset=utf-8", Page.Value);
+            case "/assets/editor.js":
+                return Script(EditorScript.Value);
+            case "/assets/three.module.min.js":
+                return Script(Three.Value);
+            case "/assets/TransformControls.js":
+                return Script(TransformControls.Value);
+            case "/assets/BufferGeometryUtils.js":
+                return Script(BufferGeometryUtils.Value);
             case "/api/info":
                 return Json(WorldEditorData.GetInfo());
             case "/api/zonegrid":
-                return Body(HttpStatusCode.OK, "application/octet-stream", WorldEditorData.GetZoneGrid(), "max-age=3600");
+                return Body(HttpStatusCode.OK, "application/octet-stream", WorldEditorData.GetZoneGrid());
             case "/api/zonenames":
                 return Json(WorldEditorData.GetZoneNames());
             case "/api/terrain":
@@ -86,7 +131,7 @@ public class WorldEditorSession(WorldEditorServer server) : HttpSession(server)
                 var data = WorldEditorData.GetTerrain(Int(query, "cx"), Int(query, "cy"), Int(query, "step", 8));
                 return data == null
                     ? Text(HttpStatusCode.NotFound, "No such cell")
-                    : Body(HttpStatusCode.OK, "application/octet-stream", data, "max-age=3600");
+                    : Body(HttpStatusCode.OK, "application/octet-stream", data);
             }
             case "/api/spawns":
                 return Json(WorldEditorData.GetSpawns(Num(query, "x"), Num(query, "y"), Num(query, "r", 300)));
@@ -100,39 +145,57 @@ public class WorldEditorSession(WorldEditorServer server) : HttpSession(server)
                 return Json(WorldEditorStore.Status());
             case "/api/model":
             {
-                // An object's shape (at a build stage); cached by the browser, the game files don't change while running
+                // An object's shape (at a build stage)
                 var model = WorldEditorModels.Get((uint)Int(query, "id"), (uint)Int(query, "phase"));
-                return model == null ? Text(HttpStatusCode.NotFound, "No model") : JsonCached(model);
+                return model == null ? Text(HttpStatusCode.NotFound, "No model") : Json(model);
             }
         }
 
         return Text(HttpStatusCode.NotFound, "Not found");
     }
 
-    /// <summary>
-    /// Changes to the live world. Only the editor page itself may send them: the request must carry the
-    /// X-World-Editor header (which another website can't add without the browser asking us first, and we never
-    /// agree) and, if the browser says where it came from, that must be this editor's own address.
-    /// </summary>
-    private HttpResponse RouteEdit(HttpRequest request)
+    internal static bool IsLocalHost(string host, int port)
     {
-        string origin = null, marker = null;
+        return string.Equals(host, $"127.0.0.1:{port}", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(host, $"localhost:{port}", StringComparison.OrdinalIgnoreCase);
+    }
+
+    internal static bool IsAuthorized(string authorization, string expectedCredential)
+    {
+        return authorization?.StartsWith("Basic ", StringComparison.OrdinalIgnoreCase) == true &&
+               WebApiSecurity.MatchesSecret(authorization[6..], expectedCredential);
+    }
+
+    internal static bool IsSameOriginEdit(string host, string origin, string marker)
+    {
+        return marker == "1" && string.Equals(origin, $"http://{host}", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool TryGetHeader(HttpRequest request, string header, out string value)
+    {
+        value = null;
         for (var i = 0; i < request.Headers; i++)
         {
-            var (name, value) = request.Header(i);
-            if (name.Equals("Origin", StringComparison.OrdinalIgnoreCase))
-                origin = value;
-            else if (name.Equals("X-World-Editor", StringComparison.OrdinalIgnoreCase))
-                marker = value;
+            var (name, field) = request.Header(i);
+            if (!name.Equals(header, StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (value != null)
+                return false;
+            value = field;
         }
+        return true;
+    }
 
-        var port = ((WorldEditorServer)Server).Port;
-        var allowedOrigins = new[] { $"http://127.0.0.1:{port}", $"http://localhost:{port}" };
-        if (marker != "1" || (origin != null && !allowedOrigins.Contains(origin, StringComparer.OrdinalIgnoreCase)))
-        {
-            Logger.Warn($"World editor: refused an edit request (origin {origin ?? "none"})");
-            return Text(HttpStatusCode.Forbidden, "Edits are only accepted from the editor page");
-        }
+    private static HttpResponse RouteEdit(HttpRequest request, string host)
+    {
+        if (!TryGetHeader(request, "Origin", out var origin) ||
+            !TryGetHeader(request, "X-World-Editor", out var marker) ||
+            !IsSameOriginEdit(host, origin, marker))
+            return Text(HttpStatusCode.Forbidden, "Edits require a same-origin request");
+
+        if (!TryGetHeader(request, "Content-Type", out var contentType) ||
+            !string.Equals(contentType?.Split(';', 2)[0].Trim(), "application/json", StringComparison.OrdinalIgnoreCase))
+            return Text(HttpStatusCode.UnsupportedMediaType, "Expected application/json");
 
         var path = (request.Url ?? "/").Split('?')[0];
         var body = request.Body ?? "";
@@ -175,35 +238,39 @@ public class WorldEditorSession(WorldEditorServer server) : HttpSession(server)
         q.TryGetValue(key, out var v) && double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out var n) ? n : fallback;
 
     private static HttpResponse Json(object value) =>
-        Body(HttpStatusCode.OK, "application/json", JsonSerializer.SerializeToUtf8Bytes(value, JsonOptions), "no-cache");
-
-    private static HttpResponse JsonCached(object value) =>
-        Body(HttpStatusCode.OK, "application/json", JsonSerializer.SerializeToUtf8Bytes(value, JsonOptions), "max-age=3600");
+        Body(HttpStatusCode.OK, "application/json", JsonSerializer.SerializeToUtf8Bytes(value, JsonOptions));
 
     private static HttpResponse Text(HttpStatusCode status, string text) =>
-        Body(status, "text/plain; charset=utf-8", System.Text.Encoding.UTF8.GetBytes(text), "no-cache");
+        Body(status, "text/plain; charset=utf-8", Encoding.UTF8.GetBytes(text));
 
-    private static HttpResponse Body(HttpStatusCode status, string contentType, byte[] body, string cache)
+    private static HttpResponse Script(byte[] body) =>
+        Body(HttpStatusCode.OK, "text/javascript; charset=utf-8", body);
+
+    private static HttpResponse Body(HttpStatusCode status, string contentType, byte[] body)
     {
         var response = new HttpResponse();
         response.SetBegin((int)status);
         response.SetHeader("Content-Type", contentType);
-        response.SetHeader("Cache-Control", cache);
+        response.SetHeader("Cache-Control", "no-store");
+        response.SetHeader("Content-Security-Policy", ContentSecurityPolicy);
+        response.SetHeader("Referrer-Policy", "no-referrer");
+        response.SetHeader("Cross-Origin-Resource-Policy", "same-origin");
         response.SetHeader("X-Content-Type-Options", "nosniff");
+        response.SetHeader("X-Frame-Options", "DENY");
         response.SetBody(body);
         return response;
     }
 
-    private static string LoadEmbeddedPage()
+    private static byte[] LoadAsset(string name)
     {
-        using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("AAEmu.Game.WorldEditor.index.html");
-        if (stream == null)
-            return "<h1>World editor page is missing from the build</h1>";
-        using var reader = new StreamReader(stream);
-        return reader.ReadToEnd();
+        using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream($"AAEmu.Game.WorldEditor.{name}")
+            ?? throw new InvalidOperationException($"Missing embedded World Editor asset: {name}");
+        using var buffer = new MemoryStream();
+        stream.CopyTo(buffer);
+        return buffer.ToArray();
     }
 
-    protected override void OnReceivedRequestError(HttpRequest request, string error) => Logger.Debug($"World editor request error: {error}");
+    protected override void OnReceivedRequestError(HttpRequest request, string error) => Logger.Debug("World editor request parsing failed");
 
     protected override void OnError(SocketError error) => Logger.Debug($"World editor session error: {error}");
 }

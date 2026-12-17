@@ -32,7 +32,9 @@ public static class WorldEditorData
 {
     private static readonly Logger Logger = LogManager.GetCurrentClassLogger();
     private static readonly Lock TerrainLock = new();
-    private static readonly ConcurrentDictionary<string, byte[]> TerrainCache = new();
+    private const int MaxTerrainCells = 64;
+    private static readonly Dictionary<(int X, int Y, int Step), byte[]> TerrainCache = [];
+    private static readonly Queue<(int X, int Y, int Step)> TerrainCacheOrder = new();
     private static readonly ConcurrentDictionary<uint, string> NpcKindCache = new();
     private static readonly Lock SpawnLock = new();
     private static (DateTime At, List<EditorSpawn> Npcs, List<EditorSpawn> Doodads) s_spawnSnapshot;
@@ -61,28 +63,35 @@ public static class WorldEditorData
         if (step is not (4 or 8 or 16 or 32))
             step = 8;
 
-        return TerrainCache.GetOrAdd($"{cellX}_{cellY}_{step}", _ =>
+        var key = (cellX, cellY, step);
+        lock (TerrainLock)
         {
+            if (TerrainCache.TryGetValue(key, out var cached))
+                return cached;
+
             var n = WorldManager.CELL_SIZE / step + 1;
             var data = new float[n * n];
             var baseX = cellX * WorldManager.CELL_SIZE;
             var baseY = cellY * WorldManager.CELL_SIZE;
-            // Height maps load cells on demand; one builder at a time keeps that simple and safe
-            lock (TerrainLock)
+            for (var j = 0; j < n; j++)
             {
-                for (var j = 0; j < n; j++)
-                    for (var i = 0; i < n; i++)
-                    {
-                        // Sample just inside the world edge so the last row/column still finds data
-                        var x = Math.Min(baseX + i * step, t.CellX * WorldManager.CELL_SIZE - 1);
-                        var y = Math.Min(baseY + j * step, t.CellY * WorldManager.CELL_SIZE - 1);
-                        data[j * n + i] = t.TryGetHeight(x, y, out var h) ? h : float.NaN;
-                    }
+                for (var i = 0; i < n; i++)
+                {
+                    // Sample just inside the world edge so the last row/column still finds data
+                    var x = Math.Min(baseX + i * step, t.CellX * WorldManager.CELL_SIZE - 1);
+                    var y = Math.Min(baseY + j * step, t.CellY * WorldManager.CELL_SIZE - 1);
+                    data[j * n + i] = t.TryGetHeight(x, y, out var h) ? h : float.NaN;
+                }
             }
-            var bytes = new byte[data.Length * 4];
+
+            var bytes = new byte[data.Length * sizeof(float)];
             Buffer.BlockCopy(data, 0, bytes, 0, bytes.Length);
+            if (TerrainCache.Count == MaxTerrainCells)
+                TerrainCache.Remove(TerrainCacheOrder.Dequeue());
+            TerrainCache.Add(key, bytes);
+            TerrainCacheOrder.Enqueue(key);
             return bytes;
-        });
+        }
     }
 
     /// <summary>Zone key of every 64 m region as little-endian uint16, row by row (y outer, x inner).</summary>

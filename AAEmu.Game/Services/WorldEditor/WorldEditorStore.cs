@@ -57,6 +57,8 @@ public static class WorldEditorStore
 
     public const string FileName = "world_editor.json";
     private const string BackupFolder = "world_editor_backups";
+    private const string ManagedBackupPrefix = "world_editor_auto_";
+    private const int MaxManagedBackups = 10;
 
     /// <summary>Every spawn point the editor has touched, by its position object (shared by twins).</summary>
     private static readonly Dictionary<WorldSpawnPosition, Tracked> s_tracked = new(ReferenceEqualityComparer.Instance);
@@ -152,7 +154,7 @@ public static class WorldEditorStore
         catch (Exception e)
         {
             // Don't guess: leave the world as the spawn files have it and refuse to save over the file
-            s_loadError = $"{FileName} could not be read ({e.Message}). Nothing from it was applied and saving is off until it is fixed or moved away.";
+            s_loadError = "Saved edits could not be read. Saving is disabled until the file is repaired or moved.";
             Logger.Error(e, $"World editor: {s_loadError}");
             return;
         }
@@ -397,10 +399,9 @@ public static class WorldEditorStore
                 {
                     var backupDir = Path.Combine(WorldPath, BackupFolder);
                     Directory.CreateDirectory(backupDir);
-                    var stamp = DateTime.Now.ToString("yyyyMMdd_HHmmss");
-                    backup = Path.Combine(backupDir, $"world_editor_{stamp}.json");
-                    for (var n = 2; File.Exists(backup); n++)
-                        backup = Path.Combine(backupDir, $"world_editor_{stamp}_{n}.json");
+                    MakeRoomForBackup(backupDir);
+                    var stamp = DateTime.UtcNow.ToString("yyyyMMdd_HHmmss_fffffff", System.Globalization.CultureInfo.InvariantCulture);
+                    backup = Path.Combine(backupDir, $"{ManagedBackupPrefix}{stamp}.json");
                     File.Copy(FilePath, backup);
                 }
 
@@ -413,7 +414,7 @@ public static class WorldEditorStore
             catch (Exception ex)
             {
                 Logger.Error(ex, "World editor: saving failed");
-                return new EditorSaveResult(false, $"Saving failed: {ex.Message}", 0, 0, backup);
+                return new EditorSaveResult(false, "Saving failed. Check the server log.", 0, 0, null);
             }
 
             WorldEditorEdits.Changed.Clear();
@@ -424,5 +425,13 @@ public static class WorldEditorStore
                         (backupName != null ? $" (previous file backed up to {backupName})" : ""));
             return new EditorSaveResult(true, "Saved", file.Changed.Count, file.Added.Count, backupName);
         }
+    }
+
+    private static void MakeRoomForBackup(string directory)
+    {
+        var backups = Directory.GetFiles(directory, $"{ManagedBackupPrefix}*.json");
+        Array.Sort(backups, StringComparer.Ordinal);
+        for (var i = 0; i <= backups.Length - MaxManagedBackups; i++)
+            File.Delete(backups[i]);
     }
 }

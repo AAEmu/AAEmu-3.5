@@ -109,7 +109,11 @@
  
   <ItemGroup>
     <EmbeddedResource Include="Services\WorldEditor\index.html" LogicalName="AAEmu.Game.WorldEditor.index.html" />
-    <None Include="Services\WorldEditor\index.html" Link="WorldEditor\index.html" CopyToOutputDirectory="PreserveNewest" />
+    <EmbeddedResource Include="Services\WorldEditor\Assets\editor.js" LogicalName="AAEmu.Game.WorldEditor.editor.js" />
+    <EmbeddedResource Include="Services\WorldEditor\Assets\three.module.min.js" LogicalName="AAEmu.Game.WorldEditor.three.module.min.js" />
+    <EmbeddedResource Include="Services\WorldEditor\Assets\TransformControls.js" LogicalName="AAEmu.Game.WorldEditor.TransformControls.js" />
+    <EmbeddedResource Include="Services\WorldEditor\Assets\BufferGeometryUtils.js" LogicalName="AAEmu.Game.WorldEditor.BufferGeometryUtils.js" />
+    <None Include="Services\WorldEditor\Assets\LICENSE" />
   </ItemGroup>
 
 </Project>

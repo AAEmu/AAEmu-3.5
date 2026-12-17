@@ -21,11 +21,13 @@ public static class WorldEditorModels
 {
     private static readonly Logger Logger = LogManager.GetCurrentClassLogger();
     private const int MaxTriangles = 60000;
+    private const int MaxCachedModels = 12;
 
     private static readonly Lock s_lock = new();
     private static Dictionary<uint, string> s_templateModels;
     private static Dictionary<uint, (uint Template, string Uri)> s_phaseModels;
     private static readonly Dictionary<string, EditorModel> s_byUri = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly Queue<string> s_cacheOrder = new();
     private static readonly ClientFileCollisionAssetSource s_source = new();
     private static readonly ShipDoodadModelResolver s_resolver = new(s_source);
 
@@ -52,21 +54,23 @@ public static class WorldEditorModels
         {
             if (s_byUri.TryGetValue(uri, out var cached))
                 return cached == null ? null : cached with { Id = templateId, Phase = phase };
-        }
 
-        EditorModel model = null;
-        try
-        {
-            model = Build(templateId, phase, uri);
-        }
-        catch (Exception e)
-        {
-            Logger.Warn(e, $"World editor: could not read the model of object {templateId} ({uri})");
-        }
+            EditorModel model = null;
+            try
+            {
+                model = Build(templateId, phase, uri);
+            }
+            catch (Exception e)
+            {
+                Logger.Warn(e, $"World editor: could not read the model of object {templateId}");
+            }
 
-        lock (s_lock)
-            s_byUri[uri] = model;
-        return model;
+            if (s_byUri.Count == MaxCachedModels)
+                s_byUri.Remove(s_cacheOrder.Dequeue());
+            s_byUri.Add(uri, model);
+            s_cacheOrder.Enqueue(uri);
+            return model;
+        }
     }
 
     private static void LoadCatalog()

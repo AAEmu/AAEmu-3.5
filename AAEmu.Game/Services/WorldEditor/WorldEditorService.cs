@@ -1,4 +1,3 @@
-using System.Net;
 using AAEmu.Game.Models;
 using Microsoft.Extensions.Hosting;
 using NLog;
@@ -19,10 +18,15 @@ public class WorldEditorService : IHostedService
 
         try
         {
-            // Loopback only: the editor can (later) change the world, so nobody else may reach it
-            _server = new WorldEditorServer(IPAddress.Loopback, config.WorldEditorPort);
-            _server.Start();
-            Logger.Info($"World editor started on http://127.0.0.1:{config.WorldEditorPort}/ (this PC only)");
+            if (config.WorldEditorPort is < 1 or > 65535)
+                throw new InvalidOperationException("The World Editor port must be between 1 and 65535.");
+
+            // Loopback only: the editor can change the world, so nobody else may reach it
+            var password = WorldEditorCredentials.LoadOrCreatePassword(config.WorldEditorPort);
+            _server = new WorldEditorServer(config.WorldEditorPort, password);
+            if (!_server.Start())
+                throw new InvalidOperationException("The World Editor could not bind its loopback listener.");
+            Logger.Info($"World editor started on http://127.0.0.1:{config.WorldEditorPort}/ (this PC only; user '{WorldEditorCredentials.UserName}', password file in local app data: AAEmu.WorldEditor\\password-{config.WorldEditorPort}.txt)");
         }
         catch (Exception e)
         {
