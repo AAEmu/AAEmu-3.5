@@ -73,6 +73,14 @@ public class WorldConfig
     public double PvpHonorRate { get; set; } = 1.0;
 
     /// <summary>
+    /// <summary>
+    /// 3D world editor in the browser (http://127.0.0.1:port). Only this PC can open it: it is bound to 127.0.0.1.
+    /// </summary>
+    public bool WorldEditorEnabled { get; set; } = true;
+
+    /// <summary>Port of the world editor page (this PC only).</summary>
+    public int WorldEditorPort { get; set; } = 1290;
+
     /// Server-side Vocation Badge multiplier (on top of buffs)
     /// </summary>
     public double VocationRate { get; set; } = 1.0;

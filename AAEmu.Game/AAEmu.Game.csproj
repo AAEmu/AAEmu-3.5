@@ -107,4 +107,9 @@
     <PackageReference Include="OSVersionExt.NetStd" />
   </ItemGroup>
  
+  <ItemGroup>
+    <EmbeddedResource Include="Services\WorldEditor\index.html" LogicalName="AAEmu.Game.WorldEditor.index.html" />
+    <None Include="Services\WorldEditor\index.html" Link="WorldEditor\index.html" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

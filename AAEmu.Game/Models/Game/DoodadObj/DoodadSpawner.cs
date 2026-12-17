@@ -115,6 +115,10 @@ public class DoodadSpawner : Spawner<Doodad>
         {
             doodad.SetScale(Scale);
         }
+        if (EditorScale > 0)
+        {
+            doodad.SetScale(EditorScale); // size set in the world editor
+        }
 
         if (doodad.Transform == null)
         {
@@ -134,6 +138,9 @@ public class DoodadSpawner : Spawner<Doodad>
     /// <returns></returns>
     public override Doodad Spawn(uint objId)
     {
+        if (EditorRemoved)
+            return null; // removed in the world editor (also stops queued respawns)
+
         // TODO: clean up each doodad using the same call
         Permanent = true; // Doodad not on the schedule.
         _spawned = [];
@@ -159,6 +166,10 @@ public class DoodadSpawner : Spawner<Doodad>
         if (Scale > 0)
         {
             doodad.SetScale(Scale);
+        }
+        if (EditorScale > 0)
+        {
+            doodad.SetScale(EditorScale); // size set in the world editor
         }
 
         if (doodad.Transform == null)

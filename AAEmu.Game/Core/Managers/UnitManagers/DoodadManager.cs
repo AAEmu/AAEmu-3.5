@@ -73,6 +73,12 @@ public class DoodadManager(IObjectIdManager objectIdManager, IDoodadIdManager do
         return Exist(id) ? _templates[id] : null;
     }
 
+    /// <summary>Ids of every doodad template (used by the world editor's search).</summary>
+    public List<uint> GetAllTemplateIds()
+    {
+        return _templates?.Keys.ToList() ?? [];
+    }
+
     public void Load()
     {
         if (_loaded)

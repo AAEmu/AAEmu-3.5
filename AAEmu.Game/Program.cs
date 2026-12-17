@@ -109,6 +109,7 @@ public static class Program
                 // -- Hosted services --
                 services.AddSingleton<IHostedService, GameService>();
                 services.AddSingleton<IHostedService, WebApiService>();
+                services.AddSingleton<IHostedService, AAEmu.Game.Services.WorldEditor.WorldEditorService>();
                 services.AddSingleton<IHostedService, DiscordBotService>();
 
                 // -- Singleton<T>-based managers (AAEmu.Game.Core.Managers) --

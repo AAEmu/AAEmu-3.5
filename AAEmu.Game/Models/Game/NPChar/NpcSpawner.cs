@@ -274,6 +274,14 @@ public class NpcSpawner : Spawner<Npc>
         {
             lock (_spawnLock)
             {
+                // Removed in the world editor: keep it empty until the editor restores it
+                if (EditorRemoved)
+                {
+                    if (CurrentSpawnCount > 0)
+                        DespawnNpcsNow();
+                    return;
+                }
+
                 var didAction = false;
 
                 if (CanDespawnNpcs())
@@ -1233,6 +1241,9 @@ public class NpcSpawner : Spawner<Npc>
     /// </summary>
     public void DoSpawn()
     {
+        if (EditorRemoved)
+            return; // removed in the world editor
+
         // Check if template exists
         if (Template == null)
         {

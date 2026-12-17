@@ -192,7 +192,9 @@ public class NpcSpawnerNpc : Spawner<Npc>
             }
             npc.Ai.GoToSpawn();
         }
-        npc.Spawner.RespawnTime = (int)Random.Shared.Next(npc.Spawner.Template.SpawnDelayMin, npc.Spawner.Template.SpawnDelayMax);
+        npc.Spawner.RespawnTime = npc.Spawner.EditorRespawnSeconds > 0
+            ? npc.Spawner.EditorRespawnSeconds // set in the world editor
+            : (int)Random.Shared.Next(npc.Spawner.Template.SpawnDelayMin, npc.Spawner.Template.SpawnDelayMax);
         npc.Spawn();
         if (!deferGrounding)
             NpcFootingRules.TryBindUnseenFloor(npc);

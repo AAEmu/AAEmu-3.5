@@ -23,6 +23,27 @@ public class Spawner<T> where T : GameObject
     public int RespawnTime { get; set; } = 15;
     public int DespawnTime { get; set; } = 20;
 
+    /// <summary>
+    /// Removed in the world editor: the spawn point stops spawning (and its live objects are taken out) until the
+    /// editor restores it. Only lives in memory; never read from or written to the spawn files.
+    /// </summary>
+    [Newtonsoft.Json.JsonIgnore]
+    public bool EditorRemoved { get; set; }
+
+    /// <summary>
+    /// Respawn time set in the world editor, in seconds (0 = the game's own time). Comes from the editor's own save
+    /// file, never from the spawn files.
+    /// </summary>
+    [Newtonsoft.Json.JsonIgnore]
+    public int EditorRespawnSeconds { get; set; }
+
+    /// <summary>
+    /// Size set in the world editor (0 = normal). NPCs: times the template's own scale. Objects: the object's scale.
+    /// Comes from the editor's own save file, never from the spawn files.
+    /// </summary>
+    [Newtonsoft.Json.JsonIgnore]
+    public float EditorScale { get; set; }
+
     public virtual T Spawn(uint objId)
     {
         return null;

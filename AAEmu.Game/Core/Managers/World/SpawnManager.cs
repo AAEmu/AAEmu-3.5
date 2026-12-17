@@ -411,6 +411,11 @@ public class SpawnManager(WorldInstance parentWorld)
         Logger.Debug($"Loading Doodad spawn data for {World} ...");
         _ = LoadDoodadSpawns(worldPath);
 
+        // World editor changes (moved/removed/added spawn points), kept in their own file so the spawn files above
+        // are never rewritten. Applied before anything spawns.
+        if (World.Template.Id == WorldManager.DefaultWorldTemplateId)
+            AAEmu.Game.Services.WorldEditor.WorldEditorStore.ApplySaved(this, World);
+
         // Load Transfers
         Logger.Debug($"Loading Transfer spawn data for {World} ...");
         _ = LoadTransferSpawns(worldPath);
@@ -1463,6 +1468,44 @@ public class SpawnManager(WorldInstance parentWorld)
         if (chestTemplateIds == null)
             return [];
         return DoodadSpawners.Values.Where(ds => chestTemplateIds.Contains(ds.RespawnDoodadTemplateId) || chestTemplateIds.Contains(ds.UnitId)).ToList();
+    }
+
+    /// <summary>
+    /// Adds one doodad spawn point (from the world editor). It doesn't spawn the doodad: at startup SpawnAll does,
+    /// later the caller does.
+    /// </summary>
+    public void AddDoodadSpawner(DoodadSpawner spawner)
+    {
+        spawner.ParentWorld = World;
+        spawner.Position.WorldId = World.Id;
+        spawner.Position.ZoneId = WorldManager.Instance.GetZoneId(World.Template, spawner.Position.X, spawner.Position.Y);
+        lock (NpcSpawners) // the lock AddNpcSpawner uses for _nextId
+        {
+            spawner.Id = _nextId++;
+            lock (DoodadSpawners)
+                DoodadSpawners.TryAdd(spawner.Id, spawner);
+        }
+    }
+
+    /// <summary>
+    /// Snapshot of all doodad spawners (used by the world editor). The dictionary only changes while spawns load
+    /// and when the world editor adds one (under this lock), so a copy taken at the wrong moment is simply retried.
+    /// </summary>
+    public List<DoodadSpawner> GetAllDoodadSpawners()
+    {
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            try
+            {
+                lock (DoodadSpawners)
+                    return DoodadSpawners.Values.ToList();
+            }
+            catch (InvalidOperationException)
+            {
+                Thread.Sleep(20);
+            }
+        }
+        return [];
     }
 
     public void DeleteAllSpawners()

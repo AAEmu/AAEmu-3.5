@@ -71,7 +71,7 @@ public partial class Npc : Unit
         }
     }
 
-    public override float Scale => Template.Scale;
+    public override float Scale => Spawner is { EditorScale: > 0 } ? Template.Scale * Spawner.EditorScale : Template.Scale;
 
     public override byte RaceGender => (byte)(16 * Template.Gender + Template.Race);
 
