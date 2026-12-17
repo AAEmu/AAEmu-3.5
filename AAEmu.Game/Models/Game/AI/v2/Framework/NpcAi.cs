@@ -426,10 +426,12 @@ $"Trying to set Npc {Owner.TemplateId}:{Owner.ObjId} current behavior, but it is
         Vector3 spawnLocal;
         if (spawner is { HasDesignerPlacementFrame: true })
         {
+            // Z берём фактическую высоту спавна (после settle), а не сырую точку .g: для летающих НПС
+            // это стартовая высота полёта, с которой должны совпадать точки маршрута.
             spawnLocal = new Vector3(
                 spawner.PlacementAnchorLocal.X,
                 spawner.PlacementAnchorLocal.Y,
-                spawner.PlacementSpawnLocal.Z);
+                spawner.Position.Z);
         }
         else
             spawnLocal = new Vector3(worldX - originX, worldY - originY, worldZ);

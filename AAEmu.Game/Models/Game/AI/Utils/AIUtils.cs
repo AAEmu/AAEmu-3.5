@@ -68,6 +68,14 @@ public static class AiUtils
             waypoints = path is { Count: >= 2 }
                 ? path.Select(p => SnapPathPoint(ai, p)).ToList()
                 : [SnapPathPoint(ai, start), SnapPathPoint(ai, newPosition)];
+            if (ai.Owner.CanFly)
+            {
+                // Летающий НПС не опускается к земле на промежуточных waypoints роута.
+                var flightZ = newPosition.Z;
+                for (var wi = 0; wi < waypoints.Count; wi++)
+                    if (waypoints[wi].Z < flightZ)
+                        waypoints[wi] = new Vector3(waypoints[wi].X, waypoints[wi].Y, flightZ);
+            }
             return true;
         }
 
@@ -114,8 +122,14 @@ public static class AiUtils
             waypoints = geoData.ReducePath(list, 10);
 
         var queue = new Queue<Vector3>();
+        var flightZ = ai.Owner.CanFly ? ai.Owner.Transform.World.Position.Z : 0f;
         foreach (var point in waypoints)
-            queue.Enqueue(SnapPathPoint(ai, point));
+        {
+            var snapped = SnapPathPoint(ai, point);
+            if (ai.Owner.CanFly && snapped.Z < flightZ)
+                snapped.Z = flightZ;
+            queue.Enqueue(snapped);
+        }
         return queue;
     }
 

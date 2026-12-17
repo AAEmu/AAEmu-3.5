@@ -14,6 +14,7 @@ using AAEmu.Game.Core.Network.Game;
 using AAEmu.Game.Core.Packets.G2C;
 using AAEmu.Game.IO;
 using AAEmu.Game.Models;
+using AAEmu.Game.Models.Game.AI;
 using AAEmu.Game.Models.Game.AI.v2.Behaviors.Common;
 using AAEmu.Game.Models.Game.AI.v2.Framework;
 using AAEmu.Game.Models.Game.Char;
@@ -942,33 +943,10 @@ public class WorldManager(
     private static float ApplyNpcFooting(NpcAi ai, float referenceZ, float groundZ) =>
         NpcFootingRules.KeepUnseenFloor(ai.Owner.UnseenFloorZ, referenceZ, groundZ) ?? groundZ;
 
-    public float GetReferenceHeight(NpcAi ai, float x, float y, float z, uint zoneId)
+    private bool TryResolveNpcGround(NpcAi ai, float x, float y, float z, uint zoneId, out float ground)
     {
-        float finalHeight;
-
-        // 0. Just in case.
-        if (ai == null)
-        {
-            finalHeight = GetHeight(zoneId, x, y, z);
-            return finalHeight;
-        }
-
-        // 1. If an NPC can fly, the height is taken from the spawner's position.
-        if (ai.Owner.CanFly)
-        {
-            finalHeight = ai.Owner.Spawner.Position.Z;
-            return finalHeight;
-        }
-
-        // 2. Hold position never leaves spawn Z (x2ai). Idle/roam use layered P4 like combat.
-        if (ai.GetCurrentBehavior() is HoldPositionBehavior)
-        {
-            finalHeight = ai.Owner.Spawner.Position.Z;
-            return finalHeight;
-        }
-
-        // 3. Layered height (plan P4, default since 2026-11-16): brush floors, underground halls, then terrain, and the
-        //    navmesh only where the terrain has no data. With the static geometry switched off the old path is kept.
+        // Layered height (plan P4, default since 2026-11-16): brush floors, underground halls, then terrain, and the
+        // navmesh only where the terrain has no data. With the static geometry switched off the old path is kept.
         if (AppConfiguration.Instance.World.StaticGeometryEnabled)
         {
             var template = ai.Owner.ParentWorld?.Template ?? GetWorldTemplateByZoneKey(zoneId);
@@ -977,9 +955,12 @@ public class WorldManager(
                 var zoneKey = template == ai.Owner.ParentWorld?.Template
                     ? GetZoneId(template, x, y)
                     : zoneId;
-                var ground = NpcGroundResolver.Ground(template, zoneKey, x, y, z, NavHeight(ai, x, y, z));
-                if (Physics.Static.NpcGroundResolver.IsUsableHeight(ground))
-                    return ApplyNpcFooting(ai, z, ground);
+                var layered = NpcGroundResolver.Ground(template, zoneKey, x, y, z, NavHeight(ai, x, y, z));
+                if (Physics.Static.NpcGroundResolver.IsUsableHeight(layered))
+                {
+                    ground = layered;
+                    return true;
+                }
                 // Слой не дал годной высоты: падать на Z = 0 нельзя, берём прежний путь.
             }
         }
@@ -988,9 +969,71 @@ public class WorldManager(
         if (ai.Owner.ParentWorld?.Template is { } parentTemplate)
             lookupZone = GetZoneId(parentTemplate, x, y);
 
-        // 4. Terrain height retrieval. A height of 0 under the position is real terrain (sea level), not "not found".
-        if (TryGetHeight(lookupZone, x, y, z, out finalHeight) && Physics.Static.NpcGroundResolver.IsUsableHeight(finalHeight))
-            return ApplyNpcFooting(ai, z, finalHeight);
+        // Terrain height retrieval. A height of 0 under the position is real terrain (sea level), not "not found".
+        if (TryGetHeight(lookupZone, x, y, z, out var terrain) && Physics.Static.NpcGroundResolver.IsUsableHeight(terrain))
+        {
+            ground = terrain;
+            return true;
+        }
+
+        ground = 0f;
+        return false;
+    }
+
+    private bool TryResolveFlyingGround(NpcAi ai, float x, float y, float z, uint zoneId, out float ground)
+    {
+        ground = 0f;
+        var found = false;
+
+        // Heightmap/terrain is queried directly, without the "underground hall" band of Ground(): a flyer below a
+        // hillside must be lifted onto the terrain instead of the terrain above it being ignored.
+        var template = ai.Owner.ParentWorld?.Template ?? GetWorldTemplateByZoneKey(zoneId);
+        if (template != null && NpcGroundResolver.TerrainHeight(template, x, y, out var terrain)
+            && Physics.Static.NpcGroundResolver.IsUsableHeight(terrain))
+        {
+            ground = terrain;
+            found = true;
+        }
+
+        if (TryResolveNpcGround(ai, x, y, z, zoneId, out var layered)
+            && Physics.Static.NpcGroundResolver.IsUsableHeight(layered)
+            && (!found || layered > ground))
+        {
+            ground = layered;
+            found = true;
+        }
+
+        return found;
+    }
+
+    /// <summary>Высота земли/пола под летающим НПС (без учёта его собственной высоты); 0 — если данных нет.</summary>
+    public float GetFlyingFloorHeight(NpcAi ai, float x, float y, float referenceZ, uint zoneId) =>
+        TryResolveFlyingGround(ai, x, y, referenceZ, zoneId, out var ground) ? ground : 0f;
+
+    public float GetReferenceHeight(NpcAi ai, float x, float y, float z, uint zoneId)
+    {
+        // 0. Just in case.
+        if (ai == null)
+            return GetHeight(zoneId, x, y, z);
+
+        // 1. Flying/swimming NPCs keep their requested altitude (spawn altitude or path waypoint), but are lifted
+        //    above terrain/floor when it is higher: the old spawner-Z plane buried them in hillsides.
+        if (ai.Owner.CanFly)
+        {
+            var hasFlyingGround = TryResolveFlyingGround(ai, x, y, z, zoneId, out var flyingGround);
+            return FlyingHeightRules.Resolve(
+                z,
+                ai.Owner.Spawner?.Position.Z ?? 0f,
+                hasFlyingGround ? flyingGround : null,
+                ai.Owner.Transform.World.Position.Z);
+        }
+
+        // 2. Hold position never leaves spawn Z (x2ai). Idle/roam use layered P4 like combat.
+        if (ai.GetCurrentBehavior() is HoldPositionBehavior)
+            return ai.Owner.Spawner?.Position.Z ?? z;
+
+        if (TryResolveNpcGround(ai, x, y, z, zoneId, out var ground))
+            return ApplyNpcFooting(ai, z, ground);
 
         // 5. Take the default height: the spawner's, then the unit's own — и ни в коем случае не ноль.
         var spawnerZ = ai.Owner.Spawner?.Position.Z ?? 0f;

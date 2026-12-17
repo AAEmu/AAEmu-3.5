@@ -79,6 +79,33 @@ public partial class Npc
         return end;
     }
 
+    /// <summary>Высота полёта в точке: желаемая Z, но не ниже земли/пола под ней.</summary>
+    private float ResolveFlyingHeight(float x, float y, float desiredZ)
+    {
+        if (Ai == null)
+        {
+            var fallbackGround = ResolveWalkHeight(x, y);
+            return NpcGroundResolver.IsUsableHeight(fallbackGround)
+                ? MathF.Max(desiredZ, fallbackGround)
+                : desiredZ;
+        }
+
+        return WorldManager.Instance.GetReferenceHeight(Ai, x, y, desiredZ, ResolveZoneKeyAt(x, y));
+    }
+
+    /// <summary>Земля/пол под летающим НПС в точке (0 — данных нет).</summary>
+    private float ResolveFlyingFloor(float x, float y, float referenceZ)
+    {
+        if (Ai == null)
+            return ResolveWalkHeight(x, y);
+        return WorldManager.Instance.GetFlyingFloorHeight(Ai, x, y, referenceZ, ResolveZoneKeyAt(x, y));
+    }
+
+    private uint ResolveZoneKeyAt(float x, float y) =>
+        ParentWorld?.Template is { } template
+            ? WorldManager.Instance.GetZoneId(template, x, y)
+            : Transform.ZoneId;
+
     /// <summary>Горизонтальный шаг skill controller / dash: ClipWalk + P4, как <see cref="MoveTowards"/>.</summary>
     public Vector3 StepAlongGround(Vector3 current, Vector3 target, float travelDist, float targetDist, out bool blockedByWall)
     {
@@ -99,6 +126,27 @@ public partial class Npc
                 newX = clipped.X;
                 newY = clipped.Y;
             }
+        }
+
+        if (CanFly)
+        {
+            // Летающий НПС плавно идёт к высоте цели (точки маршрута), но землю не пробивает.
+            var desiredZ = NpcGroundResolver.IsUsableHeight(target.Z) ? target.Z : current.Z;
+            var goalZ = ResolveFlyingHeight(newX, newY, desiredZ);
+            var floorZ = ResolveFlyingFloor(newX, newY, current.Z);
+            var flightZ = current.Z;
+            if (NpcGroundResolver.IsUsableHeight(goalZ))
+            {
+                if (goalZ > flightZ)
+                    flightZ = MathF.Min(goalZ, flightZ + travelDist);
+                else if (goalZ < flightZ)
+                    flightZ = MathF.Max(goalZ, flightZ - travelDist);
+            }
+            if (NpcGroundResolver.IsUsableHeight(floorZ) && flightZ < floorZ)
+                flightZ = floorZ;
+            if (!NpcGroundResolver.IsUsableHeight(flightZ))
+                flightZ = current.Z;
+            return new Vector3(newX, newY, flightZ);
         }
 
         var groundZ = ResolveWalkHeight(newX, newY);
