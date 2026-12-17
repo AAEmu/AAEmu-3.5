@@ -5,11 +5,11 @@
 			"Microsoft.AspNetCore.Routing.EndpointMiddleware": "Warning"
 		}
 	},
-	"SecretKey": "test",
+	"SecretKey": "%secret_key%",
 	"AutoAccount": true,
 	"SkipHostResolve": false,
 	"InternalNetwork": {
-		"Host": "*",
+		"Host": "127.0.0.1",
 		"Port": 1234
 	},
 	"Network": {
