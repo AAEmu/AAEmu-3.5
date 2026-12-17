@@ -116,13 +116,30 @@ public class WebApiSession(WebApiServer server) : HttpSession(server)
 
     protected virtual void InternalSendResponseAsync(HttpResponse response)
     {
-        if (response != null)
+        SendResponseAsync(AddSecurityHeaders(response));
+    }
+
+    internal static HttpResponse AddSecurityHeaders(HttpResponse response)
+    {
+        if (response == null)
+            return null;
+
+        // NetCoreServer caches the serialized response when SetBody is called, so headers added afterwards
+        // are not sent. Build a fresh response with the headers set before the body is copied.
+        var secured = new HttpResponse((int)response.Status);
+        secured.SetBegin((int)response.Status, response.StatusPhrase,
+            string.IsNullOrEmpty(response.Protocol) ? "HTTP/1.1" : response.Protocol);
+        for (var i = 0; i < response.Headers; i++)
         {
-            response.SetHeader("Cache-Control", "no-store");
-            response.SetHeader("X-Content-Type-Options", "nosniff");
-            response.SetHeader("Referrer-Policy", "no-referrer");
+            var (name, value) = response.Header(i);
+            if (!string.Equals(name, "Content-Length", StringComparison.OrdinalIgnoreCase))
+                secured.SetHeader(name, value);
         }
-        SendResponseAsync(response);
+        secured.SetHeader("Cache-Control", "no-store");
+        secured.SetHeader("X-Content-Type-Options", "nosniff");
+        secured.SetHeader("Referrer-Policy", "no-referrer");
+        secured.SetBody(response.Body ?? string.Empty);
+        return secured;
     }
 
     protected override void OnReceivedRequestError(HttpRequest request, string error)

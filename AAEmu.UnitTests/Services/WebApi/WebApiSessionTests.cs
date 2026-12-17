@@ -1,5 +1,6 @@
 ﻿using System.Net;
 using System.Reflection;
+using System.Text;
 using System.Text.RegularExpressions;
 using AAEmu.Commons.Utils;
 using AAEmu.Game.Models;
@@ -10,6 +11,7 @@ using Microsoft.Extensions.Options;
 using NetCoreServer;
 
 namespace AAEmu.UnitTests.Services.WebApi;
+[NotInParallel]
 public class WebApiSessionTests
 {
     private const string TestSecretKey = "0123456789abcdef0123456789abcdef";
@@ -46,6 +48,31 @@ public class WebApiSessionTests
         sut.OnReceivedRequestTest(new HttpRequest("GET", "/world/1", "HTTP/1.1"));
 
         await Assert.That(sut.ResultResponse.Status).IsEqualTo(401);
+    }
+
+    [Test]
+    public async Task AddSecurityHeaders_ShouldCopyBodyBeforeCachingHeaders()
+    {
+        var original = new HttpResponse(200);
+        original.SetHeader("Content-Type", "application/json");
+        original.SetBody("{\"ok\":true}");
+
+        var secured = WebApiSession.AddSecurityHeaders(original);
+
+        await Assert.That(secured.Status).IsEqualTo(200);
+        await Assert.That(secured.Body).IsEqualTo("{\"ok\":true}");
+        var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        for (var i = 0; i < secured.Headers; i++)
+        {
+            var (name, value) = secured.Header(i);
+            headers[name] = value;
+        }
+        await Assert.That(headers.GetValueOrDefault("Content-Type")).IsEqualTo("application/json");
+        await Assert.That(headers.GetValueOrDefault("Cache-Control")).IsEqualTo("no-store");
+        await Assert.That(headers.GetValueOrDefault("X-Content-Type-Options")).IsEqualTo("nosniff");
+        await Assert.That(headers.GetValueOrDefault("Referrer-Policy")).IsEqualTo("no-referrer");
+        await Assert.That(Encoding.ASCII.GetString(secured.Cache.Data, 0, (int)secured.Cache.Size))
+            .Contains("Cache-Control: no-store");
     }
 
     [Test]
