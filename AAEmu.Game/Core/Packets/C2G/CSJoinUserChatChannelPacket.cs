@@ -11,6 +11,7 @@ public class CSJoinUserChatChannelPacket() : GamePacket(CSOffsets.CSJoinUserChat
         var pwd = stream.ReadString();
         var create = stream.ReadBoolean();
 
-        Logger.Debug("JoinUserChatChannel, Name: {0}, Password: {1}, Create: {2}", name, pwd, create);
+        Logger.Debug("JoinUserChatChannel, Name: {0}, Password: {1}, Create: {2}", name,
+            string.IsNullOrEmpty(pwd) ? "(none)" : "(redacted)", create);
     }
 }
